@@ -1,18 +1,18 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202611292119';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611292119';
-import { t, setLang, getLang } from './i18n.js?v=202611292119';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611292119';
-import * as T from './pages-team.js?v=202611292119';
-import * as A from './pages-analysis.js?v=202611292119';
-import * as P from './pages-public.js?v=202611292119';
-import * as TE from './pages-teams.js?v=202611292119';
-import { FACTIONS } from './data.js?v=202611292119';
-import * as SITE from './pages-site.js?v=202611292119';
-import * as H from './pages-history.js?v=202611292119';
-import * as LG from './pages-legal.js?v=202611292119';
-import * as AP from './pages-apps.js?v=202611292119';
-import * as N from './pages-news.js?v=202611292119';
+import { CONFIG } from './config.js?v=202611292120';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611292120';
+import { t, setLang, getLang } from './i18n.js?v=202611292120';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611292120';
+import * as T from './pages-team.js?v=202611292120';
+import * as A from './pages-analysis.js?v=202611292120';
+import * as P from './pages-public.js?v=202611292120';
+import * as TE from './pages-teams.js?v=202611292120';
+import { FACTIONS } from './data.js?v=202611292120';
+import * as SITE from './pages-site.js?v=202611292120';
+import * as H from './pages-history.js?v=202611292120';
+import * as LG from './pages-legal.js?v=202611292120';
+import * as AP from './pages-apps.js?v=202611292120';
+import * as N from './pages-news.js?v=202611292120';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -133,12 +133,13 @@ function login(el) {
       ${authMode !== 'reset' ? `<label>${esc(t('password'))}<input name="password" type="password" required minlength="8" autocomplete="${up ? 'new-password' : 'current-password'}"></label>` : ''}
       ${authMode !== 'reset' ? `<label class="check small"><input type="checkbox" name="remember"${localStorage.getItem('monolith.remember') === '0' ? '' : ' checked'}> ${esc(t('remember_me'))}</label>` : ''}
       ${up ? `<p class="mute small">${esc(t('signup_privacy'))} <a href="#/privacy" target="_blank">${esc(t('p_privacy'))}</a></p>` : ''}
+      ${authMsg ? `<p class="notice auth-msg" role="alert">${esc(authMsg)}</p>` : ''}
+      ${resendFor && authMode !== 'reset' ? `<p class="small mute resend-box">${esc(t('resend_hint'))} <button type="button" class="link" data-resend>${esc(t('resend_btn'))}</button></p>` : ''}
       <button class="btn primary block">${esc(authMode === 'reset' ? t('forgot') : up ? t('sign_up') : t('sign_in'))}</button>
       ${CONFIG.GOOGLE_LOGIN && authMode !== 'reset' ? `<button type="button" class="btn ghost block" data-google>${esc(t('google'))}</button>` : ''}
-      ${authMsg ? `<p class="notice" role="status">${esc(authMsg)}</p>` : ''}
-      ${resendFor && authMode !== 'reset' ? `<p class="small mute resend-box">${esc(t('resend_hint'))} <button type="button" class="link" data-resend>${esc(t('resend_btn'))}</button></p>` : ''}
       <p class="auth-links"><button type="button" class="link" data-mode="${up ? 'in' : 'up'}">${esc(up ? t('have_account') : t('no_account'))}</button>${!up && authMode !== 'reset' ? `<button type="button" class="link" data-mode="reset">${esc(t('forgot'))}</button>` : ''}${authMode === 'reset' ? `<button type="button" class="link" data-mode="in">${esc(t('sign_in'))}</button>` : ''}</p></form></div>`;
   const f = $('#auth');
+  const msgEl = $('.auth-msg', f); if (msgEl) { msgEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (/stimmt nicht|incorrect/.test(msgEl.textContent) && f.password) f.password.select(); }
   f.addEventListener('submit', async e => {
     e.preventDefault(); if (!f.reportValidity()) return;
     const btn = f.querySelector('button.primary'); if (btn.disabled) return;
