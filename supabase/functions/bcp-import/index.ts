@@ -100,16 +100,24 @@ Deno.serve(async (req: Request) => {
     console.log("bcp event", id, ev.status, JSON.stringify(ev.data)?.slice(0, 300));
     return json({ error: ev.status === 404 ? "not_found" : "bcp_error", status: ev.status }, 502);
   }
-  const [pl, pr] = await Promise.all([
-    get(`/v1/events/${id}/players?limit=1000`),
-    get(`/v1/pairings?eventId=${id}&limit=1000&pairingType=Pairing&expand%5B%5D=player1&expand%5B%5D=player2&expand%5B%5D=player1Game&expand%5B%5D=player2Game`),
-  ]);
-  if (!pr.ok) console.log("bcp pairings", id, pr.status, JSON.stringify(pr.data)?.slice(0, 300));
+  const pl = await get(`/v1/events/${id}/players?limit=499`);
+  // pairings: BCP allows at most 499 per request and pages with nextKey
+  const pairs: any[] = []; let pr = { ok: true, status: 200, data: null as any }; let next = "";
+  for (let page = 0; page < 10; page++) {
+    pr = await get(`/v1/pairings?eventId=${id}&limit=499&pairingType=Pairing&expand%5B%5D=player1&expand%5B%5D=player2&expand%5B%5D=player1Game&expand%5B%5D=player2Game${next ? `&nextKey=${encodeURIComponent(next)}` : ""}`);
+    if (!pr.ok) { console.log("bcp pairings", id, pr.status, JSON.stringify(pr.data)?.slice(0, 300)); break; }
+    pairs.push(...rows(pr.data));
+    next = pr.data?.nextKey || "";
+    if (!next) break;
+  }
+  if (!pl.ok) console.log("bcp players", id, pl.status, JSON.stringify(pl.data)?.slice(0, 300));
   const e = ev.data || {};
-  const pairs = rows(pr.data);
-  // log the shapes once so field names can be checked in the function logs
-  console.log("bcp shapes", id, "event:", Object.keys(e).slice(0, 40).join(","), "| pairing:", pairs[0] ? Object.keys(pairs[0]).join(",") : "-",
-    "| game:", pairs[0]?.player1Game ? Object.keys(pairs[0].player1Game).join(",") : "-");
+  // log the shapes so field names can be checked in the function logs
+  const p0 = pairs.find((x) => x.player1 && x.player2) || pairs[0];
+  console.log("bcp shapes", id, "pairs:", pairs.length, "| event:", Object.keys(e).join(","), "| team:", JSON.stringify({ t: e.teamEvent, g: e.gameType, ts: e.teamSize }),
+    "| pairing:", p0 ? Object.keys(p0).join(",") : "-", "| player:", p0?.player1 ? Object.keys(p0.player1).join(",") : "-",
+    "| game:", p0?.player1Game ? JSON.stringify(p0.player1Game).slice(0, 400) : "-", "| meta:", p0?.metaData ? JSON.stringify(p0.metaData).slice(0, 400) : "-",
+    "| round:", JSON.stringify({ r: p0?.round, rn: p0?.roundNumber }));
 
   return json({
     event: {
@@ -117,7 +125,7 @@ Deno.serve(async (req: Request) => {
       name: e.name ?? e.eventName ?? null,
       start: (e.eventDate ?? e.startDate ?? e.start ?? "").slice?.(0, 10) || null,
       end: (e.eventEndDate ?? e.endDate ?? e.end ?? "").slice?.(0, 10) || null,
-      teamEvent: Boolean(e.teamEvent ?? e.isTeamEvent ?? e.teamGame),
+      teamEvent: Boolean(e.teamEvent ?? e.isTeamEvent ?? e.teamGame ?? (e.teamSize > 1)),
       rounds: num(e.numberOfRounds, e.status?.numberOfRounds),
     },
     players: rows(pl.data).map((p: any) => ({ id: String(p.id ?? ""), userId: String(p.userId ?? p.user?.id ?? ""), name: name(p), ...faction(p) })),
