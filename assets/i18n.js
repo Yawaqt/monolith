@@ -185,6 +185,7 @@ const S = {
   signup_exists: ['Mit dieser E-Mail gibt es schon ein Konto. Melde dich an oder nutze „Passwort vergessen?“.', 'There is already an account with this email. Sign in or use “Forgot password?”.'],
   err_login: ['E-Mail oder Passwort stimmt nicht.', 'Email or password is incorrect.'], err_pw_short: ['Das Passwort muss mindestens 8 Zeichen haben.', 'The password needs at least 8 characters.'],
   err_rate: ['Zu viele Versuche – bitte in ein paar Minuten nochmal probieren.', 'Too many attempts – please try again in a few minutes.'],
+  bcp_name_ph: ['Name auf BCP', 'Name on BCP'],
   bcp_import: ['BCP-Import', 'BCP import'], bcp_intro: ['Link zum Turnier auf Best Coast Pairings einfügen. Die Ergebnisse unserer Spieler werden geladen; du prüfst sie und speicherst sie mit einem Klick.', 'Paste the link to the event on Best Coast Pairings. Our players’ results are loaded; you check them and save them with one click.'],
   bcp_load: ['Laden', 'Load'], bcp_from_events: ['Aus Events:', 'From events:'], bcp_rounds: ['{n} Runden', '{n} rounds'], bcp_players: ['{n} Spieler', '{n} players'],
   bcp_matched: ['Unsere Spieler im Turnier', 'Our players in the event'], bcp_none_matched: ['Noch niemand zugeordnet – unten BCP-Name und Spieler wählen.', 'Nobody matched yet – pick a BCP name and a player below.'],

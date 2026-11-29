@@ -1,10 +1,10 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202611292106';
-import { db } from './db.js?v=202611292106';
-import { t } from './i18n.js?v=202611292106';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611292106';
-import { resetHistory } from './pages-history.js?v=202611292106';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611292106';
+import { CONFIG } from './config.js?v=202611292119';
+import { db } from './db.js?v=202611292119';
+import { t } from './i18n.js?v=202611292119';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611292119';
+import { resetHistory } from './pages-history.js?v=202611292119';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611292119';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -550,6 +550,8 @@ const facOf = p => (p.sub && FACTIONS.includes(p.sub)) ? p.sub : (p.faction && F
 function autoMatch(bcpPlayers) {
   const map = bcpMap(), res = {}; const ours = players(true);
   for (const bp of bcpPlayers) {
+    const byBcpName = ours.find(p => p.bcp_name && p.bcp_name.trim().toLowerCase() === bp.name.trim().toLowerCase());
+    if (byBcpName) { res[bp.userId || bp.id] = byBcpName.id; continue; }
     if (map[bp.userId] && playerById(map[bp.userId])) { res[bp.userId || bp.id] = +map[bp.userId]; continue; }
     const byLink = ours.find(p => bp.userId && bcpIdOf(p.bcp_url) === bp.userId);
     if (byLink) { res[bp.userId || bp.id] = byLink.id; continue; }

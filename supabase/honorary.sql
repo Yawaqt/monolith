@@ -42,3 +42,6 @@ drop policy if exists tevents_read on public.tevents;
 create policy tevents_read on public.tevents for select using (public.has_role('team') and (public.my_role() <> 'honorary' or public.tevent_member(id)));
 drop policy if exists trounds_read on public.tevent_rounds;
 create policy trounds_read on public.tevent_rounds for select using (public.has_role('team') and (public.my_role() <> 'honorary' or public.tevent_member(tevent_id)));
+
+-- BCP import: each player's name as it appears on Best Coast Pairings (used to match import results)
+alter table public.players add column if not exists bcp_name text;

@@ -519,3 +519,4 @@ ul.pop{list-style:none;margin:0;padding:0}ul.pop li{display:grid;grid-template-c
 .bcp-ev{margin:14px 0 10px;font-size:16px}.bcp-map{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.bcp-map .chip{display:inline-flex;align-items:center;gap:6px}
 .bcp-add{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}.bcp-add select{flex:1;min-width:140px}
 .bcp-rows input[type=date]{padding:4px 6px;font-size:13px;width:auto}.bcp-rows td{vertical-align:middle}
+.rename.bcpname{display:block;margin-top:4px;font-size:13px;color:var(--mute)}
