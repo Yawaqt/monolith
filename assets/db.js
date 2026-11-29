@@ -1,5 +1,5 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202611271818';
+import { CONFIG } from './config.js?v=202611292106';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news'];
@@ -49,6 +49,8 @@ const real = {
   async update(table, match, patch) { const c = await client(); const { data, error } = await c.from(table).update(patch).match(match).select(cols(table)); if (error) fail(error); if (!data || !data.length) fail({ message: 'not allowed' }); return data[0]; },
   async remove(table, match) { const c = await client(); const { error } = await c.from(table).delete().match(match); if (error) fail(error); },
   async upsert(table, row) { const c = await client(); const { data, error } = await c.from(table).upsert(row, { onConflict: (KEYS[table] || ['id']).join(',') }).select(cols(table)).single(); if (error) fail(error); return data; },
+  async fn(name, body) { const c = await client(); const { data, error } = await c.functions.invoke(name, { body });
+    if (error) { let msg = error.message; try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (_) {} const e = new Error(msg); e.code = msg; throw e; } return data; },
   async rpc(name, args) { const c = await client(); const { data, error } = await c.rpc(name, args); if (error) fail(error); return data ?? []; },
   // Upload a picture to the public "media" bucket and return its public URL
   async upload(path, blob) {
@@ -94,7 +96,11 @@ const tbl = t => (t === 'profiles' ? load().profiles : (load().tables[t] = load(
 const demo = {
   async session() { return { user: { id: 'demo-user', email: 'demo@monolith.local' } }; },
   onAuth() {},
-  async signIn() {}, async signUp() { return false; }, async resend() {}, async google() {}, async reset() {}, async setPassword() {}, async signOut() {},
+  async signIn() {}, async signUp() { return false; }, async resend() {}, async fn(name, body) { if (name !== 'bcp-import') return null; const T = load().tables; const P = (T.players || []).slice(0, 3);
+    const opp = ['Anna Berger', 'Tom Huber', 'Lisa Wolf', 'Max Gruber', 'Eva Lang'], fac = ['Orks', 'Necrons', 'Aeldari', 'Tyranids', 'Death Guard'];
+    const games = []; P.forEach((p, i) => { for (let r = 1; r <= 3; r++) games.push({ round: r, p1: { id: 'p' + p.id, userId: 'u' + p.id, name: p.name + ' Demo', faction: 'Space Marines', sub: 'Blood Angels', score: 60 + r * 7 + i, result: null }, p2: { id: 'o' + r + i, userId: 'x' + r + i, name: opp[(r + i) % 5], faction: fac[(r + i) % 5], sub: null, score: 55 + ((r * 13 + i * 7) % 40), result: null } }); });
+    games.push({ round: 4, p1: games[0].p1, p2: { ...games[3].p1, score: 70 }, table: 1 });
+    return { event: { id: 'DEMO123', name: 'Demo GT 2026', start: new Date().toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10), teamEvent: false, rounds: 4 }, players: [], games, pairingsStatus: 200 }; }, async google() {}, async reset() {}, async setPassword() {}, async signOut() {},
   async me() { return load().profiles[0]; },
   async list(table, order) {
     if (table === 'activity_log' && !tbl(table).length) { const h = x => new Date(Date.now() - x * 3600e3).toISOString(); tbl(table).push(

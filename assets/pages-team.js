@@ -1,10 +1,10 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202611271818';
-import { db } from './db.js?v=202611271818';
-import { t } from './i18n.js?v=202611271818';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611271818';
-import { resetHistory } from './pages-history.js?v=202611271818';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611271818';
+import { CONFIG } from './config.js?v=202611292106';
+import { db } from './db.js?v=202611292106';
+import { t } from './i18n.js?v=202611292106';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611292106';
+import { resetHistory } from './pages-history.js?v=202611292106';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611292106';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -277,7 +277,7 @@ async function handleMirror(row) {
 export function matches(el) {
   const canLog = can('team');
   const latest = (D().matches || []).slice().sort((a, b) => b.id - a.id).slice(0, 8);
-  el.innerHTML = pageHead(t('nav_matches'), t('log_intro'), canLog ? `<button class="btn primary" data-tour>${esc(t('tour_import'))}</button>` : '') +
+  el.innerHTML = pageHead(t('nav_matches'), t('log_intro'), canLog ? `<button class="btn ghost" data-bcp>${esc(t('bcp_import'))}</button><button class="btn primary" data-tour>${esc(t('tour_import'))}</button>` : '') +
     (canLog ? `<form class="card form" id="mform" novalidate>${matchForm({}, true)}<div class="form-actions"><button class="btn primary">${esc(t('save_game'))}</button></div></form>` : `<div class="notice">${esc(t('not_linked'))}</div>`) +
     `<section class="card"><h2>${esc(t('latest'))}</h2>${gamesTable(latest)}</section>`;
   const f = $('#mform');
@@ -287,7 +287,7 @@ export function matches(el) {
     let row; try { row = matchRow(o); } catch (err) { return toast(err.message, true); }
     if (await handleMirror(row)) return;
     await act(() => db.insert('matches', row), ['matches']); }); }
-  el.onclick = e => { if (e.target.closest('[data-tour]')) return tournamentImport(); return gamesClick(e); };
+  el.onclick = e => { if (e.target.closest('[data-tour]')) return tournamentImport(); if (e.target.closest('[data-bcp]')) return bcpImport(); return gamesClick(e); };
 }
 function gamesTable(list) {
   if (!list.length) return empty();
@@ -536,6 +536,106 @@ async function editPayment(p) {
   if (p) return act(() => db.update('payments', { id: p.id }, Object.assign(base, { player_id: +r.player_id })), ['payments']);
   const targets = r.all ? players().map(q => q.id) : [+r.player_id];
   await act(async () => { for (const pid of targets) await db.insert('payments', Object.assign({}, base, { player_id: pid })); }, ['payments']);
+}
+
+
+// ---------------------------------------------------------------- Import results from a BCP event
+// The edge function "bcp-import" reads the public BCP data (event, players, pairings); here the team's players are
+// matched to BCP names, and every game of a matched player becomes a row to check and save.
+const BCP_MAP_KEY = 'monolith.bcpmap'; // BCP user id -> our player id, remembered on this device
+const bcpMap = () => { try { return JSON.parse(localStorage.getItem(BCP_MAP_KEY) || '{}'); } catch (_) { return {}; } };
+const saveBcpMap = m => { try { localStorage.setItem(BCP_MAP_KEY, JSON.stringify(m)); } catch (_) {} };
+const bcpIdOf = url => { const m = String(url || '').match(/\/(?:user|player|users|players)\/([A-Za-z0-9]{6,})/); return m ? m[1] : ''; };
+const facOf = p => (p.sub && FACTIONS.includes(p.sub)) ? p.sub : (p.faction && FACTIONS.includes(p.faction)) ? p.faction : (p.sub || p.faction || '');
+function autoMatch(bcpPlayers) {
+  const map = bcpMap(), res = {}; const ours = players(true);
+  for (const bp of bcpPlayers) {
+    if (map[bp.userId] && playerById(map[bp.userId])) { res[bp.userId || bp.id] = +map[bp.userId]; continue; }
+    const byLink = ours.find(p => bp.userId && bcpIdOf(p.bcp_url) === bp.userId);
+    if (byLink) { res[bp.userId || bp.id] = byLink.id; continue; }
+    const words = bp.name.toLowerCase().split(/\s+/);
+    const byName = ours.filter(p => { const n = (p.name || '').toLowerCase(); return n.length >= 3 && (words.includes(n) || bp.name.toLowerCase() === n); });
+    if (byName.length === 1) res[bp.userId || bp.id] = byName[0].id;
+  }
+  return res;
+}
+async function bcpImport() {
+  const withLink = (D().events || []).filter(e => e.bcp_url && !['Training', 'Training Match'].includes(e.kind)).sort((a, b) => b.starts_on.localeCompare(a.starts_on)).slice(0, 6);
+  let data = null, match = {}, rowsOut = null;
+  const body = `<p class="mute">${esc(t('bcp_intro'))}</p>
+    <div class="bcp-load"><input name="url" type="url" placeholder="https://www.bestcoastpairings.com/event/…" aria-label="BCP-Link"><button type="button" class="btn primary" data-load>${esc(t('bcp_load'))}</button></div>
+    ${withLink.length ? `<p class="small mute">${esc(t('bcp_from_events'))} ${withLink.map(e => `<button type="button" class="chip" data-ev="${esc(e.bcp_url)}">${esc(e.title)}</button>`).join(' ')}</p>` : ''}
+    <div id="bcpOut"></div>`;
+  const r = await modal(t('bcp_import'), body, { wide: true, submit: t('save'), onOpen: f => {
+    const out = $('#bcpOut', f); const saveBtn = () => $('footer .btn.primary', f.closest('.dialog') || f);
+    saveBtn().disabled = true;
+    const draw = () => {
+      const e = data.event, type = f.type ? f.type.value : (e.teamEvent ? 'Team Tournament' : 'Tournament');
+      const bp = data.players.length ? data.players : [...new Map(data.games.flatMap(g => [g.p1, g.p2]).map(p => [p.userId || p.id || p.name, p])).values()];
+      const key = p => p.userId || p.id || p.name;
+      const ours = new Map(Object.entries(match).filter(([, v]) => v));
+      const tourName = f.tournament ? f.tournament.value : (e.name || '');
+      const half = Math.ceil((e.rounds || Math.max(0, ...data.games.map(g => g.round || 0))) / 2);
+      const dateFor = rd => (e.end && e.end !== e.start && rd > half) ? e.end : (e.start || today());
+      const rows = [];
+      for (const g of data.games) {
+        const a = ours.get(key(g.p1)), b = ours.get(key(g.p2));
+        if (!a && !b) continue;
+        const [me, opp, mine] = a ? [g.p1, g.p2, a] : [g.p2, g.p1, b];
+        const internal = a && b;
+        if (internal && rows.some(x => x.round === g.round && x.internalOf === key(g.p2))) continue;
+        const m = { type, tournament: tourName, played_on: dateFor(g.round || 1), player_id: mine, army: facOf(me), disposition: null, opp_faction: facOf(opp) || '–',
+          opp_disposition: null, opp_player_id: internal ? (a ? b : a) : null, opp_name: internal ? null : opp.name, our_score: me.score, opp_score: opp.score, notes: null };
+        const dup = (D().matches || []).some(x => x.tournament === m.tournament && ((x.player_id === m.player_id && (x.opp_name || '').toLowerCase() === (m.opp_name || '').toLowerCase() && x.our_score === m.our_score && x.opp_score === m.opp_score)
+          || (internal && ((x.player_id === m.player_id && x.opp_player_id === m.opp_player_id) || (x.player_id === m.opp_player_id && x.opp_player_id === m.player_id)))));
+        rows.push({ round: g.round, m, internalOf: internal ? key(a ? g.p1 : g.p2) : null, dup, noScore: me.score == null || opp.score == null });
+      }
+      rows.sort((x, y) => (x.round || 0) - (y.round || 0) || pname(x.m.player_id).localeCompare(pname(y.m.player_id)));
+      const unmatched = bp.filter(p => !match[key(p)]).sort((x, y) => x.name.localeCompare(y.name));
+      out.innerHTML = `<div class="bcp-ev"><b>${esc(e.name || e.id)}</b> <span class="mute">${esc([e.start ? fmtDate(e.start) : '', e.rounds ? t('bcp_rounds', { n: e.rounds }) : '', t('bcp_players', { n: bp.length })].filter(Boolean).join(' · '))}</span></div>
+        <div class="grid2"><label>${esc(t('tour_name'))}<input name="tournament" required maxlength="80" value="${esc(tourName)}"></label>
+        <label>${esc(t('type'))}<select name="type">${opts([['Tournament', t('type_singles')], ['Team Tournament', t('type_team')]], type)}</select></label></div>
+        <h3>${esc(t('bcp_matched'))}</h3>
+        <div class="bcp-map">${[...ours.keys()].map(k => { const p = bp.find(x => key(x) === k); return p ? `<span class="chip on">${esc(pname(match[k]))} ↔ ${esc(p.name)} <button type="button" class="icon xs" data-unmap="${esc(k)}" aria-label="${esc(t('delete'))}">✕</button></span>` : ''; }).join('') || `<span class="mute">${esc(t('bcp_none_matched'))}</span>`}</div>
+        <div class="bcp-add"><select data-addb aria-label="${esc(t('bcp_pick_bcp'))}">${opts(unmatched.map(p => [key(p), p.name + (facOf(p) ? ' – ' + facOf(p) : '')]), '', t('bcp_pick_bcp'))}</select>
+          <select data-addo aria-label="${esc(t('our_player'))}">${opts(players(true).map(p => [p.id, p.name]), '', t('our_player'))}</select><button type="button" class="btn ghost sm" data-map>${esc(t('bcp_assign'))}</button></div>
+        ${!data.games.length ? `<p class="notice">${esc(t(data.pairingsStatus >= 400 ? 'bcp_no_pairings_access' : 'bcp_no_games'))}</p>` : ''}
+        ${rows.length ? `<h3>${esc(t('bcp_games', { n: rows.length }))}</h3><div class="scroll"><table class="compact-stat bcp-rows"><thead><tr><th></th><th>R</th><th>${esc(t('player'))}</th><th>${esc(t('army'))}</th><th>${esc(t('bcp_opponent'))}</th><th class="r">${esc(t('score'))}</th><th></th><th>${esc(t('date'))}</th></tr></thead><tbody>
+          ${rows.map((x, i) => `<tr class="${x.dup ? 'mute' : ''}"><td><input type="checkbox" data-row="${i}"${x.dup || x.noScore ? '' : ' checked'} aria-label="${esc(t('bcp_take'))}"></td><td class="num">${x.round ?? '–'}</td><td><b>${esc(pname(x.m.player_id))}</b></td><td>${esc(x.m.army || '–')}</td>
+            <td>${esc(x.m.opp_player_id ? pname(x.m.opp_player_id) + ' (' + t('internal') + ')' : x.m.opp_name)}<br><small class="mute">${esc(x.m.opp_faction)}</small></td>
+            <td class="r num">${x.noScore ? '–' : `${x.m.our_score}:${x.m.opp_score}`}</td><td>${x.dup ? `<small>${esc(t('bcp_dup'))}</small>` : x.noScore ? `<small>${esc(t('bcp_no_score'))}</small>` : resultBadge(outcome(type, x.m.our_score, x.m.opp_score))}</td>
+            <td><input type="date" data-date="${i}" value="${esc(x.m.played_on)}"></td></tr>`).join('')}</tbody></table></div>` : ''}`;
+      rowsOut = rows;
+      const n = rows.filter((x, i) => !x.dup && !x.noScore).length;
+      saveBtn().disabled = !rows.length; saveBtn().textContent = t('save_rounds', { n });
+    };
+    const load = async url => {
+      out.innerHTML = `<p class="mute">${esc(t('loading'))}</p>`;
+      try { data = await db.fn('bcp-import', { url }); match = autoMatch(data.players.length ? data.players : data.games.flatMap(g => [g.p1, g.p2])); draw(); }
+      catch (err) { data = null; out.innerHTML = `<p class="notice bad">${esc(t('bcp_err_' + (['bad_link', 'not_found', 'forbidden'].includes(err.code) ? err.code : 'other'), { msg: err.message }))}</p>`; }
+    };
+    f.addEventListener('click', e => {
+      if (e.target.closest('[data-load]')) { const u = f.url.value.trim(); if (!BCP_RE.test(u)) return toast(t('bcp_invalid'), true); return load(u); }
+      const ev = e.target.closest('[data-ev]'); if (ev) { f.url.value = ev.dataset.ev; return load(ev.dataset.ev); }
+      const um = e.target.closest('[data-unmap]'); if (um) { delete match[um.dataset.unmap]; return draw(); }
+      if (e.target.closest('[data-map]')) { const b = $('[data-addb]', f).value, o = $('[data-addo]', f).value; if (b && o) { match[b] = +o; draw(); } }
+    });
+    f.addEventListener('change', e => { if (e.target.name === 'type' || e.target.name === 'tournament') draw();
+      if (e.target.matches('[data-row]')) { const n = $$('[data-row]:checked', f).length; saveBtn().textContent = t('save_rounds', { n }); } });
+    f.addEventListener('submit', () => { if (!rowsOut) return;
+      rowsOut.forEach((x, i) => { x.take = !!$(`[data-row="${i}"]`, f)?.checked; const d = $(`[data-date="${i}"]`, f)?.value; if (d) x.m.played_on = d; x.m.tournament = f.tournament.value.trim(); x.m.type = f.type.value; }); }, true);
+  } });
+  if (!r || !rowsOut || !data) return;
+  // remember who is who for the next import
+  const map = bcpMap(); for (const [k, v] of Object.entries(match)) if (v && k) map[k] = v; saveBcpMap(map);
+  const list = rowsOut.filter(x => x.take && !x.noScore).map(x => x.m);
+  if (!list.length) return toast(t('bcp_nothing'));
+  const fresh = [], linked = [];
+  for (const m of list) { const mm = findMirror(m); if (mm) linked.push([mm, m]); else fresh.push(m); }
+  await act(async () => {
+    for (const m of fresh) await db.insert('matches', m);
+    for (const [mm, m] of linked) if (mm.opp_player_id !== m.player_id) await linkGame(mm, m.player_id, m.disposition);
+  }, ['matches'], linked.length ? t('rounds_saved_dup', { n: fresh.length, d: linked.length }) : t('rounds_saved', { n: fresh.length }));
 }
 
 // ---------------------------------------------------------------- Whole tournament at once
