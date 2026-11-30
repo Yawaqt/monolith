@@ -1,18 +1,18 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202611301347';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611301347';
-import { t, setLang, getLang } from './i18n.js?v=202611301347';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611301347';
-import * as T from './pages-team.js?v=202611301347';
-import * as A from './pages-analysis.js?v=202611301347';
-import * as P from './pages-public.js?v=202611301347';
-import * as TE from './pages-teams.js?v=202611301347';
-import { FACTIONS } from './data.js?v=202611301347';
-import * as SITE from './pages-site.js?v=202611301347';
-import * as H from './pages-history.js?v=202611301347';
-import * as LG from './pages-legal.js?v=202611301347';
-import * as AP from './pages-apps.js?v=202611301347';
-import * as N from './pages-news.js?v=202611301347';
+import { CONFIG } from './config.js?v=202611301353';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611301353';
+import { t, setLang, getLang } from './i18n.js?v=202611301353';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611301353';
+import * as T from './pages-team.js?v=202611301353';
+import * as A from './pages-analysis.js?v=202611301353';
+import * as P from './pages-public.js?v=202611301353';
+import * as TE from './pages-teams.js?v=202611301353';
+import { FACTIONS } from './data.js?v=202611301353';
+import * as SITE from './pages-site.js?v=202611301353';
+import * as H from './pages-history.js?v=202611301353';
+import * as LG from './pages-legal.js?v=202611301353';
+import * as AP from './pages-apps.js?v=202611301353';
+import * as N from './pages-news.js?v=202611301353';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -34,8 +34,8 @@ const ROUTES = Object.fromEntries([
   ...PORTAL.flatMap(g => g.items).filter(it => it[4] !== undefined || !['history', 'data'].includes(it[0])).map(([k, label, min, fn]) => [k, { label, min: ['history', 'data'].includes(k) ? 'guest' : min, fn }]),
   ['privacy', { label: 'p_privacy', min: 'anon', fn: LG.privacy, pub: true }],
   ['recipes', { label: 'app_recipes', min: 'anon', fn: AP.recipes, pub: true }],
-  ['score', { label: 'app_score', min: 'admin', fn: AP.score, pub: true }],
-  ['mathhammer', { label: 'app_mathhammer', min: 'admin', fn: AP.mathhammer, pub: true }],
+  ['score', { label: 'app_score', min: 'guest', fn: AP.score, pub: true }],
+  ['mathhammer', { label: 'app_mathhammer', min: 'guest', fn: AP.mathhammer, pub: true }],
   ['pairtrain', { label: 'app_pairtrain', min: 'admin', fn: AP.pairtrain, pub: true }],
 ]);
 // Navigation hubs: related pages share one menu entry and show tabs at the top
