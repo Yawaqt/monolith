@@ -1,18 +1,18 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202611301315';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611301315';
-import { t, setLang, getLang } from './i18n.js?v=202611301315';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611301315';
-import * as T from './pages-team.js?v=202611301315';
-import * as A from './pages-analysis.js?v=202611301315';
-import * as P from './pages-public.js?v=202611301315';
-import * as TE from './pages-teams.js?v=202611301315';
-import { FACTIONS } from './data.js?v=202611301315';
-import * as SITE from './pages-site.js?v=202611301315';
-import * as H from './pages-history.js?v=202611301315';
-import * as LG from './pages-legal.js?v=202611301315';
-import * as AP from './pages-apps.js?v=202611301315';
-import * as N from './pages-news.js?v=202611301315';
+import { CONFIG } from './config.js?v=202611301334';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611301334';
+import { t, setLang, getLang } from './i18n.js?v=202611301334';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611301334';
+import * as T from './pages-team.js?v=202611301334';
+import * as A from './pages-analysis.js?v=202611301334';
+import * as P from './pages-public.js?v=202611301334';
+import * as TE from './pages-teams.js?v=202611301334';
+import { FACTIONS } from './data.js?v=202611301334';
+import * as SITE from './pages-site.js?v=202611301334';
+import * as H from './pages-history.js?v=202611301334';
+import * as LG from './pages-legal.js?v=202611301334';
+import * as AP from './pages-apps.js?v=202611301334';
+import * as N from './pages-news.js?v=202611301334';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -474,7 +474,7 @@ document.addEventListener('click', e => {
   if (b.dataset.lang) { setLang(b.dataset.lang); try { localStorage.setItem('monolith.lang', b.dataset.lang); } catch (_) {} if (state.me) { state.me.lang = b.dataset.lang; db.update('profiles', { id: state.me.id }, { lang: b.dataset.lang }).catch(() => {}); } render(); }
   if (b.dataset.out !== undefined) { document.body.classList.remove('nav-open'); H.resetHistory();
     db.signOut().then(() => { state.session = null; state.me = null; state.data = {}; location.hash = '#/home'; render(); toast(t('signed_out')); }); }
-  if (b.dataset.reset !== undefined) resetDemo();
+  if (DEMO && b.dataset.reset !== undefined) resetDemo(); // only the demo bar's reset button
   if (b.id === 'menuBtn') { const o = document.body.classList.toggle('nav-open'); b.setAttribute('aria-expanded', o); }
 });
 // Installable app: service worker + remember the install prompt (Android/Chrome) for the profile page

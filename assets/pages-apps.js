@@ -1,9 +1,9 @@
 // Community apps: paint recipes (everyone), score tracker + chess clock, MathHammer, pairing trainer (admins while in test).
-import { db, DEMO } from './db.js?v=202611301315';
-import { t, getLang } from './i18n.js?v=202611301315';
-import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202611301315';
-import { FACTIONS } from './data.js?v=202611301315';
-import { lightbox } from './pages-news.js?v=202611301315';
+import { db, DEMO } from './db.js?v=202611301334';
+import { t, getLang } from './i18n.js?v=202611301334';
+import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202611301334';
+import { FACTIONS } from './data.js?v=202611301334';
+import { lightbox } from './pages-news.js?v=202611301334';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const head = (title, intro, actions = '') => `<div class="page-head"><div><p class="eyebrow"><a href="#/apps">${esc(t('p_apps'))}</a></p><h1>${esc(title)}</h1>${intro ? `<p class="intro">${esc(intro)}</p>` : ''}</div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</div>`;
@@ -160,7 +160,7 @@ export function score(el) {
       ${rounds.map(s => `<tr><td><b>${esc(s.name || '–')}</b></td>${s.prim.map((p, i) => `<td class="r num${G.round === i + 1 ? ' cur' : ''}">${i === 5 ? p : p + '+' + s.sec[i]}</td>`).join('')}<td class="r num"><b>${total(s)}</b></td></tr>`).join('')}</tbody></table></div>
       <p class="mute small">${esc(L(`Primär + Sekundär pro Runde, „Ende“ = Primär am Spielende. Max. ${P_MAX} Primär (inkl. Spielende), ${S_MAX} Sekundär, +10 bemalt.`, `Primary + secondary per round, “End” = end of game primary. Max ${P_MAX} primary (incl. end of game), ${S_MAX} secondary, +10 painted.`))}</p></div>
     <div class="sc-end"><label class="sc-min">${esc(L('Minuten pro Spieler', 'Minutes per player'))}<input type="number" min="5" max="300" step="5" value="${G.minutes}" data-min></label>
-      <div class="row-actions"><button type="button" class="btn primary" data-save>${esc(L('In Match History speichern', 'Save to match history'))}</button><button type="button" class="btn ghost" data-reset>${esc(L('Neues Spiel', 'New game'))}</button></div></div>
+      <div class="row-actions"><button type="button" class="btn primary" data-save>${esc(L('In Match History speichern', 'Save to match history'))}</button><button type="button" class="btn ghost" data-newgame>${esc(L('Neues Spiel', 'New game'))}</button></div></div>
   </div>${G.big ? bigClock() : ''}`;
   document.body.classList.toggle('sc-big-on', !!G.big);
   const refreshClock = () => { if (!document.body.contains(el) || location.hash !== '#/score') { document.body.classList.remove('sc-big-on'); return clearInterval(tick); } for (const k of ['a', 'b']) for (const n of el.querySelectorAll(`[data-time="${k}"]`)) { n.textContent = clockTxt(k); n.classList.toggle('over', G.minutes * 60000 - usedMs(k) < 0); } };
@@ -175,7 +175,7 @@ export function score(el) {
     const st = e.target.closest('[data-step]'); if (st) { const [k, f, d] = st.dataset.step.split('|'); const s = G[k];
       if (f === 'cp') s.cp = Math.max(0, s.cp + +d); else { const r = G.round - 1; s[f][r] = Math.max(0, Math.min(f === 'prim' ? P_MAX : S_MAX, s[f][r] + +d)); }
       saveG(); return score(el); }
-    if (e.target.closest('[data-reset]')) { if (!(await modal(L('Neues Spiel', 'New game'), `<p>${esc(L('Punkte und Uhr zurücksetzen?', 'Reset points and clock?'))}</p>`, { submit: L('Zurücksetzen', 'Reset'), danger: true }))) return; setActive(null); const keep = G.a.name; G = newGame(G.minutes); G.a.name = keep; saveG(); return score(el); }
+    if (e.target.closest('[data-newgame]')) { if (!(await modal(L('Neues Spiel', 'New game'), `<p>${esc(L('Punkte und Uhr zurücksetzen?', 'Reset points and clock?'))}</p>`, { submit: L('Zurücksetzen', 'Reset'), danger: true }))) return; setActive(null); const keep = G.a.name; G = newGame(G.minutes); G.a.name = keep; saveG(); return score(el); }
     if (e.target.closest('[data-save]')) return saveScore(el);
   };
   el.onchange = e => {
