@@ -201,7 +201,7 @@ const S = {
   ev_tables: ['Tische', 'Tables'], table_n: ['Tisch {n}', 'Table {n}'], seats_count: ['{n} von {m} Plätzen belegt', '{n} of {m} seats taken'], seats_waiting: ['{n} suchen noch einen Gegner', '{n} still looking for an opponent'],
   seat_take: ['Hier eintragen', 'Sit here'], seat_join: ['Dazusetzen', 'Join'], seat_move: ['Hierher wechseln', 'Move here'], seat_free: ['frei', 'free'],
   seat_done: ['Du sitzt an Tisch {n} – Zusage auf Ja gesetzt.', 'You are at table {n} – RSVP set to yes.'], seat_leave: ['Platz freigeben', 'Leave the seat'], seat_remove: ['Platz freigeben (Spieler austragen)', 'Free the seat (remove player)'], seat_left: ['Platz freigegeben', 'Seat freed'],
-  nav_hub_stats: ['Statistik', 'Stats'], nav_hub_games: ['Spiele', 'Games'], nav_more: ['Mehr', 'More'],
+  nav_hub_stats: ['Statistik', 'Stats'], nav_agenda: ['Besprechungen', 'Discussions'], nav_hub_games: ['Spiele', 'Games'], nav_more: ['Mehr', 'More'],
   up_next: ['Was steht an', 'Coming up'], up_seat_vs: ['Du sitzt an Tisch {n} gegen {o}.', 'You are at table {n} against {o}.'], up_seat_alone: ['Du sitzt an Tisch {n} – noch ohne Gegner.', 'You are at table {n} – no opponent yet.'],
   up_no_seat: ['Noch kein Platz – such dir unten einen Tisch aus.', 'No seat yet – pick a table below.'], up_open: ['Noch nicht beantwortet ({n})', 'Not answered yet ({n})'],
   up_te: ['du bist in der Aufstellung', 'you are in the line-up'], up_te_open: ['Matrix & Pairings', 'Matrix & pairings'],

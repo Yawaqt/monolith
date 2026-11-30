@@ -1,12 +1,12 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202611301438';
+import { CONFIG } from './config.js?v=202611301507';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news', 'training_seats'];
 // Tables whose API columns are restricted (never select *)
 const COLS = { tevents: 'id,title,event_id,size,rules,lineup,share_code,created_by,created_at,updated_at,matrix,opponents,notes' };
 const cols = t => COLS[t] || '*';
-const KEYS = { rsvps: ['event_id', 'player_id'], training_seats: ['event_id', 'table_no', 'seat'], ratings: ['player_id', 'faction'], settings: ['key'], collections: ['user_id'], profiles: ['id'], site_content: ['key'] };
+const KEYS = { agenda_votes: ['item_id', 'user_id'], agenda_members: ['list_id', 'user_id'], rsvps: ['event_id', 'player_id'], training_seats: ['event_id', 'table_no', 'seat'], ratings: ['player_id', 'faction'], settings: ['key'], collections: ['user_id'], profiles: ['id'], site_content: ['key'] };
 
 let sb = null, recoveryEvent = false;
 export const cameFromRecovery = () => recoveryEvent;
@@ -157,6 +157,9 @@ const demo = {
     }
     if (name === 'public_events') return (T.events || []).filter(e => (e.ends_on || e.starts_on) >= today && (e.kind === 'Singles' || e.kind === 'Team Tournament')).sort((a, b) => a.starts_on.localeCompare(b.starts_on)).map(e => ({ starts_on: e.starts_on, ends_on: e.ends_on || e.starts_on, title: e.title, location: e.location, kind: e.kind, team_size: e.team_size, bcp_url: e.bcp_url || null }));
     if (name === 'owner_players') return [2, 4];
+    if (name === 'agenda_owner') return load().role === 'admin';
+    if (name === 'agenda_access') return ['team', 'captain', 'admin'].includes(load().role);
+    if (name === 'agenda_people') return load().profiles.filter(p => ['team', 'honorary', 'captain', 'admin'].includes(p.role) || p.id === 'demo-user').map(p => ({ id: p.id, name: (P.find(x => x.id === p.player_id) || {}).name || p.display_name, role: p.id === 'demo-user' ? 'admin' : p.role, owner: [2, 4].includes(p.player_id) }));
     if (name === 'link_internal_game') { const m = tbl('matches').find(x => x.id === args.p_id); if (m && !m.opp_player_id) { m.opp_player_id = load().profiles.find(p => p.id === 'demo-user')?.player_id || null; persist(); } return null; }
     if (name === 'admin_account_emails') return load().profiles.map(p => ({ id: p.id, email: (p.display_name || 'user').toLowerCase().replace(/\s+/g, '.') + '@example.com' }));
     if (name === 'delete_my_account') return null;

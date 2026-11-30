@@ -640,3 +640,36 @@ html:has(body.sc-big-on),body.sc-big-on{overflow:hidden;overscroll-behavior:none
 .mh2-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 14px}.mh2-head h2{margin:0}
 .mh2-prof{display:flex;gap:6px;align-items:center;min-width:0}.mh2-prof select{min-height:38px;max-width:190px;font-size:14px;padding:0 8px}.mh2-prof .btn{min-height:38px}.mh2-pdel{padding:0 10px}
 @media(max-width:600px){.mh2-prof{width:100%}.mh2-prof select{flex:1;max-width:none}}
+/* discussion lists (agenda) */
+.ag-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.ag-card{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:var(--radius);padding:16px;background:#fff;text-decoration:none;color:inherit;transition:border-color .15s,box-shadow .15s}
+.ag-card:hover{border-color:var(--ink);box-shadow:0 6px 18px rgba(0,0,0,.06)}.ag-card.closed{opacity:.65}
+.ag-card-h{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.ag-card h3{margin:0;font-size:18px}
+.ag-desc{margin:0;font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ag-meta{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--mute);margin-top:auto}.ag-meta b{color:var(--ink)}
+.ag-head{flex-wrap:wrap;gap:8px}.danger-t{color:var(--red)}
+.ag-people{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--mute);margin:-6px 0 16px}.ag-people b{color:var(--ink);font-weight:600}
+.ag-items{display:flex;flex-direction:column;gap:12px}
+.ag-item{border:1px solid var(--line);border-radius:var(--radius);background:#fff;padding:14px 16px}
+.ag-item.done{background:var(--soft)}.ag-item.done h3{text-decoration:line-through;color:var(--mute)}
+.ag-item-h{display:flex;gap:12px;align-items:flex-start}
+.ag-num,.ag-check{flex:none;width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}.ag-check{background:var(--green)}
+.ag-done{flex:none;display:grid;place-items:center;width:28px;height:28px;margin:0}.ag-done input{width:22px;height:22px;accent-color:var(--green);margin:0}
+.ag-item-t{flex:1;min-width:0}.ag-item-t h3{margin:2px 0 2px;font-size:17px;line-height:1.3}
+.ag-mode{font-size:12px;color:var(--mute);font-weight:600}
+.ag-tools{display:flex;gap:2px;flex:none}.ag-tools .icon{width:34px;height:34px;font-size:15px}
+.ag-details{margin:8px 0 0 40px;white-space:pre-wrap;color:var(--ink2)}
+.ag-vote{margin:12px 0 0 40px;display:flex;flex-direction:column;gap:6px}
+.ag-opt{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;text-align:left;border:1px solid var(--line2);border-radius:10px;background:#fff;padding:9px 12px;font:inherit;cursor:pointer;min-height:44px}
+.ag-opt:hover:not(:disabled){border-color:var(--ink)}.ag-opt:disabled{cursor:default}
+.ag-opt-bar{position:absolute;inset:0 auto 0 0;background:var(--green-bg);z-index:0;transition:width .3s}
+.ag-opt>*:not(.ag-opt-bar){position:relative;z-index:1}.ag-opt-l{font-weight:600}.ag-opt small{grid-column:1/-1;color:var(--mute);font-size:12px}
+.ag-opt.on{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.ag-comments{margin:12px 0 0 40px;display:flex;flex-direction:column;gap:8px}
+.ag-c{background:var(--soft);border-radius:10px;padding:8px 12px}.ag-c-h{display:flex;gap:8px;align-items:baseline}.ag-c-h .link{margin-left:auto;color:var(--mute)}
+.ag-c p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.ag-cform{display:flex;gap:8px;align-items:flex-end}.ag-cform textarea{flex:1;min-height:44px;resize:none;padding:10px 12px;font-size:16px}
+.ag-donebox{margin-top:18px}.ag-donebox summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.ag-modes{border:0;padding:0;margin:0 0 12px;display:flex;flex-direction:column;gap:4px}.ag-modes legend{font-size:14px;font-weight:600;margin-bottom:4px}
+.ag-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px}
+@media(max-width:600px){.ag-details,.ag-vote,.ag-comments{margin-left:0}.ag-item{padding:12px}.ag-head .btn{flex:1 1 auto}}
