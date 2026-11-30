@@ -1,10 +1,10 @@
 // Public pages: visible to everyone, built only from the safe public data.
-import { t } from './i18n.js?v=202611300957';
-import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202611300957';
-import { newsCard, md, showGalleryFor } from './pages-news.js?v=202611300957';
-import { typeLabel, pct } from './data.js?v=202611300957';
-import { appsCards } from './pages-team.js?v=202611300957';
-import { CONFIG } from './config.js?v=202611300957';
+import { t } from './i18n.js?v=202611301015';
+import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202611301015';
+import { newsCard, md, showGalleryFor } from './pages-news.js?v=202611301015';
+import { typeLabel, pct } from './data.js?v=202611301015';
+import { appsCards } from './pages-team.js?v=202611301015';
+import { CONFIG } from './config.js?v=202611301015';
 const IG_ICON = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>';
 
 const PUB = () => state.pub || { players: [], results: [], events: [] };
@@ -79,22 +79,27 @@ export function home(el) {
       <div><b class="num">${tourCount(tours)}</b><span>${esc(t('s_tournaments'))}</span></div>
       <div><b class="num">${all.n}</b><span>${esc(t('s_games'))}</span></div>
       <div><b class="num">${record(all)}</b><span>${esc(t('s_record'))}</span></div></section>
-    <section class="block"><div class="block-head"><h2>${esc(t('next_up'))}</h2><a href="#/upcoming">${esc(t('all_events'))} →</a></div>
+    <div class="home-row"><section class="block"><div class="block-head"><h2>${esc(t('next_up'))}</h2><a href="#/upcoming">${esc(t('all_events'))} →</a></div>
       ${events.length ? `<ul class="plist">${events.slice(0, 3).map(eventRow).join('')}</ul>` : empty(t('no_events'))}</section>
-    ${(state.pub.news || []).length ? `<section class="block"><div class="block-head"><h2>${esc(t('news_latest'))}</h2><a href="#/news">${esc(t('news_all'))} →</a></div><div class="ngrid">${state.pub.news.slice(0, 3).map(newsCard).join('')}</div></section>` : ''}
+    ${(state.pub.news || []).length ? `<section class="block"><div class="block-head"><h2>${esc(t('news_latest'))}</h2><a href="#/news">${esc(t('news_all'))} →</a></div><div class="ngrid">${state.pub.news.slice(0, 2).map(newsCard).join('')}</div></section>` : ''}
+    </div>
     <section class="block"><div class="block-head"><h2>${esc(t('meet_team'))}</h2><a href="#/team">${esc(t('whole_team'))} →</a></div>
       ${teamRotator(players)}</section>
-    ${CONFIG.INSTAGRAM ? `<section class="block"><a class="follow" href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener"><span class="follow-ico">${IG_ICON}</span><span><b>${esc(t('follow_title'))}</b><span class="mute">${esc(t('follow_text'))}</span></span><span class="btn primary sm">${esc(t('follow_btn'))} ↗</span></a></section>` : ''}
-    <section class="block apps-teaser"><a class="follow" href="#/apps"><span class="follow-ico">${APPS_ICON}</span><span><b>${esc(t('apps_teaser'))}</b><span class="mute">${esc(t('apps_teaser_sub'))}</span></span></a></section>`;
+    <div class="home-row home-links">${CONFIG.INSTAGRAM ? `<section class="block"><a class="follow" href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener"><span class="follow-ico">${IG_ICON}</span><span><b>${esc(t('follow_title'))}</b><span class="mute">${esc(t('follow_text'))}</span></span><span class="btn primary sm">${esc(t('follow_btn'))} ↗</span></a></section>` : ''}
+    <section class="block apps-teaser"><a class="follow" href="#/apps"><span class="follow-ico">${APPS_ICON}</span><span><b>${esc(t('apps_teaser'))}</b><span class="mute">${esc(t('apps_teaser_sub'))}</span></span></a></section>
+    </div>`;
   startRotator(el);
 }
+// Compact member card for the home page: photo, name and favourite (or most played) army
+const miniCard = p => { const img = safeImg(p.photo_url); const army = p.fav_army || p.armies[0] || '';
+  return `<a class="mini-p" href="#/team"><span class="avatar${img ? ' photo' : ''}" aria-hidden="true">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : esc(p.name.slice(0, 1))}</span><b>${esc(p.name)}</b>${army ? `<small>${esc(army)}</small>` : ''}${p.honorary ? `<small class="tag">${esc(t('honorary'))}</small>` : ''}</a>`; };
 // Home page: all members alphabetically (honorary members after them), six at a time, switching every 10 seconds
 const PER_PAGE = 6, ROTATE_MS = 10000;
 let rotTimer = null;
 function teamRotator(players) {
   const list = [...byName(players.filter(p => !p.honorary)), ...byName(players.filter(p => p.honorary))];
   const pages = []; for (let i = 0; i < list.length; i += PER_PAGE) pages.push(list.slice(i, i + PER_PAGE));
-  return `<div class="rot" data-pages="${pages.length}">${pages.map((pg, i) => `<div class="pgrid rot-page${i ? '' : ' on'}" data-page="${i}"${i ? ' aria-hidden="true"' : ''}>${pg.map(p => playerCard(p, true)).join('')}</div>`).join('')}
+  return `<div class="rot" data-pages="${pages.length}">${pages.map((pg, i) => `<div class="mini-grid rot-page${i ? '' : ' on'}" data-page="${i}"${i ? ' aria-hidden="true"' : ''}>${pg.map(miniCard).join('')}</div>`).join('')}
     ${pages.length > 1 ? `<div class="rot-dots" role="tablist" aria-label="${esc(t('meet_team'))}">${pages.map((_, i) => `<button type="button" role="tab" data-rot="${i}" aria-selected="${!i}" aria-label="${i + 1} / ${pages.length}"></button>`).join('')}</div>` : ''}</div>`;
 }
 function startRotator(el) {
