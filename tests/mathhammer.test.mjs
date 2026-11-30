@@ -99,6 +99,12 @@ test('Devastating Wounds and Anti-X', () => {
   near(sim({ dev: true, dmg: '2', sv: 2, w: 2 }).dmg, hits * (1 / 6 * 2 + 2 / 6 * 1 / 6 * 2), 'devastating wounds');
   near(sim({ s: 4, t: 8, anti: 4 }).wounds, hits * 3 / 6, 'anti 4+ against a 6+ wound roll');
   near(sim({ s: 4, t: 8, anti: 4, dev: true, sv: 2, dmg: '1', w: 1 }).dmg, hits * 3 / 6, 'anti 4+ with devastating wounds: every wound gets through');
+  // 11th: mortal wounds from one critical wound damage at most one model, the rest is lost (no spill-over)
+  const big = simulate({ ...BASE, attacks: '2', skill: 4, s: 24, ap: 5, dmg: '12', dev: true, t: 10, sv: 3, w: 1, tmodels: 10 }, RUNS);
+  near(big.kills, 2 * 3 / 6 * 5 / 6, 'D12 devastating wounds vs W1: at most one model per wound');
+  assert.ok(Math.max(...big.exactly.map((p, d) => p > 0 ? d : 0)) <= 2, 'two shots can never deal more than 2 damage to W1 models');
+  near(sim({ dev: true, dmg: '3', sv: 2, w: 2 }).dmg, hits * (1 / 6 * 2 + 2 / 6 * 1 / 6 * 2), 'damage 3 devastating vs W2: excess lost');
+  near(sim({ dev: true, dmg: '4', sv: 7, w: 100, dmgRed: 'half' }).dmg, hits * W * 2, 'damage reduction also halves devastating wounds');
 });
 
 test('extra attacks: Blast, Cleave, Rapid Fire', () => {

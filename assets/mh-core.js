@@ -59,7 +59,7 @@ export function simulate(o, runs = 20000) {
       if (crit(d) && o.lethal) autoW++; else hits++;
       if (crit(d) && sus !== '0') hits += susN();
     }
-    let wounds = 0, mortalDmg = 0; const normalW = autoW;
+    let wounds = 0; const devs = []; const normalW = autoW;
     let normal = normalW;
     for (let i = 0; i < hits; i++) {
       let d = roll(6);
@@ -69,7 +69,7 @@ export function simulate(o, runs = 20000) {
       if ((o.woundRr === 'ones' && d === 1) || ((o.woundRr === 'all' || o.woundRr === 'fish') && want(d)) || (oneWound && fail(d))) { if (oneWound && fail(d)) oneWound = false; d = roll(6); }
       if (fail(d)) continue;
       wounds++;
-      if (crit(d) && o.dev) { let dd = rollExpr(D, dmgRrMode); if (oneDmg && D.n && dd < avgExpr(D)) { oneDmg = false; dd = rollExpr(D); } mortalDmg += dd + (+o.dmgMod || 0) + (+o.melta || 0); } else normal++;
+      if (crit(d) && o.dev) { let dd = rollExpr(D, dmgRrMode); if (oneDmg && D.n && dd < avgExpr(D)) { oneDmg = false; dd = rollExpr(D); } devs.push(reduce(dd + (+o.dmgMod || 0) + (+o.melta || 0))); } else normal++;
     }
     wounds += autoW;
     let unsaved = 0; const dmgs = [];
@@ -79,7 +79,8 @@ export function simulate(o, runs = 20000) {
     const fnpRoll = (x, mortal) => { const f = fnpOf(mortal); if (!f) return x; let s = 0; for (let i = 0; i < x; i++) if (roll(6) < f) s++; return s; };
     let dmg = 0, kills = 0, cur = Math.max(1, +o.w); const dead = () => tm && kills >= tm;
     for (const d0 of dmgs) { if (dead()) break; const d = Math.min(fnpRoll(d0, false), cur); dmg += d; cur -= d; if (cur <= 0) { kills++; cur = Math.max(1, +o.w); } }
-    let mw = fnpRoll(mortalDmg, true); while (mw > 0 && !dead()) { const d = Math.min(mw, cur); dmg += d; cur -= d; mw -= d; if (cur <= 0) { kills++; cur = Math.max(1, +o.w); } }
+    // Devastating Wounds: mortal wounds equal to D, after normal damage; each critical wound can damage at most one model, the rest is lost
+    for (const d0 of devs) { if (dead()) break; const d = Math.min(fnpRoll(d0, true), cur); dmg += d; cur -= d; if (cur <= 0) { kills++; cur = Math.max(1, +o.w); } }
     if (dead()) wiped++;
     sumHits += hits + autoW; sumWounds += wounds; sumUnsaved += unsaved; sumDmg += dmg; sumKills += kills;
     hist.set(dmg, (hist.get(dmg) || 0) + 1);
