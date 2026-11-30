@@ -15,6 +15,8 @@ const S = {
   no_events: ['Gerade keine Termine geplant.', 'No events planned right now.'], t_games: ['{n} Turnierspiele', '{n} tournament games'],
   apps_pub_intro: ['Werkzeuge für die 40k-Community. Mit einem kostenlosen Konto wird alles gespeichert.', 'Tools for the 40k community. With a free account everything is saved.'],
   footer_text: ['Kompetitives Warhammer-40k-Team aus Wien.', 'Competitive Warhammer 40k team from Vienna.'],
+  f_explore: ['Entdecken', 'Explore'],
+  f_more: ['Mehr', 'More'],
   footer_note: ['Warhammer 40.000 ist eine Marke von Games Workshop. Diese Seite ist ein Fanprojekt und nicht mit Games Workshop verbunden.', 'Warhammer 40,000 is a trademark of Games Workshop. This is a fan site, not affiliated with Games Workshop.'],
   filter_player: ['Spieler filtern', 'Filter by player'],
   follow_title: ['Folgt uns auf Instagram', 'Follow us on Instagram'], follow_text: ['Turnierberichte, bemalte Armeen und was im Team so passiert.', 'Tournament reports, painted armies and what the team is up to.'],

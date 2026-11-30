@@ -1,18 +1,18 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202611301015';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611301015';
-import { t, setLang, getLang } from './i18n.js?v=202611301015';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611301015';
-import * as T from './pages-team.js?v=202611301015';
-import * as A from './pages-analysis.js?v=202611301015';
-import * as P from './pages-public.js?v=202611301015';
-import * as TE from './pages-teams.js?v=202611301015';
-import { FACTIONS } from './data.js?v=202611301015';
-import * as SITE from './pages-site.js?v=202611301015';
-import * as H from './pages-history.js?v=202611301015';
-import * as LG from './pages-legal.js?v=202611301015';
-import * as AP from './pages-apps.js?v=202611301015';
-import * as N from './pages-news.js?v=202611301015';
+import { CONFIG } from './config.js?v=202611301019';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611301019';
+import { t, setLang, getLang } from './i18n.js?v=202611301019';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611301019';
+import * as T from './pages-team.js?v=202611301019';
+import * as A from './pages-analysis.js?v=202611301019';
+import * as P from './pages-public.js?v=202611301019';
+import * as TE from './pages-teams.js?v=202611301019';
+import { FACTIONS } from './data.js?v=202611301019';
+import * as SITE from './pages-site.js?v=202611301019';
+import * as H from './pages-history.js?v=202611301019';
+import * as LG from './pages-legal.js?v=202611301019';
+import * as AP from './pages-apps.js?v=202611301019';
+import * as N from './pages-news.js?v=202611301019';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -81,9 +81,13 @@ function header() {
   let fab = $('#fab');
   if (!fab) { fab = document.createElement('button'); fab.id = 'fab'; fab.className = 'fab'; fab.type = 'button'; document.body.appendChild(fab); fab.onclick = () => T.quickResult(); }
   fab.innerHTML = `<span aria-hidden="true">+</span> ${esc(t('quick_btn'))}`; fab.hidden = !(signed && can('team')) || r === 'login' || r.startsWith('live/') || ['score', 'mathhammer', 'pairtrain', 'recipes'].includes(r);
-  $('.foot-in').innerHTML = `<div>${BRAND}<p class="mute">${esc(t('footer_text'))}</p></div>
-    <nav aria-label="Footer">${PUBLIC.slice(1).map(([k, l]) => `<a href="#/${k}">${esc(t(l))}</a>`).join('')}<a href="#/privacy">${esc(t('p_privacy'))}</a><a href="#/portal">${esc(t('portal'))}</a>${CONFIG.INSTAGRAM ? `<a href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener" class="ig-text">${IG_ICON} Instagram</a>` : ''}</nav>
-    <p class="small mute">© ${new Date().getFullYear()} Monolith 40k · ${esc(t('footer_note'))}</p>`;
+  const fl = ([k, l]) => `<a href="#/${k}"${r === k ? ' aria-current="page"' : ''}>${esc(t(l))}</a>`;
+  $('.foot-in').innerHTML = `<div class="foot-brand"><a href="#/home" class="lockup" aria-label="Monolith 40k"><img src="assets/logo-mark-light.svg" alt="" width="130" height="250"><span class="wm">MONOLITH</span></a>
+      <p>${esc(t('footer_text'))}</p>
+      ${CONFIG.INSTAGRAM ? `<a class="foot-ig" href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener">${IG_ICON}<span>@${esc((CONFIG.INSTAGRAM.match(/instagram\.com\/([^/?#]+)/) || [, 'Instagram'])[1])}</span></a>` : ''}</div>
+    <nav class="foot-col" aria-label="${esc(t('f_explore'))}"><h3>${esc(t('f_explore'))}</h3>${PUBLIC.slice(1, 6).map(fl).join('')}</nav>
+    <nav class="foot-col" aria-label="${esc(t('f_more'))}"><h3>${esc(t('f_more'))}</h3>${PUBLIC.slice(6).map(fl).join('')}${fl(['portal', 'portal'])}${fl(['privacy', 'p_privacy'])}</nav>
+    <div class="foot-bottom"><span>© ${new Date().getFullYear()} Monolith 40k · Wien</span><span>${esc(t('footer_note'))}</span></div>`;
 }
 // Phones: a fixed bar at the bottom with the most used places, the result button in the middle and "Mehr" for the rest
 function bottomBar() {
