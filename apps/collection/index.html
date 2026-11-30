@@ -542,7 +542,9 @@ function renderFaction(pr, fid){
   const pct = t.own ? Math.round(t.painted/t.own*100) : 0;
   const rows = items.map(it => {
     const u = idx[it.u]; const p = pr.get(it.k);
-    const ctl = u ? `<select data-act="m" aria-label="Unit size">${bands(u).map(b=>`<option value="${b[0]}" ${it.m>=b[0]&&it.m<=b[1]?'selected':''}>${esc(bandLabel(b))}</option>`).join('')}</select>` : '';
+    // every possible model count, so splitting into painted / built / unbuilt can use the real number of models
+    const counts = u ? [...new Set(bands(u).flatMap(b => Array.from({length: b[1] - b[0] + 1}, (_, i) => b[0] + i)))] : [];
+    const ctl = u ? `<select data-act="m" aria-label="Unit size">${counts.map(c=>`<option value="${c}" ${it.m===c?'selected':''}>${esc(bandLabel([c, c]))}</option>`).join('')}</select>` : '';
     const tier = p && p.each.length > 1 && new Set(p.each).size > 1 ? `<small>${p.each.map(esc).join(' + ')}</small>` : (it.n > 1 && p && p.each.length ? `<small>${esc(it.n)} × ${esc(p.each[0])}</small>` : '');
     const nc = state.notice && state.notice.list ? state.notice.list.find(c => c.k === it.k) : null;
     const d = nc && p && p.total === nc.b ? nc.b - nc.a : 0;

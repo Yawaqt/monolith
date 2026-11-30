@@ -1,9 +1,9 @@
 // Community apps: paint recipes (everyone), score tracker + chess clock, MathHammer, pairing trainer (admins while in test).
-import { db, DEMO } from './db.js?v=202611301308';
-import { t, getLang } from './i18n.js?v=202611301308';
-import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202611301308';
-import { FACTIONS } from './data.js?v=202611301308';
-import { lightbox } from './pages-news.js?v=202611301308';
+import { db, DEMO } from './db.js?v=202611301315';
+import { t, getLang } from './i18n.js?v=202611301315';
+import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202611301315';
+import { FACTIONS } from './data.js?v=202611301315';
+import { lightbox } from './pages-news.js?v=202611301315';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const head = (title, intro, actions = '') => `<div class="page-head"><div><p class="eyebrow"><a href="#/apps">${esc(t('p_apps'))}</a></p><h1>${esc(title)}</h1>${intro ? `<p class="intro">${esc(intro)}</p>` : ''}</div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</div>`;
@@ -214,7 +214,7 @@ async function saveScore(el) {
 // ====================================================================== MathHammer
 const MK = 'monolith.mathhammer.v1';
 const MH0 = { attacks: '10', models: 1, skill: 3, s: 4, ap: 0, dmg: '1', t: 4, sv: 3, inv: 0, fnp: 0, w: 1, hitMod: 0, woundMod: 0, hitRr: 'none', woundRr: 'none', torrent: false, lethal: false, sustained: '0', dev: false, critHit: '6', anti: 0,
-  atkRr: false, dmgRr: 'none', dmgMod: 0, melta: 0, blast: false, cleave: 0, lance: false, indirect: false, overwatch: false, ignoreCover: false, psychic: false, ignoreMods: false, wPlus: false,
+  atkRr: false, dmgRr: 'none', dmgMod: 0, melta: 0, blast: false, cleave: 0, lance: false, indirect: '0', overwatch: false, plunging: false, rapid: 0, ignoreCover: false, psychic: false, ignoreMods: false, wPlus: false,
   tmodels: 10, cover: false, saveMod: false, apMod: false, dmgRed: '0', fnpPsy: 0, fnpMw: 0, wMinus: false, chart: 'least' };
 function parseDice(expr) { // "2D6+1", "D3", "4"
   const m = String(expr || '').toUpperCase().replace(/\s/g, '').match(/^(\d*)D(3|6)([+-]\d+)?$|^(\d+)$/);
@@ -233,22 +233,26 @@ function simulate(o, runs = 20000) {
   const A = parseDice(o.attacks), D = parseDice(o.dmg); if (!A || !D) return null;
   const S = +o.s, T = +o.t, tm = Math.max(0, +o.tmodels || 0);
   const wt = woundTarget(S, T);
-  // saves: AP worsens (defender may reduce AP by 1); cover and "+1 to saves" improve armour by at most 1; cover does not help a 3+ or better save against AP 0
+  // 11th edition saves: one roll per wound. Unmodified 1 fails. Unmodified roll ≥ invulnerable save saves; otherwise the armour save is
+  // checked after AP (the defender may worsen AP by 1; "+1 to saves" helps only the armour roll and never beyond 2+). Cover no longer helps saves.
+  const indirect = o.indirect === true ? '5' : String(o.indirect || '0');
   const ap = Math.max(0, +o.ap - (o.apMod ? 1 : 0));
-  const inCover = (o.cover || o.indirect) && !o.ignoreCover;
-  let svBonus = (o.saveMod ? 1 : 0) + (inCover && !(+o.sv <= 3 && ap === 0) ? 1 : 0); svBonus = Math.min(1, svBonus);
-  const armour = Math.min(7, Math.max(2, +o.sv + ap - svBonus));
-  const save = +o.inv ? Math.min(+o.sv >= 7 && !svBonus ? 7 : armour, +o.inv) : (+o.sv >= 7 ? 7 : armour);
-  // hit and wound modifiers are capped at ±1; "ignore modifiers" drops the harmful ones
-  let hm = +o.hitMod + (o.indirect ? -1 : 0), wm = +o.woundMod + (o.lance ? 1 : 0) + (o.wPlus && S < T ? 1 : 0) + (o.wMinus && S > T ? -1 : 0);
+  const inv = +o.inv >= 2 ? +o.inv : 7;
+  const armour = +o.sv >= 7 && !o.saveMod ? 7 : Math.min(7, Math.max(2, +o.sv - (o.saveMod ? 1 : 0)) + ap); // roll needed on the die for the armour save
+  const saved = d => d !== 1 && (d >= inv || d >= armour);
+  const save = Math.min(inv, armour);
+  // hit and wound roll modifiers are capped at ±1; cover (−1 BS) and plunging fire (+1 BS) change the BS characteristic instead
+  const inCover = (o.cover || indirect !== '0') && !o.ignoreCover && !(o.ignoreMods);
+  let hm = +o.hitMod, wm = +o.woundMod + (o.lance ? 1 : 0) + (o.wPlus && S < T ? 1 : 0) + (o.wMinus && S > T ? -1 : 0);
   if (o.ignoreMods) { hm = Math.max(0, hm); wm = Math.max(0, wm); }
   const hitMod = cap1(hm), woundMod = cap1(wm);
-  const sk = +o.skill;
+  const sk = Math.max(2, Math.min(7, +o.skill + (inCover ? 1 : 0) - (o.plunging ? 1 : 0)));
+  const indFail = indirect === '3' ? 3 : indirect !== '0' ? 5 : 0; // indirect fire: unmodified 1–5 fail (1–3 if stationary and spotted)
   const chT = o.critHit === 'bs' ? sk : Math.max(2, +o.critHit || 6), cw = +o.anti >= 2 && +o.anti <= 6 ? +o.anti : 6;
-  const hitRr = o.indirect || o.overwatch ? 'none' : o.hitRr;
+  const hitRr = indirect !== '0' || o.overwatch ? 'none' : o.hitRr;
   const sus = String(o.sustained || '0');
   const susN = () => sus === 'D3' ? roll(3) : sus === 'D6' ? roll(6) : +sus;
-  const extraAtk = tm ? (o.blast ? Math.floor(tm / 5) : 0) + (+o.cleave || 0) * Math.floor(tm / 5) : 0;
+  const extraAtk = (tm ? (o.blast ? Math.floor(tm / 5) : 0) + (+o.cleave || 0) * Math.floor(tm / 5) : 0) + (+o.rapid || 0);
   const fnpOf = mortal => { const c = [+o.fnp, o.psychic ? +o.fnpPsy : 0, mortal ? +o.fnpMw : 0].filter(x => x >= 2); return c.length ? Math.min(...c) : 0; };
   const dmgRrMode = o.dmgRr === 'all' ? 'low' : o.dmgRr === 'ones' ? 'ones' : null;
   const reduce = d => { if (o.dmgRed === 'half' || o.dmgRed === 'half1') d = Math.ceil(d / 2); if (o.dmgRed === '1' || o.dmgRed === 'half1') d -= 1; return Math.max(1, d); };
@@ -261,7 +265,7 @@ function simulate(o, runs = 20000) {
       let d = roll(6);
       if (o.overwatch) { if (d === 6) hits++; continue; } // overwatch: only unmodified 6s hit, and they are not critical
       const crit = x => x >= chT; // critical hit: unmodified roll of 6 (or the lowered threshold)
-      const fail = x => !crit(x) && (x === 1 || x + hitMod < sk);
+      const fail = x => !crit(x) && (x === 1 || x <= indFail || x + hitMod < sk);
       const want = x => fail(x) ? true : (hitRr === 'fish' && !crit(x));
       if ((hitRr === 'ones' && d === 1) || ((hitRr === 'all' || hitRr === 'fish') && want(d)) || (oneHit && fail(d))) { if (oneHit && fail(d)) oneHit = false; d = roll(6); }
       if (fail(d)) continue;
@@ -282,7 +286,7 @@ function simulate(o, runs = 20000) {
     }
     wounds += autoW;
     let unsaved = 0; const dmgs = [];
-    for (let i = 0; i < normal; i++) { const d = roll(6); if (save >= 7 || d === 1 || d < save) { unsaved++;
+    for (let i = 0; i < normal; i++) { const d = roll(6); if (!saved(d)) { unsaved++;
       let dd = rollExpr(D, dmgRrMode); if (oneDmg && D.n && dd < avgExpr(D)) { oneDmg = false; dd = rollExpr(D); }
       dmgs.push(reduce(dd + (+o.dmgMod || 0) + (+o.melta || 0))); } }
     const fnpRoll = (x, mortal) => { const f = fnpOf(mortal); if (!f) return x; let s = 0; for (let i = 0; i < x; i++) if (roll(6) < f) s++; return s; };
@@ -295,7 +299,7 @@ function simulate(o, runs = 20000) {
   }
   const max = Math.max(...hist.keys()); const atLeast = [], exactly = []; let acc = 0;
   for (let d = max; d >= 0; d--) { const n = hist.get(d) || 0; acc += n; atLeast[d] = acc / runs; exactly[d] = n / runs; }
-  return { hits: sumHits / runs, wounds: sumWounds / runs, unsaved: sumUnsaved / runs, dmg: sumDmg / runs, kills: sumKills / runs, wipe: tm ? wiped / runs : null, atLeast, exactly, wt, save, ch: chT, cw, hitMod, woundMod, extraAtk, inCover: inCover && svBonus > 0 };
+  return { hits: sumHits / runs, wounds: sumWounds / runs, unsaved: sumUnsaved / runs, dmg: sumDmg / runs, kills: sumKills / runs, wipe: tm ? wiped / runs : null, atLeast, exactly, wt, save, inv, armour, sk, ch: chT, cw, hitMod, woundMod, extraAtk, inCover };
 }
 export function mathhammer(el) {
   const o = { ...MH0, ...(store(MK) || {}) };
@@ -305,7 +309,7 @@ export function mathhammer(el) {
   const chk = (k, label, title) => `<label class="check"${title ? ` title="${esc(title)}"` : ''}><input type="checkbox" name="${k}"${o[k] ? ' checked' : ''}> ${esc(label)}</label>`;
   const rr = [['none', L('kein', 'none')], ['ones', L('1er', '1s')], ['all', L('alle Fehlwürfe', 'all failed')], ['fish', L('alle, für Kritische', 'all, fish for crits')], ['one', L('einen Wurf', 'one roll')]];
   const no = L('nein', 'no'), none = L('keiner', 'none');
-  el.innerHTML = head('MathHammer', L('Erwarteter Schaden einer Waffe gegen ein Ziel – 20.000 simulierte Würfe pro Berechnung.', 'Expected damage of a weapon against a target – 20,000 simulated rolls per calculation.')) +
+  el.innerHTML = head('MathHammer', L('Erwarteter Schaden einer Waffe gegen ein Ziel – 20.000 simulierte Würfe pro Berechnung. Regeln der 11. Edition.', 'Expected damage of a weapon against a target – 20,000 simulated rolls per calculation. Rules of the 11th edition.')) +
     `<section class="card mh-out" id="mhout"></section><form class="card mh" id="mh"><h2>${esc(L('Angreifer', 'Attacker'))}</h2><div class="mh-grid">
       <label>${esc(L('Attacken pro Modell', 'Attacks per model'))}<input name="attacks" value="${esc(o.attacks)}" placeholder="10, D6, 2D6+1"></label>${num('models', L('Modelle', 'Models'), 1, 30)}
       ${sel('skill', L('BS / WS', 'BS / WS'), [2, 3, 4, 5, 6].map(x => [String(x), x + '+']))}${num('s', L('Stärke', 'Strength'), 1, 30)}
@@ -317,14 +321,16 @@ export function mathhammer(el) {
       ${sel('sustained', 'Sustained Hits', [['0', no], ['1', '1'], ['2', '2'], ['3', '3'], ['D3', 'D3'], ['D6', 'D6']])}
       ${sel('critHit', L('Kritischer Treffer', 'Critical hit'), [['6', '6+'], ['5', '5+'], ['4', '4+'], ['bs', L('jeder Treffer (auf BS/WS)', 'every hit (on BS/WS)')]])}
       ${sel('anti', L('Anti-X+ / krit. Verwundung', 'Anti-X+ / crit. wound'), [['0', '6+'], ['5', '5+'], ['4', '4+'], ['3', '3+'], ['2', '2+']])}
-      ${sel('cleave', L('Cleave (Attacken pro 5 Zielmodelle)', 'Cleave (attacks per 5 target models)'), [0, 1, 2, 3].map(x => [String(x), x ? 'Cleave ' + x : no]))}</div>
-      <div class="chips mh-checks">${chk('torrent', 'Torrent')}${chk('lethal', 'Lethal Hits')}${chk('dev', 'Devastating Wounds')}${chk('blast', 'Blast', L('+1 Attacke pro 5 Modelle im Ziel', '+1 attack per 5 target models'))}${chk('lance', L('Lance (hat angegriffen)', 'Lance (charged)'))}${chk('indirect', 'Indirect Fire', L('−1 auf Treffer, keine Treffer-Wiederholungen, Ziel in Deckung', '−1 to hit, no hit re-rolls, target in cover'))}${chk('overwatch', 'Overwatch', L('Trifft nur auf eine unmodifizierte 6, keine kritischen Treffer', 'Hits only on an unmodified 6, no critical hits'))}${chk('ignoreCover', 'Ignores Cover')}${chk('psychic', L('Psi-Waffe', 'Psychic weapon'))}${chk('atkRr', L('Attacken wiederholen (unter Schnitt)', 'Re-roll attacks (below average)'))}${chk('ignoreMods', L('Negative Modifikatoren ignorieren', 'Ignore negative modifiers'))}${chk('wPlus', L('+1 Verwunden wenn S < W', '+1 to wound if S < T'))}</div>
+      ${sel('cleave', L('Cleave (Attacken pro 5 Zielmodelle)', 'Cleave (attacks per 5 target models)'), [0, 1, 2, 3].map(x => [String(x), x ? 'Cleave ' + x : no]))}
+      ${sel('rapid', L('Rapid Fire (halbe Reichweite)', 'Rapid Fire (half range)'), [0, 1, 2, 3, 6].map(x => [String(x), x ? 'Rapid Fire ' + x : no]))}
+      ${sel('indirect', 'Indirect Fire', [['0', no], ['5', L('ja – nur 6er treffen', 'yes – only 6s hit')], ['3', L('stillgestanden + gesichtet (4+)', 'stationary + spotted (4+)')]])}</div>
+      <div class="chips mh-checks">${chk('torrent', 'Torrent')}${chk('lethal', 'Lethal Hits')}${chk('dev', 'Devastating Wounds')}${chk('blast', 'Blast', L('+1 Attacke pro 5 Modelle im Ziel', '+1 attack per 5 target models'))}${chk('lance', L('Lance (hat angegriffen)', 'Lance (charged)'))}${chk('plunging', 'Plunging Fire', L('+1 auf BS (erhöhte Position)', '+1 BS (elevated position)'))}${chk('overwatch', 'Overwatch', L('Trifft nur auf eine unmodifizierte 6, keine kritischen Treffer', 'Hits only on an unmodified 6, no critical hits'))}${chk('ignoreCover', 'Ignores Cover')}${chk('psychic', L('Psi-Waffe', 'Psychic weapon'))}${chk('atkRr', L('Attacken wiederholen (unter Schnitt)', 'Re-roll attacks (below average)'))}${chk('ignoreMods', L('Negative Modifikatoren ignorieren', 'Ignore negative modifiers'))}${chk('wPlus', L('+1 Verwunden wenn S < W', '+1 to wound if S < T'))}</div>
       <h2>${esc(L('Ziel', 'Target'))}</h2><div class="mh-grid">${num('t', L('Widerstand', 'Toughness'), 1, 20)}${sel('sv', L('Rüstung', 'Save'), [2, 3, 4, 5, 6, 7].map(x => [String(x), x === 7 ? L('keine', 'none') : x + '+']))}
       ${sel('inv', L('Rettungswurf', 'Invuln'), [0, 2, 3, 4, 5, 6].map(x => [String(x), x ? x + '++' : none]))}${num('w', L('Lebenspunkte pro Modell', 'Wounds per model'), 1, 30)}
       ${num('tmodels', L('Modelle in der Einheit', 'Models in the unit'), 1, 60)}${sel('dmgRed', L('Schadensreduktion', 'Damage reduction'), [['0', none], ['1', '−1'], ['half', L('halbiert', 'halved')], ['half1', L('halbiert, dann −1', 'halved, then −1')]])}
       ${sel('fnp', 'Feel No Pain', [0, 4, 5, 6].map(x => [String(x), x ? x + '+++' : none]))}${sel('fnpMw', L('FNP gegen Mortal Wounds', 'FNP vs mortal wounds'), [0, 4, 5, 6].map(x => [String(x), x ? x + '+++' : none]))}
       ${sel('fnpPsy', L('FNP gegen Psi-Waffen', 'FNP vs psychic'), [0, 4, 5, 6].map(x => [String(x), x ? x + '+++' : none]))}</div>
-      <div class="chips mh-checks">${chk('cover', L('In Deckung', 'In cover'))}${chk('saveMod', L('+1 auf Rüstungswurf', '+1 to save'))}${chk('apMod', L('AP um 1 verschlechtern', 'Worsen AP by 1'))}${chk('wMinus', L('−1 Verwunden wenn S > W', '−1 to wound if S > T'))}</div>
+      <div class="chips mh-checks">${chk('cover', L('In Deckung (−1 BS)', 'In cover (−1 BS)'))}${chk('saveMod', L('+1 auf Rüstungswurf', '+1 to armour save'))}${chk('apMod', L('AP um 1 verschlechtern', 'Worsen AP by 1'))}${chk('wMinus', L('−1 Verwunden wenn S > W', '−1 to wound if S > T'))}</div>
       <input type="hidden" name="chart" value="${esc(o.chart)}"></form>`;
   const f = $('#mh');
   const calc = () => {
@@ -336,8 +342,9 @@ export function mathhammer(el) {
     const ex = v.chart === 'exact'; const src = ex ? r.exactly : r.atLeast;
     const rows = src.map((p, d) => [d, p]).filter(([d, p]) => (ex || d > 0) && p >= 0.01).slice(0, 40);
     const sg = n => n > 0 ? '+' + n : n < 0 ? '−' + -n : '±0';
-    const facts = [L(`Verwunden auf ${r.wt}+`, `Wound on ${r.wt}+`), L(`Rettung auf ${r.save >= 7 ? '–' : r.save + '+'}`, `save on ${r.save >= 7 ? '–' : r.save + '+'}`), r.hitMod ? L('Treffer ', 'hit ') + sg(r.hitMod) : '', r.woundMod ? L('Verwunden ', 'wound ') + sg(r.woundMod) : '',
-      v.overwatch ? L('Overwatch: nur 6er', 'overwatch: 6s only') : L(`krit. Treffer ${r.ch}+`, `crit hit ${r.ch}+`), L(`krit. Verwundung ${r.cw}+`, `crit wound ${r.cw}+`), r.extraAtk ? L(`+${r.extraAtk} Attacken pro Modell (Blast/Cleave)`, `+${r.extraAtk} attacks per model (Blast/Cleave)`) : '', r.inCover ? L('Ziel in Deckung', 'target in cover') : ''].filter(Boolean);
+    const svTxt = r.inv < 7 ? L(`Rettungswurf ${r.inv}++ (unmodifiziert), sonst Rüstung auf ${r.armour >= 7 ? '–' : r.armour + '+'} nach AP`, `invuln ${r.inv}++ (unmodified), else armour on ${r.armour >= 7 ? '–' : r.armour + '+'} after AP`) : L(`Rüstung auf ${r.armour >= 7 ? '–' : r.armour + '+'} nach AP`, `armour on ${r.armour >= 7 ? '–' : r.armour + '+'} after AP`);
+    const facts = [L(`Treffen auf ${r.sk >= 7 ? '6' : r.sk + '+'}`, `hit on ${r.sk >= 7 ? '6' : r.sk + '+'}`), L(`Verwunden auf ${r.wt}+`, `wound on ${r.wt}+`), svTxt, r.hitMod ? L('Treffer ', 'hit ') + sg(r.hitMod) : '', r.woundMod ? L('Verwunden ', 'wound ') + sg(r.woundMod) : '',
+      v.overwatch ? L('Overwatch: nur 6er', 'overwatch: 6s only') : L(`krit. Treffer ${r.ch}+`, `crit hit ${r.ch}+`), L(`krit. Verwundung ${r.cw}+`, `crit wound ${r.cw}+`), r.extraAtk ? L(`+${r.extraAtk} Attacken pro Modell`, `+${r.extraAtk} attacks per model`) : '', r.inCover ? L('Ziel in Deckung: BS −1', 'target in cover: BS −1') : ''].filter(Boolean);
     out.innerHTML = `<div class="stats mh-stats"><div><b class="num">${f1(r.dmg)}</b><span>${esc(L('Ø Schaden', 'Avg damage'))}</span></div><div><b class="num">${f1(r.kills)}</b><span>${esc(L('Ø Modelle tot', 'Avg models killed'))}</span></div>${r.wipe != null && +v.tmodels > 0 ? `<div><b class="num">${Math.round(r.wipe * 100)}%</b><span>${esc(L('Einheit vernichtet', 'Unit wiped'))}</span></div>` : ''}<div><b class="num">${f1(r.hits)}</b><span>${esc(L('Ø Treffer', 'Avg hits'))}</span></div><div><b class="num">${f1(r.wounds)}</b><span>${esc(L('Ø Verwundungen', 'Avg wounds'))}</span></div><div><b class="num">${f1(r.unsaved)}</b><span>${esc(L('Ø nicht gerettet', 'Avg unsaved'))}</span></div></div>
       <p class="mute">${esc(facts.join(' · '))}</p>
       <div class="mh-chart-h"><h3>${esc(ex ? L('Wahrscheinlichkeit für genau … Schaden', 'Chance of exactly … damage') : L('Wahrscheinlichkeit für mindestens … Schaden', 'Chance of at least … damage'))}</h3>
