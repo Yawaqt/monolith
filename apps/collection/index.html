@@ -144,6 +144,50 @@ body.gated #tabs,body.gated #view,body.gated #sheet,body.gated .actions,body.gat
 .sd .row{display:flex;gap:10px;justify-content:space-between;margin-top:14px;flex-wrap:wrap}.sd .row div{display:flex;gap:10px}
 .sd .row button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 16px;min-height:44px;cursor:pointer}.sd .row .pri{background:#111315;color:#fff;border-color:#111315}.sd .row .danger{color:#c0392b}
 @media(max-width:600px){.sd .stp{grid-template-columns:minmax(0,1fr) auto;border:1px solid var(--line);border-radius:10px;padding:8px}.sd .stp select,.sd .stp [name=note]{grid-column:1}.sd .stp .sb{grid-row:1;grid-column:2;display:flex;gap:4px}.sd .g2{grid-template-columns:1fr}}
+
+/* pile of shame, progress, quick status, bulk edit, list compare */
+.stk{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);min-width:70px}.stk i{display:block;min-width:0}
+.stk .p{background:var(--brass)}.stk .b{background:var(--steel)}.stk .u{background:#9a9ca3}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:6px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.legend .p{background:var(--brass)}.legend .b{background:var(--steel)}.legend .u{background:#9a9ca3}
+.cards2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:14px 0 4px}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:14px 16px}
+.card h3{margin:0 0 6px;font:700 15px Archivo,sans-serif;letter-spacing:.02em}
+.card .bigline{font:700 26px/1.1 Archivo,sans-serif}.card .bigline small{font-size:14px;font-weight:500;color:var(--mute);margin-left:6px}
+.card .stk{margin:10px 0 2px}
+.chart{display:flex;align-items:flex-end;gap:6px;height:110px;margin-top:10px}
+.chart .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;min-width:0}
+.chart .col i{display:block;width:100%;max-width:34px;background:var(--brass);border-radius:4px 4px 0 0;min-height:2px}
+.chart .col.zero i{background:var(--line)}
+.chart .col span{font-size:11px;color:var(--mute);white-space:nowrap}.chart .col b{font-size:11px;font-weight:600;white-space:nowrap}
+.fprog{margin:10px 0 2px}.fprog .stk{height:8px}
+.chip{border:0;border-radius:999px;height:40px;padding:0 14px;font-weight:600;font-size:14px;cursor:pointer;color:#fff;display:none;align-items:center;gap:6px;white-space:nowrap}
+.chip[data-s=w]{background:var(--slate)}.chip[data-s=u]{background:#55575e}.chip[data-s=b]{background:var(--steel)}.chip[data-s=p]{background:var(--brass);color:#1b1608}.chip[data-s=x]{background:linear-gradient(90deg,var(--brass) 0 50%,var(--steel) 50%);text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.chip:active{transform:scale(.96)}
+.moreb{display:none;border:1px solid var(--line);background:var(--card);border-radius:8px;height:40px;min-width:44px;cursor:pointer;font-size:18px;line-height:1;margin-left:auto}
+.it{touch-action:pan-y;transition:background .2s}.it.swiping{transition:none}.it.flash{background:color-mix(in srgb,var(--brass) 18%,transparent)}
+.hint{font-size:13px;color:var(--mute);margin:4px 0 0;display:none}
+@media(max-width:600px){.chip,.moreb{display:inline-flex}.it:not(.open) .ctl .x{display:none}.hint{display:block}.it.open .moreb{background:var(--ink);color:var(--bg);border-color:var(--ink)}}
+.tools .tb{border:1px solid var(--line);background:var(--card);border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer;font-size:14px}
+.tools .tb.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tools .tl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.selbox{display:none;width:22px;height:22px;accent-color:var(--green);margin:0 10px 0 0;vertical-align:-4px;flex:none}
+body.selecting .selbox{display:inline-block}body.selecting .it .ctl,body.selecting .it .split{display:none}body.selecting .it{cursor:pointer}
+body.selecting .it.sel{background:color-mix(in srgb,var(--green) 10%,transparent)}
+.bulk{position:fixed;left:0;right:0;bottom:0;z-index:25;background:#111315;color:#fff;padding:10px max(4vw,12px) calc(10px + env(safe-area-inset-bottom));display:none;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 -6px 20px rgba(0,0,0,.18)}
+body.selecting .bulk{display:flex}body.selecting main{padding-bottom:150px}body.selecting .toast{bottom:120px}
+.bulk .cnt{font-weight:600;margin-right:auto;font-size:14px}
+.bulk button{border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer;font-size:14px}
+.bulk button[data-bs=p]{background:var(--brass);color:#1b1608;border-color:var(--brass)}.bulk button[data-bs=b]{background:var(--steel);border-color:var(--steel)}.bulk button[data-bs=u]{background:#55575e;border-color:#55575e}.bulk button[data-bs=w]{background:var(--slate);border-color:var(--slate)}
+.bulk button:disabled{opacity:.4}.bulk .bdel{color:#ff9a8f;border-color:rgba(255,154,143,.5)}
+.imp textarea{min-height:200px;font:14px/1.45 ui-monospace,Menlo,monospace}
+.imp .res{list-style:none;margin:10px 0;padding:0;max-height:52vh;overflow:auto}
+.imp .res li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:4px 8px;padding:8px 0;border-bottom:1px solid var(--line);align-items:start}
+.imp .res .ok{color:var(--green);font-weight:700}.imp .res .no{color:var(--up);font-weight:700}
+.imp .res small{grid-column:2/-1;color:var(--mute);font-size:13px}.imp .res .q{font-weight:600;white-space:nowrap}
+.imp .sum{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:15px;margin:6px 0}.imp .sum b{font-weight:700}
+.imp details{font-size:13px;color:var(--mute);margin:6px 0}.imp details li{border:0;padding:2px 0;display:list-item}
+.imp .fsel{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute);margin:4px 0 8px}.imp .fsel select{flex:1;max-width:320px}
 </style>
 </head>
 <body>
@@ -170,6 +214,7 @@ body.gated #tabs,body.gated #view,body.gated #sheet,body.gated .actions,body.gat
 <footer><div class="wrap"><span data-i="foot"></span> <a href="https://mfm.warhammer-community.com/">MFM</a> · <a href="https://40kdc.alpacasoft.dev">Powered by 40kdc-data</a></div></footer>
 <div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgH"><div><h3 id="dlgH"></h3><div id="dlgBody"></div><div class="row"><button type="button" id="dlgNo">Cancel</button><button type="button" class="pri" id="dlgYes">Replace</button></div></div></div>
 <div class="sd" id="sd" role="dialog" aria-modal="true"></div>
+<div class="bulk" id="bulk" role="toolbar"></div>
 <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button type="button" id="toastBtn" data-i="undo">Undo</button></div>
 <script>
 // Shared by the page (runtime update) and the build step (baseline points.json).
@@ -224,6 +269,19 @@ const LD = {
   synced:['Synchronisiert','Synced'], sync_fail:['Sync fehlgeschlagen:','Sync failed:'], saved_device:['Auf diesem Gerät gespeichert','Saved on this device'], saved_account:['In deinem Konto gespeichert','Saved to your account'],
   loaded_account:['Sammlung aus deinem Konto geladen.','Loaded your collection from your account.'], demo_store:['Demo-Modus: Die Sammlung bleibt auf diesem Gerät.','Demo mode: your collection stays on this device.'],
   back:['← Monolith','← Monolith'],
+  pile:['Pile of Shame','Pile of shame'], pile_txt:['Modelle unbemalt','unpainted models'], pile_pts:['{p} Pkt warten noch auf Farbe','{p} pts still waiting for paint'], pile_none:['Alles bemalt – stark!','Everything painted – nice!'],
+  progress:['Bemalt pro Monat','Painted per month'], progress_empty:['Ab jetzt zählt der Tracker mit, was du bemalst. Setz eine Einheit auf „Bemalt“, dann erscheint hier dein Verlauf.','From now on the tracker counts what you paint. Set a unit to “Painted” and your progress shows up here.'],
+  this_month:['Diesen Monat: +{p} Pkt · {m} Modelle bemalt','This month: +{p} pts · {m} models painted'], month_m:['{m} Modelle','{m} models'],
+  more_ctl:['Mehr Optionen','More options'], swipe_hint:['Tipp: Status antippen für den nächsten Schritt. Nach rechts wischen = weiter, nach links = zurück.','Tip: tap the status for the next step. Swipe right = next, left = back.'],
+  status_to:['{u}: {s}','{u}: {s}'], select:['Auswählen','Select'], sel_done:['Fertig','Done'], sel_n:['{n} ausgewählt','{n} selected'], sel_all:['Alle','All'], sel_none:['Keine','None'],
+  bulk_done:['{n} Einträge geändert','{n} entries changed'], bulk_removed:['{n} Einträge entfernt','{n} entries removed'], bulk_del_q:['{n} Einträge entfernen?','Remove {n} entries?'],
+  imp:['Liste abgleichen','Compare a list'], imp_title:['Armeeliste abgleichen','Compare an army list'], imp_hint:['Füge eine Liste aus der Warhammer-App, New Recruit oder ListForge ein. Der Tracker zeigt, was dir fehlt, und setzt es auf Wunsch auf die Wunschliste.','Paste a list from the Warhammer app, New Recruit or ListForge. The tracker shows what you are missing and can put it on your wishlist.'],
+  imp_ph:['Liste hier einfügen …','Paste the list here…'], imp_go:['Abgleichen','Compare'], imp_none:['Keine Einheiten erkannt. Prüfe, ob die Liste Einheitennamen mit Punkten enthält.','No units recognised. Check that the list contains unit names with points.'],
+  imp_sum:['{h} von {n} Einheiten vorhanden','{h} of {n} units owned'], imp_missing_pts:['fehlt: {p} Pkt','missing: {p} pts'], imp_painted_sum:['{n} davon bemalt','{n} of them painted'], list_pts:['Liste: {p} Pkt','List: {p} pts'],
+  imp_have:['im Besitz {n}','owned {n}'], imp_need:['fehlt {n}','missing {n}'], imp_wish:['auf Wunschliste {n}','on wishlist {n}'], imp_painted:['bemalt {n}','painted {n}'],
+  imp_add:['Fehlende auf die Wunschliste ({n})','Add missing to wishlist ({n})'], imp_added:['{n} Einheiten auf die Wunschliste gesetzt','{n} units added to the wishlist'], imp_unknown:['Nicht erkannt ({n})','Not recognised ({n})'],
+  imp_all_ok:['Du hast alles für diese Liste.','You own everything for this list.'], imp_back:['Andere Liste','Another list'], close:['Schließen','Close'], imp_fac:['Fraktion','Faction'],
+  pts_total:['Deine Sammlung: {a} → {b} Pkt','Your collection: {a} → {b} pts'], checked_at:['zuletzt geprüft {d}','last checked {d}'],
   schemes:['Farbschemata','Paint schemes'], add_scheme:['+ Schema','+ Scheme'], shared_schemes:['Geteilte Schemata ansehen →','Browse shared schemes →'], new_scheme:['Neues Farbschema','New paint scheme'], edit_scheme:['Farbschema bearbeiten','Edit paint scheme'],
   s_title:['Titel','Title'], s_part:['Bereich','Part'], s_part_ph:['Rüstung, Haut, Base …','Armour, skin, base …'], s_steps:['Schritte','Steps'], s_paint_ph:['Farbe, z. B. Mephiston Red','Paint, e.g. Mephiston Red'], s_note_ph:['Hinweis (optional)','Note (optional)'],
   s_tech:['Technik','Technique'], s_add_step:['+ Schritt','+ Step'], s_photos:['Fotos (max. 6)','Photos (max 6)'], s_add_photo:['+ Foto','+ Photo'], s_notes:['Notizen','Notes'], s_share:['Für alle teilen (öffentlich, mit deinem Namen)','Share with everyone (public, with your name)'],
@@ -239,6 +297,11 @@ const ST = {w:L('wishlist'),u:L('unbuilt'),b:L('built'),p:L('paintedS')};
 const totalModels = it => (it.m || 0) * (it.n || 0);
 function splitOf(it){ const T = totalModels(it); const c = it.c || {}; const p = Math.max(0, Math.min(T, +c.p || 0)); const b = Math.max(0, Math.min(T - p, +c.b || 0)); return {T, p, b, u: T - p - b}; }
 const paintedShare = it => it.s === 'p' ? 1 : it.s === 'x' ? (splitOf(it).T ? splitOf(it).p / splitOf(it).T : 0) : 0;
+// Share of an entry's models that is painted / built (not painted) / unbuilt
+function shares(it){ if (it.s === 'p') return {p:1,b:0,u:0}; if (it.s === 'b') return {p:0,b:1,u:0}; if (it.s === 'x') { const sp = splitOf(it); return sp.T ? {p:sp.p/sp.T, b:sp.b/sp.T, u:sp.u/sp.T} : {p:0,b:0,u:1}; } return {p:0,b:0,u:1}; }
+const NEXT = {w:'u', u:'b', b:'p', x:'p', p:'p'}, PREV = {p:'b', b:'u', x:'u', u:'u', w:'w'};
+const monthKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+const nf = n => Math.round(n).toLocaleString(LANG === 'en' ? 'en-GB' : 'de-AT');
 const statusText = it => it.s === 'x' ? (({p, b, u}) => [p && L('n_painted', {n: p}), b && L('n_built', {n: b}), u && L('n_unbuilt', {n: u})].filter(Boolean).join(' · '))(splitOf(it)) : ST[it.s];
 for (const el of document.querySelectorAll('[data-i]')) el.textContent = L(el.dataset.i);
 const ls = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -255,8 +318,41 @@ let state = {items:[], ts:0};
 if (!Array.isArray(state.items)) state = {items:[], ts:0};
 let ui = Object.assign({f: null, sort: 'added', q: '', mode: 'roll'}, ls.get('wh40k.ui') || {});
 let lastDeleted = null;
+const openK = new Set(), selK = new Set();
 
 let idx = {};
+// Painted progress per month: {"2026-11": {factionId: {m: models, p: points}}}. Only status changes count (not points updates, deletions or size changes).
+let snap = new Map();
+function takeSnap(pr){ snap = new Map(); for (const it of state.items) { const p = pr.get(it.k); const sh = shares(it); snap.set(it.k, {s: it.s, c: JSON.stringify(it.c || null), m: it.s === 'w' ? 0 : it.m * it.n * sh.p, p: it.s === 'w' ? 0 : (p && p.total || 0) * sh.p}); } }
+function logPainted(){
+  const pr = priced(); const mk = monthKey(); let any = false;
+  for (const it of state.items) { const a = snap.get(it.k); if (!a) continue;
+    if (a.s === it.s && a.c === JSON.stringify(it.c || null)) continue;
+    const p = pr.get(it.k); const sh = shares(it); const m = it.s === 'w' ? 0 : it.m * it.n * sh.p, pts = it.s === 'w' ? 0 : (p && p.total || 0) * sh.p;
+    const dm = m - a.m, dp = pts - a.p; if (!dm && !dp) continue;
+    state.hist = state.hist || {}; const h = (state.hist[mk] = state.hist[mk] || {}); const e = (h[it.f] = h[it.f] || {m: 0, p: 0});
+    e.m = Math.round((e.m + dm) * 100) / 100; e.p = Math.round((e.p + dp) * 100) / 100; any = true; }
+  return any;
+}
+function monthSum(mk, fid){ const h = (state.hist || {})[mk] || {}; let m = 0, p = 0; for (const f in h) if (!fid || f === fid) { m += h[f].m; p += h[f].p; } return {m: Math.max(0, Math.round(m)), p: Math.max(0, Math.round(p))}; }
+function progressHtml(fid){
+  const months = []; const d = new Date(); d.setDate(1);
+  for (let i = 0; i < 12; i++) { months.unshift(monthKey(d)); d.setMonth(d.getMonth() - 1); }
+  const has = state.hist && Object.keys(state.hist).length;
+  if (!has) return `<div class="card"><h3>${esc(L('progress'))}</h3><div class="fsum">${esc(L('progress_empty'))}</div></div>`;
+  const first = Object.keys(state.hist).sort()[0]; const show = months.filter(m => m >= first).slice(-12); while (show.length < 6) { const [y, mo] = show[0].split('-').map(Number); const p = new Date(y, mo - 2, 1); show.unshift(monthKey(p)); }
+  const vals = show.map(m => monthSum(m, fid)); const max = Math.max(1, ...vals.map(v => v.p));
+  const lbl = m => new Date(m + '-15T12:00:00').toLocaleDateString(LANG === 'en' ? 'en-GB' : 'de-AT', {month: 'short'}).replace('.', '');
+  const cur = monthSum(monthKey(), fid);
+  return `<div class="card"><h3>${esc(L('progress'))}</h3><div class="fsum">${esc(L('this_month', {p: nf(cur.p), m: nf(cur.m)}))}</div>
+    <div class="chart" role="img" aria-label="${esc(L('progress'))}">${show.map((m, i) => `<div class="col${vals[i].p ? '' : ' zero'}" title="${esc(lbl(m))}: ${vals[i].p} ${esc(L('pts'))} · ${esc(L('month_m', {m: vals[i].m}))}">${vals[i].p ? `<b class="num">${nf(vals[i].p)}</b>` : ''}<i style="height:${Math.round(vals[i].p / max * 78)}%"></i><span>${esc(lbl(m))}</span></div>`).join('')}</div></div>`;
+}
+const stk = t => { const T = t.pm + t.bm + t.um; return T ? `<div class="stk" aria-hidden="true"><i class="p" style="flex:${t.pm}"></i><i class="b" style="flex:${t.bm}"></i><i class="u" style="flex:${t.um}"></i></div>` : ''; };
+const legend = t => `<div class="legend"><span><i class="p"></i>${esc(L('paintedS'))} ${nf(t.pm)}</span><span><i class="b"></i>${esc(L('built'))} ${nf(t.bm)}</span><span><i class="u"></i>${esc(L('unbuilt'))} ${nf(t.um)}</span></div>`;
+function pileHtml(t){
+  const m = t.bm + t.um, p = t.bp + t.up;
+  return `<div class="card"><h3>${esc(L('pile'))}</h3>${m ? `<div class="bigline num">${nf(m)}<small>${esc(L('pile_txt'))}</small></div><div class="fsum">${esc(L('pile_pts', {p: nf(p)}))}</div>` : `<div class="bigline">${esc(L('pile_none'))}</div>`}${stk(t)}${legend(t)}</div>`;
+}
 function buildIndex(){
   idx = {};
   for (const f of P.factions) for (const u of P.units[f.id] || []) idx[u[0]] = {id:u[0], name:u[1], pts:u[2], f:f.id};
@@ -294,14 +390,15 @@ function priced(){
   return out;
 }
 function totals(pr, fid){
-  const t = {own:0, painted:0, models:0, wish:0, n:0};
+  const t = {own:0, painted:0, models:0, wish:0, n:0, pm:0, bm:0, um:0, bp:0, up:0};
   for (const it of state.items) {
     if (fid && it.f !== fid) continue;
     const p = pr.get(it.k); const v = p && p.total || 0;
     if (it.s === 'w') { t.wish += v; continue; }
     t.own += v; t.n++; t.models += it.m * it.n; t.painted += v * paintedShare(it);
+    const sh = shares(it), M = it.m * it.n; t.pm += M * sh.p; t.bm += M * sh.b; t.um += M * sh.u; t.bp += v * sh.b; t.up += v * sh.u;
   }
-  t.painted = Math.round(t.painted);
+  t.painted = Math.round(t.painted); for (const k of ['pm','bm','um','bp','up']) t[k] = Math.round(t[k]);
   return t;
 }
 
@@ -401,7 +498,8 @@ function render(){
   const pct = g.own ? Math.round(g.painted / g.own * 100) : 0;
   $('gPainted').textContent = pct + '%'; $('gBar').style.width = pct + '%';
   $('gModels').textContent = g.models.toLocaleString('en-GB'); $('gWish').textContent = g.wish.toLocaleString('en-GB');
-  $('srcLabel').textContent = L('points_mfm') + ' ' + fmtDate(P.v);
+  const lc = ls.get('wh40k.lastCheck');
+  $('srcLabel').textContent = L('points_mfm') + ' ' + fmtDate(P.v) + (lc ? ' · ' + L('checked_at', {d: new Date(lc).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'de-AT', {day: 'numeric', month: 'short'})}) : '');
   // tabs
   const owned = [...new Set(state.items.map(i => i.f))].filter(facById);
   if (ui.f && ui.f !== 'all' && !facById(ui.f)) ui.f = null;
@@ -415,7 +513,7 @@ function render(){
   renderNotice();
   ui.f === 'all' ? renderOverview(pr) : renderFaction(pr, ui.f);
   ls.set('wh40k.ui', {f: ui.f, sort: ui.sort, mode: ui.mode});
-  renderSheet();
+  renderSheet(); takeSnap(pr); renderBulk();
 }
 
 function renderNotice(){
@@ -424,7 +522,7 @@ function renderNotice(){
   const list = n && n.list || [];
   const li = list.slice(0, 12).map(c => { const d = c.b - c.a;
     return `<li>${esc(c.name)} (${esc(facById(c.f)?.name || '')}): <span class="num">${esc(c.a)} → ${esc(c.b)}</span> <span class="chg ${d>0?'up':'down'}">${d>0?'+':''}${esc(d)}</span></li>`; }).join('');
-  $('notice').innerHTML = `<div class="notice">${list.length ? `<b>${esc(L('changed', {v: fmtDate(n.v)}))}</b><ul>${li}</ul>${list.length>12?`<div>${esc(L('more', {n: list.length-12}))}</div>`:''}` : ''}${gone ? `<div>${esc(L('gone', {n: gone}))}</div>` : ''}${list.length ? `<button type="button" id="ackBtn">${esc(L('got_it'))}</button>` : ''}</div>`;
+  $('notice').innerHTML = `<div class="notice">${list.length ? `<b>${esc(L('changed', {v: fmtDate(n.v)}))}</b>${n.ta != null && n.tb != null && n.ta !== n.tb ? `<div>${esc(L('pts_total', {a: nf(n.ta), b: nf(n.tb)}))} <span class="chg ${n.tb > n.ta ? 'up' : 'down'}">${n.tb > n.ta ? '+' : ''}${esc(n.tb - n.ta)}</span></div>` : ''}<ul>${li}</ul>${list.length>12?`<div>${esc(L('more', {n: list.length-12}))}</div>`:''}` : ''}${gone ? `<div>${esc(L('gone', {n: gone}))}</div>` : ''}${list.length ? `<button type="button" id="ackBtn">${esc(L('got_it'))}</button>` : ''}</div>`;
 }
 
 function splitEditor(it){
@@ -448,30 +546,35 @@ function renderFaction(pr, fid){
     const tier = p && p.each.length > 1 && new Set(p.each).size > 1 ? `<small>${p.each.map(esc).join(' + ')}</small>` : (it.n > 1 && p && p.each.length ? `<small>${esc(it.n)} × ${esc(p.each[0])}</small>` : '');
     const nc = state.notice && state.notice.list ? state.notice.list.find(c => c.k === it.k) : null;
     const d = nc && p && p.total === nc.b ? nc.b - nc.a : 0;
-    return `<li class="it" data-k="${esc(it.k)}">
-      <div class="nm">${esc(nameOf(it))}${!u ? ' <span class="gone">not in current MFM</span>' : ''}</div>
+    const chipS = it.s; const chipL = it.s === 'x' ? L('split') : ST[it.s];
+    return `<li class="it${openK.has(it.k) ? ' open' : ''}${selK.has(it.k) ? ' sel' : ''}" data-k="${esc(it.k)}">
+      <div class="nm"><input type="checkbox" class="selbox" data-selk aria-label="${esc(L('select'))}"${selK.has(it.k) ? ' checked' : ''}>${esc(nameOf(it))}${!u ? ' <span class="gone">not in current MFM</span>' : ''}</div>
       <div class="pts">${p && p.total != null ? esc(p.total) : '—'}${d ? ` <span class="chg ${d>0?'up':'down'}">${d>0?'▲':'▼'}${esc(Math.abs(d))}</span>` : ''}${tier}</div>
-      <div class="ctl">${ctl}
+      <div class="ctl"><button type="button" class="chip" data-act="next" data-s="${chipS}" aria-label="${esc(L('status'))}: ${esc(chipL)}">${esc(chipL)}${it.s !== 'p' ? ' ›' : ' ✓'}</button>${ctl ? ctl.replace('<select data-act="m"', '<select class="x" data-act="m"') : ''}
         <div class="qty"><button type="button" data-act="minus" aria-label="One fewer">−</button><span class="num" aria-label="Number of units">${esc(it.n)}</span><button type="button" data-act="plus" aria-label="One more">+</button></div>
-        <div class="seg" role="group" aria-label="Status">${Object.entries(ST).map(([k,v])=>`<button type="button" data-act="s" data-s="${k}" aria-pressed="${it.s===k}">${v}</button>`).join('')}<button type="button" data-act="split" aria-pressed="${it.s==='x'}" title="${esc(L('split_hint'))}">${esc(L('split'))}</button></div>
-        <button type="button" class="del" data-act="del">${esc(L('remove'))}</button>
+        <div class="seg x" role="group" aria-label="Status">${Object.entries(ST).map(([k,v])=>`<button type="button" data-act="s" data-s="${k}" aria-pressed="${it.s===k}">${v}</button>`).join('')}<button type="button" data-act="split" aria-pressed="${it.s==='x'}" title="${esc(L('split_hint'))}">${esc(L('split'))}</button></div>
+        <button type="button" class="del x" data-act="del">${esc(L('remove'))}</button><button type="button" class="moreb" data-act="more" aria-label="${esc(L('more_ctl'))}" aria-expanded="${openK.has(it.k)}">⋯</button>
       </div>${it.s === 'x' ? splitEditor(it) : ''}</li>`;
   }).join('');
   $('view').innerHTML = `<h2>${esc(f.name)}</h2>
-    <div class="fsum"><span><b class="num">${esc(t.own)}</b> ${esc(L('pts_owned'))}</span><span><b class="num">${pct}%</b> ${esc(L('painted_x', {n: t.painted}))}</span><span><b class="num">${esc(t.models)}</b> ${esc(L('models'))}</span>${t.wish?`<span><b class="num">${esc(t.wish)}</b> pts wishlist</span>`:''}</div>
+    <div class="fsum"><span><b class="num">${esc(t.own)}</b> ${esc(L('pts_owned'))}</span><span><b class="num">${pct}%</b> ${esc(L('painted_x', {n: t.painted}))}</span><span><b class="num">${esc(t.models)}</b> ${esc(L('models'))}</span>${t.wish?`<span><b class="num">${esc(t.wish)}</b> ${esc(L('pts_wishlist'))}</span>`:''}</div>
+    ${t.models ? `<div class="fprog">${stk(t)}${legend(t)}</div>` : ''}${(s => s.p ? `<div class="fsum" style="margin-top:4px">${esc(L('this_month', {p: nf(s.p), m: nf(s.m)}))}</div>` : '')(monthSum(monthKey(), fid))}
     ${schemesHtml(f.name)}
     <div class="mode" role="group" aria-label="View"><button type="button" data-mode="roll" aria-pressed="${ui.mode!=='add'}">${esc(L('my_units'))} (${items.length})</button><button type="button" data-mode="add" aria-pressed="${ui.mode==='add'}">${esc(L('add_units'))}</button></div>
     ${ui.mode === 'add' ? `<div class="add"><input id="q" type="search" autocomplete="off" placeholder="${esc(L('filter', {n: pickList(fid).length}))}" aria-label="Filter units" value="${esc(ui.q)}"></div><ul class="browse" id="browse"></ul>`
-    : items.length ? `<div class="tools"><span class="fsum">${items.length} ${esc(items.length===1?L('entry'):L('entries'))}</span><label class="fsum">${esc(L('sort'))} <select id="sort">${[['added',L('added')],['name',L('name')],['pts',L('points')],['status',L('status')]].map(([v,l])=>`<option value="${v}" ${ui.sort===v?'selected':''}>${l}</option>`).join('')}</select></label></div><ul class="roll">${rows}</ul>`
-      : `<div class="empty">${esc(L('no_units', {f: f.name}))}</div>`}`;
+    : items.length ? `<div class="tools"><span class="fsum">${items.length} ${esc(items.length===1?L('entry'):L('entries'))}</span><span class="tl"><button type="button" class="tb${ui.sel ? ' on' : ''}" id="selBtn">${esc(ui.sel ? L('sel_done') : L('select'))}</button><button type="button" class="tb" id="impBtn">${esc(L('imp'))}</button><label class="fsum">${esc(L('sort'))} <select id="sort">${[['added',L('added')],['name',L('name')],['pts',L('points')],['status',L('status')]].map(([v,l])=>`<option value="${v}" ${ui.sort===v?'selected':''}>${l}</option>`).join('')}</select></label></span></div><p class="hint">${esc(L('swipe_hint'))}</p><ul class="roll">${rows}</ul>`
+      : `<div class="empty">${esc(L('no_units', {f: f.name}))}<div style="margin-top:12px"><button type="button" class="tb" id="impBtn" style="border:1px solid var(--line);background:var(--card);border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer">${esc(L('imp'))}</button></div></div>`}`;
   if (ui.mode === 'add') renderBrowse();
 }
 
 function renderOverview(pr){
   const fids = [...new Set(state.items.map(i => i.f))].filter(facById);
   const rows = fids.map(id => ({id, t: totals(pr, id)})).sort((a,b)=>b.t.own-a.t.own);
-  $('view').innerHTML = `<h2>${esc(L('overview'))}</h2>${rows.length ? `<table><thead><tr><th>${esc(L('faction'))}</th><th class="r">${esc(L('owned'))}</th><th class="hide-s">${esc(L('paintedS'))}</th><th class="r">%</th><th class="r hide-s">${esc(L('wishlist'))}</th></tr></thead><tbody>${rows.map(({id,t})=>{const pc=t.own?Math.round(t.painted/t.own*100):0;return `<tr class="click" data-tab="${esc(id)}"><td>${esc(facById(id).name)}</td><td class="r num">${esc(t.own)}</td><td class="hide-s"><div class="mini"><i style="width:${pc}%"></i></div></td><td class="r num">${pc}%</td><td class="r num hide-s">${esc(t.wish)}</td></tr>`}).join('')}</tbody></table>`
-    : `<div class="empty">${esc(L('empty_all'))}</div>`}`;
+  const g = totals(pr);
+  $('view').innerHTML = `<h2>${esc(L('overview'))}</h2>${rows.length ? `<div class="cards2">${pileHtml(g)}${progressHtml()}</div>
+    <div class="tools"><span></span><span class="tl"><button type="button" class="tb" id="impBtn">${esc(L('imp'))}</button></span></div>
+    <table><thead><tr><th>${esc(L('faction'))}</th><th class="r">${esc(L('owned'))}</th><th>${esc(L('status'))}</th><th class="r">%</th><th class="r hide-s">${esc(L('pile'))}</th><th class="r hide-s">${esc(L('wishlist'))}</th></tr></thead><tbody>${rows.map(({id,t})=>{const pc=t.own?Math.round(t.painted/t.own*100):0;return `<tr class="click" data-tab="${esc(id)}"><td>${esc(facById(id).name)}</td><td class="r num">${esc(t.own)}</td><td>${stk(t)}</td><td class="r num">${pc}%</td><td class="r num hide-s">${esc(t.bm + t.um)}</td><td class="r num hide-s">${esc(t.wish)}</td></tr>`}).join('')}</tbody></table>`
+    : `<div class="empty">${esc(L('empty_all'))}<div style="margin-top:12px"><button type="button" class="tb" id="impBtn" style="border:1px solid var(--line);background:var(--card);border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer">${esc(L('imp'))}</button></div></div>`}`;
 }
 
 function renderBrowse(){
@@ -488,6 +591,7 @@ function renderBrowse(){
 
 const newKey = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36);
 function commit(opts){
+  if (!(opts && opts.noHist)) logPainted();
   state.ts = Date.now();
   ls.set(SK, state);
   render(); scheduleSave();
@@ -507,6 +611,8 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'SELECT') return;
   const li = b.closest('[data-k]'); const it = li && state.items.find(i => i.k === li.dataset.k); if (!it) return;
   const act = b.dataset.act;
+  if (act === 'more') { openK.has(it.k) ? openK.delete(it.k) : openK.add(it.k); li.classList.toggle('open'); b.setAttribute('aria-expanded', li.classList.contains('open')); return; }
+  if (act === 'next') { if (it.s === 'p') { openK.add(it.k); li.classList.add('open'); return; } return stepStatus(it, 1); }
   if (act === 'plus') it.n = Math.min(it.n + 1, 99);
   else if (act === 'minus') { if (it.n > 1) it.n--; else return; }
   else if (act === 's') { it.s = b.dataset.s; delete it.c; }
@@ -547,6 +653,107 @@ $('copyBtn').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(lines.join('\n')); toast(L('copied'), null); } catch (err) { toast(L('copy_blocked'), null); }
 });
 
+
+// ---- quick status (tap the chip, or swipe a row) ----
+function stepStatus(it, dir){
+  const to = dir > 0 ? NEXT[it.s] : PREV[it.s]; if (to === it.s) return;
+  undoImport = JSON.parse(JSON.stringify(state.items)); lastDeleted = null;
+  it.s = to; delete it.c; commit();
+  const el = document.querySelector(`.it[data-k="${CSS.escape(it.k)}"]`); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 450); }
+  toast(L('status_to', {u: idx[it.u]?.name || it.name, s: ST[to]}), L('undo'));
+}
+let sw = null;
+document.addEventListener('touchstart', e => { const li = e.target.closest('.roll .it'); if (!li || ui.sel || e.target.closest('input,select,.qty,.split')) { sw = null; return; } const t = e.touches[0]; sw = {li, x: t.clientX, y: t.clientY, dx: 0, lock: null}; }, {passive: true});
+document.addEventListener('touchmove', e => { if (!sw) return; const t = e.touches[0]; const dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+  if (sw.lock === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) sw.lock = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : 'y';
+  if (sw.lock !== 'x') return; sw.dx = dx; sw.li.classList.add('swiping'); sw.li.style.transform = `translateX(${Math.max(-90, Math.min(90, dx * .6))}px)`; }, {passive: true});
+document.addEventListener('touchend', () => { if (!sw) return; const {li, dx, lock} = sw; sw = null; li.classList.remove('swiping'); li.style.transform = '';
+  if (lock !== 'x' || Math.abs(dx) < 70) return; const it = state.items.find(i => i.k === li.dataset.k); if (it) stepStatus(it, dx > 0 ? 1 : -1); });
+
+// ---- edit several entries at once ----
+function renderBulk(){
+  const bar = $('bulk'); document.body.classList.toggle('selecting', !!ui.sel && ui.f !== 'all');
+  if (!ui.sel || ui.f === 'all') { bar.innerHTML = ''; return; }
+  const inF = state.items.filter(i => i.f === ui.f); for (const k of [...selK]) if (!inF.some(i => i.k === k)) selK.delete(k);
+  const n = selK.size, dis = n ? '' : ' disabled';
+  bar.innerHTML = `<span class="cnt">${esc(L('sel_n', {n}))} · <button type="button" data-bsel="${n === inF.length ? 'none' : 'all'}" style="border:0;padding:0 4px;min-height:32px;text-decoration:underline">${esc(n === inF.length ? L('sel_none') : L('sel_all'))}</button></span>
+    ${['w','u','b','p'].map(k => `<button type="button" data-bs="${k}"${dis}>${esc(ST[k])}</button>`).join('')}<button type="button" class="bdel" data-bdel${dis}>${esc(L('remove'))}</button><button type="button" data-bdone>${esc(L('sel_done'))}</button>`;
+}
+document.addEventListener('click', e => {
+  if (e.target.id === 'selBtn') { ui.sel = !ui.sel; selK.clear(); render(); return; }
+  if (e.target.closest('[data-bdone]')) { ui.sel = false; selK.clear(); render(); return; }
+  const bs = e.target.closest('[data-bsel]'); if (bs) { selK.clear(); if (bs.dataset.bsel === 'all') for (const i of state.items) if (i.f === ui.f) selK.add(i.k); render(); return; }
+  if (ui.sel) { const li = e.target.closest('.roll .it'); if (li) { if (e.target.matches('[data-selk]')) { e.target.checked ? selK.add(li.dataset.k) : selK.delete(li.dataset.k); } else { selK.has(li.dataset.k) ? selK.delete(li.dataset.k) : selK.add(li.dataset.k); li.querySelector('[data-selk]').checked = selK.has(li.dataset.k); } li.classList.toggle('sel', selK.has(li.dataset.k)); renderBulk(); return; } }
+  const b = e.target.closest('[data-bs]'); if (b && selK.size) { undoImport = JSON.parse(JSON.stringify(state.items)); lastDeleted = null; let n = 0;
+    for (const it of state.items) if (selK.has(it.k)) { it.s = b.dataset.bs; delete it.c; n++; }
+    commit(); toast(L('bulk_done', {n}), L('undo')); return; }
+  if (e.target.closest('[data-bdel]') && selK.size) { const n = selK.size; if (!confirm(L('bulk_del_q', {n}))) return; undoImport = JSON.parse(JSON.stringify(state.items)); lastDeleted = null;
+    state.items = state.items.filter(i => !selK.has(i.k)); selK.clear(); commit(); toast(L('bulk_removed', {n}), L('undo')); return; }
+}, true);
+
+// ---- compare an army list with the collection ----
+const normN = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’`´]/g, "'").replace(/[^a-z0-9']+/g, ' ').trim();
+function parseList(text, force){
+  const PTS = /[(\[]?\s*\+?(\d{2,4})\s*(?:pts|points|punkte|pkt|pt)\b/i;
+  const lines = text.split(/\r?\n/).map(l => l.replace(/^[\s•·*\-–—>]+/, '').trim()).filter(Boolean);
+  const usePts = lines.some(l => PTS.test(l));
+  const cand = usePts ? lines.filter(l => PTS.test(l)) : lines;
+  const score = fid => { const list = pickList(fid).map(u => ({u, n: normN(u.name)})).sort((a, b) => b.n.length - a.n.length); const hits = [], miss = [];
+    for (const raw of cand) { const l = ' ' + normN(raw.replace(/^(?:char\d*|\d+\s*x)\s*[:.]?\s*/i, '')) + ' '; const hit = list.find(x => l.includes(' ' + x.n + ' '));
+      if (!hit) { miss.push(raw); continue; } const q = +(raw.match(/^(\d+)\s*x\s/i) || [, 1])[1] || 1; const pm = raw.match(PTS); hits.push({u: hit.u, q, pts: pm ? +pm[1] : null}); }
+    return {fid, hits, miss}; };
+  if (force) return {...score(force), usePts};
+  let best = null;
+  for (const f of P.factions) { const r = score(f.id); if (!r.hits.length) continue;
+    const better = !best || r.hits.length > best.hits.length || (r.hits.length === best.hits.length && (f.id === ui.f || (!f.parent && best.fid !== ui.f && facById(best.fid).parent)));
+    if (better) best = r; }
+  return best ? {...best, usePts} : null;
+}
+function sizeFor(u, pts, q){ const bs = bands(u); if (pts) { const each = pts / (q || 1); const b = bs.find(x => copyCost(u, x[0], 1) === each) || bs.find(x => copyCost(u, x[1], 1) === each); if (b) return b[0]; } return bs[0][0]; }
+function compareList(r){
+  const need = new Map();
+  for (const h of r.hits) { const e = need.get(h.u.id) || {u: h.u, q: 0, sizes: []}; e.q += h.q; for (let i = 0; i < h.q; i++) e.sizes.push(sizeFor(h.u, h.pts, h.q)); need.set(h.u.id, e); }
+  const rows = [...need.values()].map(e => { const mine = state.items.filter(i => i.f === r.fid && i.u === e.u.id);
+    const own = mine.filter(i => i.s !== 'w').reduce((a, i) => a + i.n, 0), wish = mine.filter(i => i.s === 'w').reduce((a, i) => a + i.n, 0), painted = mine.filter(i => i.s === 'p').reduce((a, i) => a + i.n, 0);
+    const miss = Math.max(0, e.q - own); return {...e, own, wish, painted, miss, add: Math.max(0, miss - wish)}; });
+  rows.sort((a, b) => (b.miss > 0) - (a.miss > 0) || a.u.name.localeCompare(b.u.name));
+  return rows;
+}
+function openImport(){
+  const d = $('sd'); let text = '', res = null, fid = null;
+  const draw = () => {
+    if (!res) { d.innerHTML = `<form class="imp" novalidate><h3>${esc(L('imp_title'))}</h3><p class="fsum" style="margin:0 0 10px">${esc(L('imp_hint'))}</p>
+      <label><textarea name="t" placeholder="${esc(L('imp_ph'))}" autocapitalize="off" spellcheck="false">${esc(text)}</textarea></label>
+      <div class="row"><div></div><div><button type="button" data-sx>${esc(L('close'))}</button><button class="pri">${esc(L('imp_go'))}</button></div></div></form>`;
+      d.classList.add('on'); const f = d.querySelector('form'); setTimeout(() => f.t.focus(), 30);
+      f.onsubmit = e => { e.preventDefault(); text = f.t.value; const r = parseList(text); if (!r) { alert(L('imp_none')); return; } res = r; fid = r.fid; draw(); }; return; }
+    const r = fid === res.fid ? res : parseList(text, fid);
+    const rows = compareList(r); const total = rows.reduce((a, x) => a + x.q, 0), have = rows.reduce((a, x) => a + Math.min(x.q, x.own), 0), paintedN = rows.reduce((a, x) => a + Math.min(x.q, x.painted), 0);
+    const listPts = r.hits.reduce((a, h) => a + (h.pts || 0), 0);
+    const missPts = rows.reduce((a, x) => a + x.sizes.slice(x.q - x.miss).reduce((s, m) => s + (copyCost(x.u, m, 1) || 0), 0), 0);
+    const addN = rows.reduce((a, x) => a + x.add, 0);
+    d.innerHTML = `<form class="imp" novalidate><h3>${esc(L('imp_title'))}</h3>
+      <div class="fsel">${esc(L('imp_fac'))} <select id="impFac">${P.factions.map(f => `<option value="${esc(f.id)}"${f.id === fid ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></div>
+      <div class="sum"><span><b>${esc(L('imp_sum', {h: have, n: total}))}</b></span>${missPts ? `<span>${esc(L('imp_missing_pts', {p: nf(missPts)}))}</span>` : ''}<span>${esc(L('imp_painted_sum', {n: paintedN}))}</span>${listPts ? `<span>${esc(L('list_pts', {p: nf(listPts)}))}</span>` : ''}</div>
+      ${rows.length && !rows.some(x => x.miss) ? `<div class="notice" style="border-color:var(--green)">${esc(L('imp_all_ok'))}</div>` : ''}
+      <ul class="res">${rows.map(x => `<li><span class="${x.miss ? 'no' : 'ok'}">${x.miss ? '✗' : '✓'}</span><span>${esc(x.u.name)}</span><span class="q num">${x.q > 1 ? '×' + x.q : ''}</span>
+        <small>${[L('imp_have', {n: x.own}), x.painted ? L('imp_painted', {n: x.painted}) : '', x.miss ? L('imp_need', {n: x.miss}) : '', x.wish ? L('imp_wish', {n: x.wish}) : ''].filter(Boolean).map(esc).join(' · ')}</small></li>`).join('') || `<li><span></span><span>${esc(L('imp_none'))}</span></li>`}</ul>
+      ${r.miss.length ? `<details><summary>${esc(L('imp_unknown', {n: r.miss.length}))}</summary><ul>${r.miss.slice(0, 40).map(m => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}
+      <div class="row"><div><button type="button" data-iback>${esc(L('imp_back'))}</button></div><div><button type="button" data-sx>${esc(L('close'))}</button>${addN ? `<button type="button" class="pri" data-iadd>${esc(L('imp_add', {n: addN}))}</button>` : ''}</div></div></form>`;
+    d.querySelector('#impFac').onchange = e => { fid = e.target.value; draw(); };
+    const add = d.querySelector('[data-iadd]'); if (add) add.onclick = () => {
+      undoImport = JSON.parse(JSON.stringify(state.items)); lastDeleted = null; let n = 0;
+      for (const x of rows) for (const m of x.sizes.slice(x.q - x.add)) { const ex = state.items.find(i => i.f === fid && i.u === x.u.id && i.s === 'w' && i.m === m);
+        if (ex) ex.n = Math.min(99, ex.n + 1); else state.items.push({k: newKey(), f: fid, u: x.u.id, name: x.u.name, m, n: 1, s: 'w', t: Date.now()}); n++; }
+      ui.f = fid; ui.mode = 'roll'; close(); commit(); toast(L('imp_added', {n}), L('undo')); };
+  };
+  const close = () => { d.classList.remove('on'); d.innerHTML = ''; };
+  d.onclick = e => { if (e.target === d || e.target.closest('[data-sx]')) return close(); if (e.target.closest('[data-iback]')) { res = null; draw(); } };
+  d.onchange = null;
+  draw();
+}
+document.addEventListener('click', e => { if (e.target.id === 'impBtn') openImport(); });
+
 // ---- saving: this device + your Monolith account (Supabase) ----
 function scheduleSave(){ }
 let sb = null, uid = null, cloudTimer = null, cloudBusy = false, cloudDirty = false, cloudMsg = '', cloudErr = false, undoImport = null, CFG = null;
@@ -568,7 +775,7 @@ async function cloudPull(){
   if (error) throw error;
   const d = data && data.data;
   if (d && Array.isArray(d.items) && (d.ts || 0) > (state.ts || 0)) {
-    state = {items: d.items, ts: d.ts}; if (d.notice) state.notice = d.notice;
+    state = {items: d.items, ts: d.ts}; if (d.notice) state.notice = d.notice; if (d.hist) state.hist = d.hist;
     ls.set(SK, state); render(); return 'pulled';
   }
   if ((!d || (d.ts || 0) < (state.ts || 0)) && state.items.length) { await cloudPush(); return 'pushed'; }
@@ -579,7 +786,7 @@ async function cloudPush(){
   if (cloudBusy) { cloudDirty = true; return; }
   cloudBusy = true; cloudDirty = false;
   try {
-    const body = {items: state.items, ts: state.ts}; if (state.notice) body.notice = state.notice;
+    const body = {items: state.items, ts: state.ts}; if (state.notice) body.notice = state.notice; if (state.hist) body.hist = state.hist;
     const { error } = await sb.from('collections').upsert({user_id: uid, data: body, updated_at: new Date().toISOString()}, {onConflict: 'user_id'});
     if (error) throw error;
     setMsg(L('synced') + ' ' + new Date().toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'de-AT', {hour: '2-digit', minute: '2-digit'}));
@@ -636,7 +843,8 @@ async function checkPoints(manual){
       const list = [];
       for (const it of state.items) { const a = before.get(it.k), b = after.get(it.k);
         if (a && b && a.total != null && b.total != null && a.total !== b.total) list.push({k: it.k, f: it.f, name: idx[it.u].name, a: a.total, b: b.total}); }
-      if (list.length) { state.notice = {v: fresh.v, list}; commit(); } else render();
+      const sum = m => state.items.filter(i => i.s !== 'w').reduce((a, i) => a + ((m.get(i.k) || {}).total || 0), 0);
+      if (list.length) { state.notice = {v: fresh.v, list, ta: sum(before), tb: sum(after)}; commit({noHist: true}); } else render();
       toast(L('new_points', {v: fmtDate(fresh.v)}), null);
     }
     else if (manual) toast(L('up_to_date'), null);
