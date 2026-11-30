@@ -1,10 +1,10 @@
 // Community apps: paint recipes (everyone), score tracker + chess clock and MathHammer (signed-in guests and up), pairing trainer (admins while in test).
-import { db, DEMO } from './db.js?v=202611301355';
-import { t, getLang } from './i18n.js?v=202611301355';
-import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202611301355';
-import { FACTIONS } from './data.js?v=202611301355';
-import { lightbox } from './pages-news.js?v=202611301355';
-import { MH0, simulate } from './mh-core.js?v=202611301355';
+import { db, DEMO } from './db.js?v=202611301411';
+import { t, getLang } from './i18n.js?v=202611301411';
+import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202611301411';
+import { FACTIONS } from './data.js?v=202611301411';
+import { lightbox } from './pages-news.js?v=202611301411';
+import { MH0, simulate } from './mh-core.js?v=202611301411';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const head = (title, intro, actions = '') => `<div class="page-head"><div><p class="eyebrow"><a href="#/apps">${esc(t('p_apps'))}</a></p><h1>${esc(title)}</h1>${intro ? `<p class="intro">${esc(intro)}</p>` : ''}</div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</div>`;
@@ -170,8 +170,9 @@ export function score(el) {
   el.onclick = async e => {
     const c = e.target.closest('[data-clock]'); if (c) { const k = c.dataset.clock; setActive(G.active === k ? (k === 'a' ? 'b' : 'a') : k); if (navigator.vibrate) navigator.vibrate(30); return score(el); }
     if (e.target.closest('[data-pause]')) { setActive(G.active ? null : (G.last || 'a')); return score(el); }
-    if (e.target.closest('[data-big]')) { G.big = true; saveG(); try { if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch (_) {} keepAwake(true); return score(el); }
-    if (e.target.closest('[data-small]')) { G.big = false; saveG(); try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (_) {} if (!G.active) keepAwake(false); return score(el); }
+    if (e.target.closest('[data-big]')) { G.big = true; saveG(); enterFull(); keepAwake(true); return score(el); }
+    if (e.target.closest('[data-fsinfo]')) return modal(L('Ganzer Bildschirm am iPhone', 'Full screen on iPhone'), `<p>${esc(L('Safari erlaubt Webseiten am iPhone kein echtes Vollbild – die Leisten des Browsers bleiben sichtbar. Ohne Leisten läuft die Uhr, wenn du die Seite als App installierst: in Safari auf Teilen tippen → „Zum Home-Bildschirm“, dann die Monolith-App vom Home-Bildschirm öffnen.', 'Safari does not allow real full screen for web pages on iPhone – the browser bars stay visible. Without bars the clock runs when you install the site as an app: in Safari tap Share → “Add to Home Screen”, then open the Monolith app from the home screen.'))}</p>`, { submit: 'OK' });
+    if (e.target.closest('[data-small]')) { G.big = false; saveG(); exitFull(); if (!G.active) keepAwake(false); return score(el); }
     const rd = e.target.closest('[data-round]'); if (rd) { G.round = +rd.dataset.round; saveG(); return score(el); }
     const st = e.target.closest('[data-step]'); if (st) { const [k, f, d] = st.dataset.step.split('|'); const s = G[k];
       if (f === 'cp') s.cp = Math.max(0, s.cp + +d); else { const r = G.round - 1; s[f][r] = Math.max(0, Math.min(f === 'prim' ? P_MAX : S_MAX, s[f][r] + +d)); }
@@ -187,6 +188,13 @@ export function score(el) {
     if (f) { s[f] = e.target.value.trim(); saveG(); if (f === 'name') score(el); }
   };
 }
+// Real full screen where the browser allows it (Android, desktop, iPad); iPhone Safari only allows it for videos,
+// so there the clock fills the page and a hint explains the home-screen app (which runs without browser bars).
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function enterFull() { const d = document.documentElement; try { if (fsEl()) return; const f = d.requestFullscreen || d.webkitRequestFullscreen; if (f) { const r = f.call(d, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } } catch (_) {} }
+function exitFull() { try { if (!fsEl()) return; const f = document.exitFullscreen || document.webkitExitFullscreen; if (f) { const r = f.call(document); if (r && r.catch) r.catch(() => {}); } } catch (_) {} }
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const noFullscreen = () => !(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen) && !standalone();
 const BIG_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 const SMALL_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
 // Full-screen chess clock: each half is a big tap area; on phones the top half is turned towards the player across the table.
@@ -198,7 +206,7 @@ function bigClock() {
   return `<div class="scb" role="dialog" aria-label="${esc(L('Schachuhr', 'Chess clock'))}">${half('b')}
     <div class="scb-mid"><span class="scb-round">${esc(G.round === 6 ? L('Ende', 'End') : L('Runde', 'Round') + ' ' + G.round)}</span>
       <button type="button" class="scb-btn" data-pause aria-label="${esc(L('Pause', 'Pause'))}">${G.active ? '❚❚' : '▶'}</button>
-      <button type="button" class="scb-btn" data-small aria-label="${esc(L('Zurück zur Punkteübersicht', 'Back to the score overview'))}" title="${esc(L('Zurück zur Punkteübersicht', 'Back to the score overview'))}">${SMALL_ICON}</button></div>${half('a')}</div>`;
+      ${noFullscreen() ? `<button type="button" class="scb-btn scb-info" data-fsinfo aria-label="${esc(L('Vollbild-Hinweis', 'Full-screen tip'))}">?</button>` : ''}<button type="button" class="scb-btn" data-small aria-label="${esc(L('Zurück zur Punkteübersicht', 'Back to the score overview'))}" title="${esc(L('Zurück zur Punkteübersicht', 'Back to the score overview'))}">${SMALL_ICON}</button></div>${half('a')}</div>`;
 }
 const stepper = (k, f, v) => `<span class="stepper"><button type="button" class="icon" data-step="${k}|${f}|-1" aria-label="−1">−</button><b class="num">${v}</b><button type="button" class="icon" data-step="${k}|${f}|1" aria-label="+1">+</button></span>`;
 async function saveScore(el) {
