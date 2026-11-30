@@ -199,6 +199,7 @@ const S = {
   ev_tables: ['Tische', 'Tables'], table_n: ['Tisch {n}', 'Table {n}'], seats_count: ['{n} von {m} Plätzen belegt', '{n} of {m} seats taken'], seats_waiting: ['{n} suchen noch einen Gegner', '{n} still looking for an opponent'],
   seat_take: ['Hier eintragen', 'Sit here'], seat_join: ['Dazusetzen', 'Join'], seat_move: ['Hierher wechseln', 'Move here'], seat_free: ['frei', 'free'],
   seat_done: ['Du sitzt an Tisch {n} – Zusage auf Ja gesetzt.', 'You are at table {n} – RSVP set to yes.'], seat_leave: ['Platz freigeben', 'Leave the seat'], seat_remove: ['Platz freigeben (Spieler austragen)', 'Free the seat (remove player)'], seat_left: ['Platz freigegeben', 'Seat freed'],
+  nav_hub_stats: ['Statistik', 'Stats'], nav_hub_games: ['Spiele', 'Games'], nav_more: ['Mehr', 'More'],
   nav_mystats: ['Meine Statistik', 'My statistics'],
   mystats_intro: ['Deine kompetitiven Spiele aus dem Match Log (Training, Singles, Team-Turniere) – nur du siehst diese Auswertung. Casual-Spiele zählen hier nie mit. Siegquote: Unentschieden = ½ Sieg.', 'Only your own games from the match log – only you see this. Win rate: draw = ½ win.'],
   mystats_noplayer: ['Dein Konto ist noch keinem Spieler zugeordnet. Ein Admin kann das unter Verwaltung erledigen.', 'Your account is not linked to a player yet. An admin can do this under Administration.'],
@@ -246,7 +247,7 @@ const S = {
   nav_roster: ['Anmeldung', 'Roster'], nav_matches: ['Match Log', 'Match log'], nav_archive: ['Alle Spiele', 'All games'], nav_events: ['Events', 'Events'],
   nav_calendar: ['Kalender', 'Calendar'], nav_lineup: ['Aufstellung', 'Line-up'], nav_cash: ['Kasse', 'Cash'], nav_matrix: ['Live Matrix', 'Live matrix'],
   nav_stats: ['Team-Statistik', 'Team statistics'], nav_master: ['Master Matrix', 'Master matrix'], nav_masterteam: ['Master Team', 'Master team'], nav_pairing: ['Pairing', 'Pairing'],
-  nav_members: ['Verwaltung', 'Admin'], nav_profile: ['Profil', 'Profile'], nav_collection: ['Collection Tracker', 'Collection tracker'],
+  nav_members: ['Mitglieder', 'Members'], nav_profile: ['Profil', 'Profile'], nav_collection: ['Collection Tracker', 'Collection tracker'],
   menu: ['Menü', 'Menu'], close: ['Schließen', 'Close'],
   // auth
   sign_in: ['Anmelden', 'Sign in'], sign_up: ['Konto erstellen', 'Create account'], sign_out: ['Abmelden', 'Sign out'],

@@ -1,18 +1,18 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202611300947';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611300947';
-import { t, setLang, getLang } from './i18n.js?v=202611300947';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611300947';
-import * as T from './pages-team.js?v=202611300947';
-import * as A from './pages-analysis.js?v=202611300947';
-import * as P from './pages-public.js?v=202611300947';
-import * as TE from './pages-teams.js?v=202611300947';
-import { FACTIONS } from './data.js?v=202611300947';
-import * as SITE from './pages-site.js?v=202611300947';
-import * as H from './pages-history.js?v=202611300947';
-import * as LG from './pages-legal.js?v=202611300947';
-import * as AP from './pages-apps.js?v=202611300947';
-import * as N from './pages-news.js?v=202611300947';
+import { CONFIG } from './config.js?v=202611300949';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611300949';
+import { t, setLang, getLang } from './i18n.js?v=202611300949';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611300949';
+import * as T from './pages-team.js?v=202611300949';
+import * as A from './pages-analysis.js?v=202611300949';
+import * as P from './pages-public.js?v=202611300949';
+import * as TE from './pages-teams.js?v=202611300949';
+import { FACTIONS } from './data.js?v=202611300949';
+import * as SITE from './pages-site.js?v=202611300949';
+import * as H from './pages-history.js?v=202611300949';
+import * as LG from './pages-legal.js?v=202611300949';
+import * as AP from './pages-apps.js?v=202611300949';
+import * as N from './pages-news.js?v=202611300949';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -38,6 +38,29 @@ const ROUTES = Object.fromEntries([
   ['mathhammer', { label: 'app_mathhammer', min: 'admin', fn: AP.mathhammer, pub: true }],
   ['pairtrain', { label: 'app_pairtrain', min: 'admin', fn: AP.pairtrain, pub: true }],
 ]);
+// Navigation hubs: related pages share one menu entry and show tabs at the top
+const HUBS = [
+  { key: 'home', label: 'nav_home', icon: 'home', routes: ['portal'] },
+  { key: 'stats', label: 'nav_hub_stats', icon: 'chart', routes: ['mystats', 'stats', 'matrix'] },
+  { key: 'games', label: 'nav_hub_games', icon: 'dice', routes: ['matches', 'archive'] },
+  { key: 'events', label: 'nav_events', icon: 'cal', routes: ['events', 'calendar'] },
+  { key: 'teams', label: 'nav_teams', icon: 'shield', routes: ['teams'] },
+  { key: 'news', label: 'nav_newsedit', icon: 'pen', routes: ['newsedit'] },
+  { key: 'profile', label: 'nav_profile', icon: 'user', routes: ['profile', 'roster'] },
+  { key: 'tools', label: 'nav_history', icon: 'list', routes: ['history', 'data'] },
+  { key: 'admin', label: 'nav_admin', icon: 'gear', routes: ['members', 'site', 'log', 'traffic'] },
+];
+const visibleRoutes = h => h.routes.filter(k => ROUTES[k] && can(ROUTES[k].min));
+const hubOf = r => HUBS.find(h => h.routes.includes(r));
+const ICONS = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  dice: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2"/><circle cx="15.5" cy="15.5" r="1.2"/><circle cx="12" cy="12" r="1.2"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  pen: '<path d="M4 20h4L20 8l-4-4L4 16z"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+};
+const icon = n => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 // Official logo (mark + MONOLITH)
 export const IG_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>';
 const igLink = cls => CONFIG.INSTAGRAM ? `<a class="${cls}" href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener" aria-label="Instagram">${IG_ICON}</a>` : '';
@@ -62,12 +85,31 @@ function header() {
     <nav aria-label="Footer">${PUBLIC.slice(1).map(([k, l]) => `<a href="#/${k}">${esc(t(l))}</a>`).join('')}<a href="#/privacy">${esc(t('p_privacy'))}</a><a href="#/portal">${esc(t('portal'))}</a>${CONFIG.INSTAGRAM ? `<a href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener" class="ig-text">${IG_ICON} Instagram</a>` : ''}</nav>
     <p class="small mute">© ${new Date().getFullYear()} Monolith 40k · ${esc(t('footer_note'))}</p>`;
 }
+// Phones: a fixed bar at the bottom with the most used places, the result button in the middle and "Mehr" for the rest
+function bottomBar() {
+  let bar = $('#bbar'); const r = route();
+  const show = state.session && can('team') && !(ROUTES[r]?.pub) && r !== 'login' && !r.startsWith('live/') && !r.startsWith('news/');
+  document.body.classList.toggle('has-bbar', !!show);
+  if (!show) { if (bar) bar.hidden = true; return; }
+  if (!bar) { bar = document.createElement('nav'); bar.id = 'bbar'; bar.className = 'bbar'; document.body.appendChild(bar);
+    bar.addEventListener('click', e => { if (e.target.closest('[data-bplus]')) { e.preventDefault(); T.quickResult(); } if (e.target.closest('[data-bmore]')) { e.preventDefault(); document.body.classList.toggle('more-open'); } if (e.target.closest('.more-sheet a')) document.body.classList.remove('more-open'); }); }
+  bar.hidden = false; bar.setAttribute('aria-label', t('portal'));
+  const cur = hubOf(r)?.key;
+  const link = (key, href, ic, lab) => `<a href="${href}"${cur === key ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(lab)}</span></a>`;
+  const rest = HUBS.filter(h => !['home', 'events', 'stats'].includes(h.key)).map(h => ({ h, vis: visibleRoutes(h) })).filter(x => x.vis.length);
+  bar.innerHTML = `${link('home', '#/portal', 'home', t('nav_home'))}${link('events', '#/events', 'cal', t('nav_events'))}
+    <button type="button" class="bplus" data-bplus aria-label="${esc(t('quick_btn'))}">${icon('plus')}</button>
+    ${link('stats', '#/mystats', 'chart', t('nav_hub_stats'))}<button type="button" data-bmore aria-expanded="${document.body.classList.contains('more-open')}"${rest.some(x => x.h.key === cur) ? ' aria-current="page"' : ''}>${icon('more')}<span>${esc(t('nav_more'))}</span></button>
+    <div class="more-sheet" role="menu">${rest.map(({ h, vis }) => `<a role="menuitem" href="#/${vis[0]}"${cur === h.key ? ' aria-current="page"' : ''}>${icon(h.icon)}<span>${esc(t(h.label))}</span>${h.key === 'admin' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}</div>`;
+}
+
 function subnav() {
   const r = route(); const el = $('#sub');
   if (ROUTES[r]?.pub || r === 'login' || r.startsWith('live/') || r.startsWith('news/') || !state.session) { el.innerHTML = ''; el.hidden = true; return; }
   el.hidden = false;
-  const items = PORTAL.flatMap(g => g.items.filter(([, , min, , only]) => can(min) && !(only === 'guestOnly' && can('team'))).map((it, i) => ({ it, first: i === 0 && g.group })));
-  el.innerHTML = `<div class="sub-in"><nav class="subnav scroll" aria-label="${esc(t('portal'))}">${items.map(({ it: [k, l], first }) => `${first ? '<span class="sep" aria-hidden="true"></span>' : ''}<a href="#/${k}"${r === k ? ' aria-current="page"' : ''}>${esc(label(k, l))}${k === 'members' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}</nav>
+  const order = can('team') ? HUBS : [...HUBS].sort((x, y) => (x.key === 'tools' ? -1 : 0) - (y.key === 'tools' ? -1 : 0) || HUBS.indexOf(x) - HUBS.indexOf(y)); // guests: match history right after the overview
+  const items = order.map(h => ({ h, vis: visibleRoutes(h) })).filter(x => x.vis.length).map(({ h, vis }) => ({ it: [vis[0], h.label], cur: h.routes.includes(r), first: false, hub: h }));
+  el.innerHTML = `<div class="sub-in"><nav class="subnav scroll" aria-label="${esc(t('portal'))}">${items.map(({ it: [k, l], first, cur, hub }) => `${first ? '<span class="sep" aria-hidden="true"></span>' : ''}<a href="#/${k}"${cur ? ' aria-current="page"' : ''}>${esc(t(l))}${hub.key === 'admin' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}</nav>
     <div class="who"><span>${esc(state.me?.display_name || '')}</span><span class="tag role-${esc(role())}">${esc(t('r_' + role()))}</span>${state.me?.content ? '<span class="tag">Content</span>' : ''}${DEMO ? '' : `<button class="link" data-out>${esc(t('sign_out'))}</button>`}</div></div>
     ${DEMO ? `<div class="demo"><b>${esc(t('demo'))}</b> · ${esc(t('demo_as'))} <select id="demoRole" aria-label="${esc(t('demo_as'))}">${opts(['guest', 'team', 'captain', 'admin'].map(x => [x, t('r_' + x)]), demoRole())}</select><button class="link" data-reset>${esc(t('demo_reset'))}</button></div>` : ''}`;
   const cur = $('[aria-current]', el); if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -89,7 +131,7 @@ function trackView(r) {
 }
 
 export function render() {
-  header(); subnav(); pendingPopup();
+  header(); subnav(); bottomBar(); pendingPopup();
   document.body.classList.remove('nav-open');
   const el = $('#view'); el.onclick = null; el.onchange = null;
   const r = route();
@@ -110,7 +152,13 @@ export function render() {
   if (!R) { location.hash = '#/home'; return; }
   if (R.min !== 'anon' && !state.session) return login(el);
   if (R.min !== 'anon' && !can(R.min)) { el.innerHTML = pageHead(t(R.label), '') + `<div class="notice">${esc(t('no_access'))}</div>`; return; }
-  try { R.fn(el); } catch (e) { console.error(e); el.innerHTML = `<div class="notice bad">${esc(t('error'))}: ${esc(e.message)}</div>`; }
+  const hub = hubOf(r), tabs = hub ? visibleRoutes(hub) : [];
+  let page = el;
+  if (tabs.length > 1) {
+    el.innerHTML = `<nav class="hubtabs seg" aria-label="${esc(t(hub.label))}">${tabs.map(k => `<a href="#/${k}"${k === r ? ' aria-current="page"' : ''}>${esc(t(ROUTES[k].label))}${k === 'members' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}</nav><div id="hubpage"></div>`;
+    page = $('#hubpage');
+  }
+  try { R.fn(page); } catch (e) { console.error(e); el.innerHTML = `<div class="notice bad">${esc(t('error'))}: ${esc(e.message)}</div>`; }
   document.title = r === 'home' ? (CONFIG.TEAM_NAME || 'Monolith 40k') : `${t(R.label)} · ${CONFIG.TEAM_NAME || 'Monolith'}`;
 }
 state.render = render;
