@@ -1,12 +1,13 @@
 // Discussion lists ("Besprechungen"): lists of points to talk about. Miki and David (the owners) create lists and points
 // and add team members to a list; members see only their lists and can vote and/or comment, depending on the point.
 // Access is enforced in the database (supabase/agenda.sql); this page only shows what the database returns.
-import { db } from './db.js?v=202611301510';
-import { getLang } from './i18n.js?v=202611301510';
-import { state, esc, $, toast, modal, confirmBox, pageHead } from './core.js?v=202611301510';
+import { db } from './db.js?v=202611301527';
+import { getLang } from './i18n.js?v=202611301527';
+import { state, esc, $, toast, modal, confirmBox, pageHead } from './core.js?v=202611301527';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const MODES = () => [['both', L('Abstimmung + Kommentare', 'Vote + comments')], ['vote', L('Abstimmung', 'Vote')], ['comment', L('Kommentare', 'Comments')], ['none', L('Nur Info', 'Info only')]];
+const MODE_HINT = () => ({ both: L('Auswählen und eigene Antwort schreiben', 'Choose and write an own answer'), vote: L('Nur aus den Antworten auswählen', 'Only choose from the answers'), comment: L('Freie Antworten und Kommentare', 'Free answers and comments'), none: L('Nur zur Info, keine Antworten', 'Information only, no answers') });
 const DEF_OPTS = () => [L('Ja', 'Yes'), L('Nein', 'No'), L('Enthaltung', 'Abstain')];
 const canVote = it => it.mode === 'vote' || it.mode === 'both';
 const canComment = it => it.mode === 'comment' || it.mode === 'both';
@@ -153,7 +154,8 @@ async function editItem(el, l, it) {
   const r = await modal(it ? L('Punkt bearbeiten', 'Edit point') : L('Neuer Punkt', 'New point'),
     `<label>${esc(L('Frage / Punkt', 'Question / point'))}<input name="title" required maxlength="200" value="${esc(it ? it.title : '')}"></label>
      <label>${esc(L('Details (optional)', 'Details (optional)'))}<textarea name="details" rows="3" maxlength="4000">${esc(it ? it.details || '' : '')}</textarea></label>
-     <fieldset class="ag-modes"><legend>${esc(L('Wie können die Teilnehmer antworten?', 'How can people answer?'))}</legend>${MODES().map(([k, lab]) => `<label class="check"><input type="radio" name="mode" value="${k}"${(it ? it.mode : 'both') === k ? ' checked' : ''}> ${esc(lab)}</label>`).join('')}</fieldset>
+     <div class="ag-modes-h">${esc(L('Wie können die Teilnehmer antworten?', 'How can people answer?'))}</div>
+     <div class="ag-modes" role="radiogroup">${MODES().map(([k, lab]) => `<label class="ag-mt"><input type="radio" name="mode" value="${k}"${(it ? it.mode : 'both') === k ? ' checked' : ''}><span class="ag-mt-box"><b>${esc(lab)}</b><small>${esc(MODE_HINT()[k])}</small></span></label>`).join('')}</div>
      <label data-optbox>${esc(L('Antwortmöglichkeiten (eine pro Zeile, max. 10)', 'Choices (one per line, max 10)'))}<textarea name="options" rows="4">${esc(opts0.join('\n'))}</textarea></label>
      ${it && D.votes.some(v => v.item_id === it.id) ? `<p class="mute small">${esc(L('Achtung: Werden Antwortmöglichkeiten geändert, bleiben die Stimmen bei ihrer Position (1., 2., …).', 'Note: when choices change, votes keep their position (1st, 2nd, …).'))}</p>` : ''}
      ${it ? `<p><button type="button" class="btn ghost danger-t sm" data-delitem>${esc(L('Punkt löschen', 'Delete point'))}</button></p>` : ''}`,
