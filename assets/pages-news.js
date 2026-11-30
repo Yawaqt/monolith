@@ -1,7 +1,7 @@
 // News: public blog pages and the editor for members (Team role and above).
-import { db } from './db.js?v=202611300954';
-import { t } from './i18n.js?v=202611300954';
-import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById } from './core.js?v=202611300954';
+import { db } from './db.js?v=202611300955';
+import { t } from './i18n.js?v=202611300955';
+import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById } from './core.js?v=202611300955';
 
 const D = () => state.data;
 const PUBN = () => (state.pub && state.pub.news) || [];
@@ -76,7 +76,7 @@ export function editor(el) {
   if (editing != null) return form(el);
   const items = (D().news || []).slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   el.innerHTML = pageHead(t('nav_newsedit'), t('news_edit_intro'), `<button class="btn primary" data-new>${esc(t('news_new'))}</button>`) +
-    `<section class="card">${items.length ? `<ul class="list">${items.map(n => `<li><span>${safeImg(n.cover_url) ? `<img class="nthumb" src="${esc(safeImg(n.cover_url))}" alt="">` : ''}<span><b>${esc(n.title)}</b> ${n.published ? '' : `<span class="tag">${esc(t('news_draft'))}</span>`}<br><small class="mute">${byline(n)}</small></span></span>
+    `<section class="card">${items.length ? `<ul class="list">${items.map(n => `<li><span>${safeImg(n.cover_url) ? `<img class="nthumb" src="${esc(safeImg(n.cover_url))}" alt="" loading="lazy" decoding="async">` : ''}<span><b>${esc(n.title)}</b> ${n.published ? '' : `<span class="tag">${esc(t('news_draft'))}</span>`}<br><small class="mute">${byline(n)}</small></span></span>
       <span class="nowrap"><a class="icon" href="#/news/${n.id}" aria-label="${esc(t('news_view'))}">👁</a>${canEdit(n) ? `<button class="icon" data-edit="${n.id}" aria-label="${esc(t('edit'))}">✎</button><button class="icon" data-del="${n.id}" aria-label="${esc(t('delete'))}">🗑</button>` : ''}</span></li>`).join('')}</ul>` : empty(t('news_none'))}</section>`;
   el.onclick = async e => {
     if (e.target.closest('[data-new]')) { editing = 'new'; draft = null; return state.render(); }

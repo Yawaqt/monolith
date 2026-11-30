@@ -1,10 +1,10 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202611300954';
-import { db } from './db.js?v=202611300954';
-import { t } from './i18n.js?v=202611300954';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611300954';
-import { resetHistory } from './pages-history.js?v=202611300954';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611300954';
+import { CONFIG } from './config.js?v=202611300955';
+import { db } from './db.js?v=202611300955';
+import { t } from './i18n.js?v=202611300955';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611300955';
+import { resetHistory } from './pages-history.js?v=202611300955';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611300955';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -137,7 +137,7 @@ async function editPlayer(p) {
   const body = `${can('captain') ? `<div class="grid2"><label>${esc(t('player'))}<input name="name" required maxlength="40" value="${esc(p.name)}"></label>
       <label>${esc(t('position'))}<input name="sort" type="number" min="0" max="99" value="${esc(p.sort)}"></label></div>
       <label class="check"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}> ${esc(t('active'))}</label>` : ''}
-    <div class="photo-edit"><span class="avatar lg" data-pv>${safeImg(p.photo_url) ? `<img src="${esc(safeImg(p.photo_url))}" alt="">` : esc((p.name || '?').slice(0, 1))}</span>
+    <div class="photo-edit"><span class="avatar lg" data-pv>${safeImg(p.photo_url) ? `<img src="${esc(safeImg(p.photo_url))}" alt="${esc(p.name)}" loading="lazy" decoding="async">` : esc((p.name || '?').slice(0, 1))}</span>
       <div><b>${esc(t('photo'))}</b><p class="mute small">${esc(t('photo_hint'))}</p><label class="btn ghost sm file">${esc(t('photo_pick'))}<input type="file" accept="image/*" data-photo hidden></label>
       ${p.photo_url ? `<label class="check small"><input type="checkbox" name="photo_remove"> ${esc(t('photo_remove'))}</label>` : ''}</div></div>
     <div class="grid2"><label>${esc(t('fav_army'))}<select name="fav_army">${opts(FACTIONS, p.fav_army || '', '–')}</select></label><span></span></div>

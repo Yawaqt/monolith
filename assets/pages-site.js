@@ -1,8 +1,8 @@
 // Admin: content of the public team page – "about us" text and group photos (captains and admins).
-import { db } from './db.js?v=202611300954';
-import { t } from './i18n.js?v=202611300954';
-import { state, esc, $, act, toast, pageHead, resizeImage, safeImg, confirmBox } from './core.js?v=202611300954';
-import { md } from './pages-news.js?v=202611300954';
+import { db } from './db.js?v=202611300955';
+import { t } from './i18n.js?v=202611300955';
+import { state, esc, $, act, toast, pageHead, resizeImage, safeImg, confirmBox } from './core.js?v=202611300955';
+import { md } from './pages-news.js?v=202611300955';
 
 const site = () => (state.pub && state.pub.site) || {};
 const save = (key, value) => act(() => db.upsert('site_content', { key, value, updated_at: new Date().toISOString() }), ['site_content']);
@@ -23,7 +23,7 @@ export function editor(el) {
       <label>${esc(t('legal_email'))}<input name="email" type="email" maxlength="120" value="${esc(L.email || '')}"></label></div>
       <div class="form-actions"><button class="btn primary">${esc(t('save'))}</button></div></form>
     <section class="card"><h2>${esc(t('group_photos'))}</h2><p class="mute">${esc(t('group_photos_hint'))}</p>
-      <div class="gphotos">${photos.map((u, i) => `<figure><img src="${esc(u)}" alt="${esc(t('group_photo'))} ${i + 1}"><figcaption>
+      <div class="gphotos">${photos.map((u, i) => `<figure><img src="${esc(u)}" alt="${esc(t('group_photo'))} ${i + 1}" loading="lazy" decoding="async"><figcaption>
         <button type="button" class="icon xs" data-mv="${i}:-1" aria-label="${esc(t('move_left'))}"${i ? '' : ' disabled'}>←</button>
         <button type="button" class="icon xs" data-mv="${i}:1" aria-label="${esc(t('move_right'))}"${i < photos.length - 1 ? '' : ' disabled'}>→</button>
         <button type="button" class="icon xs" data-rmp="${i}" aria-label="${esc(t('delete'))}">🗑</button></figcaption></figure>`).join('')}

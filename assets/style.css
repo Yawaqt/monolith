@@ -528,7 +528,7 @@ ul.pop{list-style:none;margin:0;padding:0}ul.pop li{display:grid;grid-template-c
 .seat{min-height:44px;border-radius:9px;border:1px dashed var(--line2,#c9cfcc);background:transparent;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:4px 6px;font:inherit;font-size:13px;color:var(--mute);min-width:0}
 .seat b{color:var(--ink);font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.seat small{font-size:11px;color:var(--mute);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seat.taken{border-style:solid;background:var(--soft)}.seat.mine{border-color:var(--ink);background:#fff;box-shadow:inset 0 0 0 1px var(--ink)}
-button.seat{cursor:pointer}button.seat.free:hover{border-color:var(--ink);color:var(--ink)}.seat.wanted{border-color:#1f8a4c;color:#1f8a4c;font-weight:600}
+button.seat{cursor:pointer}button.seat.free:hover{border-color:var(--ink);color:var(--ink)}.seat.wanted{border-color:#17703d;color:#17703d;font-weight:600}
 /* hub tabs (related pages under one menu entry) */
 .hubtabs{display:flex;width:max-content;max-width:100%;overflow-x:auto;margin:0 0 18px}.hubtabs a{white-space:nowrap;text-decoration:none;color:inherit;padding:8px 14px;display:flex;align-items:center;gap:6px}
 .hubtabs a[aria-current="page"]{background:var(--ink);color:#fff}

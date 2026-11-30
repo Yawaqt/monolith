@@ -1,18 +1,18 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202611300954';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611300954';
-import { t, setLang, getLang } from './i18n.js?v=202611300954';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611300954';
-import * as T from './pages-team.js?v=202611300954';
-import * as A from './pages-analysis.js?v=202611300954';
-import * as P from './pages-public.js?v=202611300954';
-import * as TE from './pages-teams.js?v=202611300954';
-import { FACTIONS } from './data.js?v=202611300954';
-import * as SITE from './pages-site.js?v=202611300954';
-import * as H from './pages-history.js?v=202611300954';
-import * as LG from './pages-legal.js?v=202611300954';
-import * as AP from './pages-apps.js?v=202611300954';
-import * as N from './pages-news.js?v=202611300954';
+import { CONFIG } from './config.js?v=202611300955';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611300955';
+import { t, setLang, getLang } from './i18n.js?v=202611300955';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611300955';
+import * as T from './pages-team.js?v=202611300955';
+import * as A from './pages-analysis.js?v=202611300955';
+import * as P from './pages-public.js?v=202611300955';
+import * as TE from './pages-teams.js?v=202611300955';
+import { FACTIONS } from './data.js?v=202611300955';
+import * as SITE from './pages-site.js?v=202611300955';
+import * as H from './pages-history.js?v=202611300955';
+import * as LG from './pages-legal.js?v=202611300955';
+import * as AP from './pages-apps.js?v=202611300955';
+import * as N from './pages-news.js?v=202611300955';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -222,7 +222,11 @@ async function newPasswordDialog() {
 // ---------------------------------------------------------------- Profile
 function profile(el) {
   const me = state.me || {};
-  el.innerHTML = pageHead(t('nav_profile'), '') + `<div class="cols"><form class="card form" id="pf"><h2>${esc(t('account'))}</h2>
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const appCard = standalone ? '' : `<section class="card app-install"><h2>${esc(t('app_title'))}</h2><p class="mute">${esc(t('app_text'))}</p>
+    ${canInstall() ? `<button type="button" class="btn primary" data-install>${esc(t('app_install'))}</button>` : `<p>${esc(t(ios ? 'app_ios' : 'app_android'))}</p>`}</section>`;
+  el.innerHTML = pageHead(t('nav_profile'), '') + appCard + `<div class="cols"><form class="card form" id="pf"><h2>${esc(t('account'))}</h2>
       <label>${esc(t('display_name'))}<input name="display_name" required maxlength="40" value="${esc(me.display_name || '')}"></label>
       <label>${esc(t('language'))}<select name="lang">${opts([['de', 'Deutsch'], ['en', 'English']], me.lang || getLang())}</select></label>
       <p class="mute">${esc(t('role'))}: <b>${esc(t('r_' + role()))}${state.me?.content ? ' + Content' : ''}</b> · ${esc(t('linked_player'))}: <b>${esc(me.player_id ? pname(me.player_id) : t('none_linked'))}</b></p>
@@ -240,7 +244,7 @@ function profile(el) {
   $('#pf').addEventListener('submit', async e => { e.preventDefault(); const f = e.target; if (!f.reportValidity()) return;
     const patch = { display_name: f.display_name.value.trim(), lang: f.lang.value };
     if (await act(() => db.update('profiles', { id: me.id }, patch), null)) { Object.assign(state.me, patch); setLang(patch.lang); try { localStorage.setItem('monolith.lang', patch.lang); } catch (_) {} render(); } });
-  el.onclick = async e => { const b = e.target.closest('[data-myphoto]'); if (b) T.changePhoto(+b.dataset.myphoto);
+  el.onclick = async e => { if (e.target.closest('[data-install]')) { if (await installApp()) toast(t('app_done')); return profile(el); } const b = e.target.closest('[data-myphoto]'); if (b) T.changePhoto(+b.dataset.myphoto);
     if (e.target.closest('[data-export]')) exportMyData();
     if (e.target.closest('[data-delme]')) deleteMe(); };
   const bio = $('#bio'); if (bio) {
@@ -469,6 +473,12 @@ document.addEventListener('click', e => {
   if (b.dataset.reset !== undefined) resetDemo();
   if (b.id === 'menuBtn') { const o = document.body.classList.toggle('nav-open'); b.setAttribute('aria-expanded', o); }
 });
+// Installable app: service worker + remember the install prompt (Android/Chrome) for the profile page
+if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+export const canInstall = () => !!installPrompt;
+export async function installApp() { if (!installPrompt) return false; installPrompt.prompt(); const r = await installPrompt.userChoice.catch(() => null); installPrompt = null; return r && r.outcome === 'accepted'; }
 document.addEventListener('click', e => { if (e.target.closest('[data-quick]')) { e.preventDefault(); T.quickResult(); } });
 document.addEventListener('change', async e => { if (e.target.id === 'demoRole') { setDemoRole(e.target.value); await refreshMe(); await loadData(); render(); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - state.loadedAt > 60000) Promise.all([loadPublic(), can('team') ? loadData() : null]).then(render); });
