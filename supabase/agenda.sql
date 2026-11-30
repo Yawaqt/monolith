@@ -114,3 +114,21 @@ create trigger agenda_touch_items after insert or update or delete on public.age
 create trigger agenda_touch_votes after insert or update or delete on public.agenda_votes for each row execute function public.agenda_touch();
 create trigger agenda_touch_comments after insert or update or delete on public.agenda_comments for each row execute function public.agenda_touch();
 create trigger agenda_touch_members after insert or delete on public.agenda_members for each row execute function public.agenda_touch();
+
+-- Hidden points: the owners can hide a point; it (with its votes and comments) is then visible to the owners only.
+alter table public.agenda_items add column if not exists hidden boolean not null default false;
+create or replace function public.agenda_item_visible(p_item bigint) returns boolean language sql stable security definer set search_path = public as
+$$ select public.is_owner() or exists (select 1 from public.agenda_items i where i.id = p_item and not i.hidden and public.agenda_can_see(i.list_id)) $$;
+revoke all on function public.agenda_item_visible(bigint) from public, anon;
+grant execute on function public.agenda_item_visible(bigint) to authenticated;
+create or replace function public.agenda_can_answer(p_item bigint, p_kind text) returns boolean language sql stable security definer set search_path = public as
+$$ select exists (select 1 from public.agenda_items i join public.agenda_lists l on l.id = i.list_id
+   where i.id = p_item and not l.closed and not i.done and public.agenda_can_see(i.list_id)
+     and (not i.hidden or public.is_owner())
+     and (i.mode = 'both' or i.mode = p_kind)) $$;
+drop policy if exists agenda_items_read on public.agenda_items;
+create policy agenda_items_read on public.agenda_items for select to authenticated using (public.agenda_owner() or (not hidden and public.agenda_can_see(list_id)));
+drop policy if exists agenda_votes_read on public.agenda_votes;
+create policy agenda_votes_read on public.agenda_votes for select to authenticated using (public.agenda_item_visible(item_id));
+drop policy if exists agenda_comments_read on public.agenda_comments;
+create policy agenda_comments_read on public.agenda_comments for select to authenticated using (public.agenda_item_visible(item_id));

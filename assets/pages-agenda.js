@@ -1,13 +1,15 @@
 // Discussion lists ("Besprechungen"): lists of points to talk about. Miki and David (the owners) create lists and points
 // and add team members to a list; members see only their lists and can vote and/or comment, depending on the point.
 // Access is enforced in the database (supabase/agenda.sql); this page only shows what the database returns.
-import { db } from './db.js?v=202611301527';
-import { getLang } from './i18n.js?v=202611301527';
-import { state, esc, $, toast, modal, confirmBox, pageHead } from './core.js?v=202611301527';
+import { db } from './db.js?v=202611301626';
+import { getLang } from './i18n.js?v=202611301626';
+import { state, esc, $, toast, modal, confirmBox, pageHead } from './core.js?v=202611301626';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const MODES = () => [['both', L('Abstimmung + Kommentare', 'Vote + comments')], ['vote', L('Abstimmung', 'Vote')], ['comment', L('Kommentare', 'Comments')], ['none', L('Nur Info', 'Info only')]];
 const MODE_HINT = () => ({ both: L('Auswählen und eigene Antwort schreiben', 'Choose and write an own answer'), vote: L('Nur aus den Antworten auswählen', 'Only choose from the answers'), comment: L('Freie Antworten und Kommentare', 'Free answers and comments'), none: L('Nur zur Info, keine Antworten', 'Information only, no answers') });
+const EYE = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 const DEF_OPTS = () => [L('Ja', 'Yes'), L('Nein', 'No'), L('Enthaltung', 'Abstain')];
 const canVote = it => it.mode === 'vote' || it.mode === 'both';
 const canComment = it => it.mode === 'comment' || it.mode === 'both';
@@ -98,10 +100,11 @@ function commentBlock(it, locked) {
 function itemCard(it, n, list) {
   const locked = it.done || list.closed;
   const cc = D.comments.filter(c => c.item_id === it.id).length;
-  return `<article class="ag-item${it.done ? ' done' : ''}" id="ag-i${it.id}">
+  return `<article class="ag-item${it.done ? ' done' : ''}${it.hidden ? ' hid' : ''}" id="ag-i${it.id}">
     <div class="ag-item-h">${D.owner ? `<label class="ag-done" title="${esc(L('Erledigt', 'Done'))}"><input type="checkbox" data-done="${it.id}"${it.done ? ' checked' : ''}${list.closed ? ' disabled' : ''} aria-label="${esc(L('Erledigt', 'Done'))}"></label>` : it.done ? '<span class="ag-check" aria-hidden="true">✓</span>' : `<span class="ag-num">${n}</span>`}
       <div class="ag-item-t"><h3>${esc(it.title)}</h3><span class="ag-mode">${esc(MODES().find(m => m[0] === it.mode)[1])}${canComment(it) && cc ? ` · ${cc} ${esc(cc === 1 ? L('Kommentar', 'comment') : L('Kommentare', 'comments'))}` : ''}</span></div>
-      ${D.owner && !list.closed ? `<div class="ag-tools"><button type="button" class="icon" data-up="${it.id}" aria-label="${esc(L('Nach oben', 'Move up'))}">↑</button><button type="button" class="icon" data-down="${it.id}" aria-label="${esc(L('Nach unten', 'Move down'))}">↓</button><button type="button" class="icon" data-edit="${it.id}" aria-label="${esc(L('Bearbeiten', 'Edit'))}">✎</button></div>` : ''}</div>
+      ${D.owner && !list.closed ? `<div class="ag-tools"><button type="button" class="icon" data-up="${it.id}" aria-label="${esc(L('Nach oben', 'Move up'))}">↑</button><button type="button" class="icon" data-down="${it.id}" aria-label="${esc(L('Nach unten', 'Move down'))}">↓</button><button type="button" class="icon${it.hidden ? ' on' : ''}" data-hide="${it.id}" aria-pressed="${!!it.hidden}" aria-label="${esc(it.hidden ? L('Für Teilnehmer einblenden', 'Show to participants') : L('Vor Teilnehmern verstecken', 'Hide from participants'))}" title="${esc(it.hidden ? L('Für Teilnehmer einblenden', 'Show to participants') : L('Vor Teilnehmern verstecken', 'Hide from participants'))}">${it.hidden ? EYE_OFF : EYE}</button><button type="button" class="icon" data-edit="${it.id}" aria-label="${esc(L('Bearbeiten', 'Edit'))}">✎</button></div>` : ''}</div>
+    ${it.hidden ? `<p class="ag-hidden-tag">${EYE_OFF} ${esc(L('Versteckt · nur Miki und David sehen diesen Punkt', 'Hidden · only Miki and David see this point'))}</p>` : ''}
     ${it.details ? `<p class="ag-details">${esc(it.details)}</p>` : ''}
     ${canVote(it) ? voteBlock(it, locked) : ''}${canComment(it) ? commentBlock(it, locked) : ''}</article>`;
 }
@@ -134,6 +137,8 @@ function drawDetail(el, id) {
     const cd = e.target.closest('[data-cdel]'); if (cd) { if (!(await confirmBox(L('Diesen Kommentar löschen?', 'Delete this comment?')))) return; try { await db.remove('agenda_comments', { id: +cd.dataset.cdel }); await reload(el, id); } catch (err) { toast(err.message, true); } return; }
     if (!D.owner) return;
     if (e.target.closest('[data-newitem]')) return editItem(el, l, null);
+    const hd = e.target.closest('[data-hide]'); if (hd) { const it = D.items.find(i => i.id === +hd.dataset.hide);
+      try { await db.update('agenda_items', { id: it.id }, { hidden: !it.hidden }); await reload(el, id, it.id); toast(it.hidden ? L('Punkt wieder sichtbar', 'Point visible again') : L('Punkt versteckt – nur Miki und David sehen ihn', 'Point hidden – only Miki and David see it')); } catch (err) { toast(err.message, true); } return; }
     const ed = e.target.closest('[data-edit]'); if (ed) return editItem(el, l, D.items.find(i => i.id === +ed.dataset.edit));
     const up = e.target.closest('[data-up],[data-down]'); if (up) { const iid = +(up.dataset.up || up.dataset.down); const list = (D.items.find(i => i.id === iid).done ? done : open).slice(); const i = list.findIndex(x => x.id === iid); const j = up.dataset.up ? i - 1 : i + 1;
       if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]];
@@ -154,6 +159,8 @@ async function editItem(el, l, it) {
   const r = await modal(it ? L('Punkt bearbeiten', 'Edit point') : L('Neuer Punkt', 'New point'),
     `<label>${esc(L('Frage / Punkt', 'Question / point'))}<input name="title" required maxlength="200" value="${esc(it ? it.title : '')}"></label>
      <label>${esc(L('Details (optional)', 'Details (optional)'))}<textarea name="details" rows="3" maxlength="4000">${esc(it ? it.details || '' : '')}</textarea></label>
+     ${it && D.lists.length > 1 ? `<label>${esc(L('Liste', 'List'))}<select name="list">${D.lists.map(x => `<option value="${x.id}"${x.id === l.id ? ' selected' : ''}>${esc(x.title)}${x.closed ? ' (' + esc(L('geschlossen', 'closed')) + ')' : ''}</option>`).join('')}</select></label>` : ''}
+     ${it ? `<label class="check"><input type="checkbox" name="hidden"${it.hidden ? ' checked' : ''}> ${esc(L('Versteckt – nur Miki und David sehen diesen Punkt', 'Hidden – only Miki and David see this point'))}</label>` : ''}
      <div class="ag-modes-h">${esc(L('Wie können die Teilnehmer antworten?', 'How can people answer?'))}</div>
      <div class="ag-modes" role="radiogroup">${MODES().map(([k, lab]) => `<label class="ag-mt"><input type="radio" name="mode" value="${k}"${(it ? it.mode : 'both') === k ? ' checked' : ''}><span class="ag-mt-box"><b>${esc(lab)}</b><small>${esc(MODE_HINT()[k])}</small></span></label>`).join('')}</div>
      <label data-optbox>${esc(L('Antwortmöglichkeiten (eine pro Zeile, max. 10)', 'Choices (one per line, max 10)'))}<textarea name="options" rows="4">${esc(opts0.join('\n'))}</textarea></label>
@@ -170,8 +177,11 @@ async function editItem(el, l, it) {
   if ((r.mode === 'vote' || r.mode === 'both') && options.length < 2) { toast(L('Bitte mindestens zwei Antwortmöglichkeiten angeben.', 'Please give at least two choices.'), true); return editItem(el, l, it); }
   if (!options.length) options = DEF_OPTS();
   const row = { title: r.title.trim(), details: (r.details || '').trim() || null, mode: r.mode || 'both', options };
+  const to = it && r.list ? +r.list : l.id;
+  if (it) row.hidden = !!r.hidden;
+  if (it && to !== l.id) row.position = Math.max(-1, ...D.items.filter(i => i.list_id === to).map(i => i.position)) + 1, row.list_id = to;
   try {
-    if (it) await db.update('agenda_items', { id: it.id }, row);
+    if (it) { await db.update('agenda_items', { id: it.id }, row); if (to !== l.id) { const dest = D.lists.find(x => x.id === to); await reload(el, l.id); toast(L(`Verschoben nach „${dest.title}“`, `Moved to “${dest.title}”`)); return; } }
     else { const pos = Math.max(-1, ...D.items.filter(i => i.list_id === l.id).map(i => i.position)) + 1; await db.insert('agenda_items', { ...row, list_id: l.id, position: pos, done: false, created_at: new Date().toISOString() }); }
     await reload(el, l.id);
   } catch (err) { toast(L('Fehler: ', 'Error: ') + err.message, true); }

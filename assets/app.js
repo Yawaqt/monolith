@@ -1,19 +1,19 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202611301527';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611301527';
-import { t, setLang, getLang } from './i18n.js?v=202611301527';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611301527';
-import * as T from './pages-team.js?v=202611301527';
-import * as A from './pages-analysis.js?v=202611301527';
-import * as P from './pages-public.js?v=202611301527';
-import * as TE from './pages-teams.js?v=202611301527';
-import { FACTIONS } from './data.js?v=202611301527';
-import * as SITE from './pages-site.js?v=202611301527';
-import * as H from './pages-history.js?v=202611301527';
-import * as LG from './pages-legal.js?v=202611301527';
-import * as AP from './pages-apps.js?v=202611301527';
-import * as AG from './pages-agenda.js?v=202611301527';
-import * as N from './pages-news.js?v=202611301527';
+import { CONFIG } from './config.js?v=202611301626';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611301626';
+import { t, setLang, getLang } from './i18n.js?v=202611301626';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611301626';
+import * as T from './pages-team.js?v=202611301626';
+import * as A from './pages-analysis.js?v=202611301626';
+import * as P from './pages-public.js?v=202611301626';
+import * as TE from './pages-teams.js?v=202611301626';
+import { FACTIONS } from './data.js?v=202611301626';
+import * as SITE from './pages-site.js?v=202611301626';
+import * as H from './pages-history.js?v=202611301626';
+import * as LG from './pages-legal.js?v=202611301626';
+import * as AP from './pages-apps.js?v=202611301626';
+import * as AG from './pages-agenda.js?v=202611301626';
+import * as N from './pages-news.js?v=202611301626';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -153,7 +153,7 @@ export function render() {
     return (location.hash = '#/portal');
   }
   if (r.startsWith('news/')) { document.body.dataset.area = 'public'; return N.article(el, r.slice(5)); }
-  if (r.startsWith('agenda/')) { if (!state.session) return login(el); if (!can('agenda')) { el.innerHTML = `<div class="notice">${esc(t('no_access'))}</div>`; return; } document.title = `${t('nav_agenda')} · ${CONFIG.TEAM_NAME || 'Monolith'}`; const tb = visibleRoutes(hubOf('agenda')); if (tb.length > 1) { el.innerHTML = hubTabs(hubOf('agenda'), tb, 'agenda'); return AG.agenda($('#hubpage'), r.slice(7)); } return AG.agenda(el, r.slice(7)); }
+  if (r.startsWith('agenda/')) { if (!state.session) return login(el); if (!can('agenda')) { el.innerHTML = `<div class="notice">${esc(t('no_access'))}</div>`; return; } document.title = `${t('nav_agenda')} · ${CONFIG.TEAM_NAME || 'Monolith'}`; const tb = visibleRoutes(hubOf('agenda')); if (tb.length > 1) { el.innerHTML = hubTabs(hubOf('agenda'), tb, 'agenda'); curTab(); return AG.agenda($('#hubpage'), r.slice(7)); } return AG.agenda(el, r.slice(7)); }
   if (r.startsWith('live/')) { document.body.dataset.area = 'public'; document.title = `${t('live_title')} · ${CONFIG.TEAM_NAME || 'Monolith'}`; return TE.live(el, r.slice(5)); }
   const R = ROUTES[r];
   if (!R) { location.hash = '#/home'; return; }
@@ -162,13 +162,14 @@ export function render() {
   const hub = hubOf(r), tabs = hub ? visibleRoutes(hub) : [];
   let page = el;
   if (tabs.length > 1) {
-    el.innerHTML = hubTabs(hub, tabs, r);
+    el.innerHTML = hubTabs(hub, tabs, r); curTab();
     page = $('#hubpage');
   }
   try { R.fn(page); } catch (e) { console.error(e); el.innerHTML = `<div class="notice bad">${esc(t('error'))}: ${esc(e.message)}</div>`; }
   document.title = r === 'home' ? (CONFIG.TEAM_NAME || 'Monolith 40k') : `${t(R.label)} · ${CONFIG.TEAM_NAME || 'Monolith'}`;
 }
 state.render = render;
+const curTab = () => { const a = $('.hubtabs [aria-current]'); if (a) { const n = a.parentElement; n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; } };
 function hubTabs(hub, tabs, r) {
   return `<nav class="hubtabs seg" aria-label="${esc(t(hub.label))}">${tabs.map(k => `<a href="#/${k}"${k === r ? ' aria-current="page"' : ''}>${esc(t(ROUTES[k].label))}${k === 'members' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}</nav><div id="hubpage"></div>`;
 }
