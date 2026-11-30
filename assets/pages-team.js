@@ -1,10 +1,10 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202611292120';
-import { db } from './db.js?v=202611292120';
-import { t } from './i18n.js?v=202611292120';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611292120';
-import { resetHistory } from './pages-history.js?v=202611292120';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611292120';
+import { CONFIG } from './config.js?v=202611300947';
+import { db } from './db.js?v=202611300947';
+import { t } from './i18n.js?v=202611300947';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611300947';
+import { resetHistory } from './pages-history.js?v=202611300947';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611300947';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -352,6 +352,46 @@ export function archive(el) {
 }
 
 // ---------------------------------------------------------------- Events
+// ---------------------------------------------------------------- Training tables: two seats each, members sit down themselves
+const seatsOf = eid => (D().training_seats || []).filter(x => x.event_id === eid);
+const lastArmy = pid => { const m = (D().matches || []).filter(x => x.player_id === pid && x.army).sort((a, b) => b.played_on.localeCompare(a.played_on))[0]; return m ? m.army : null; };
+export function seatsHtml(e, compact = false) {
+  if (e.kind !== 'Training') return '';
+  const seats = seatsOf(e.id), me = myPlayer(), past = (e.ends_on || e.starts_on) < today();
+  const mineAt = seats.find(x => x.player_id === me);
+  const seat = (n, k) => { const x = seats.find(y => y.table_no === n && y.seat === k);
+    if (x) { const own = x.player_id === me, can2 = own || can('captain');
+      return `<${can2 && !past ? `button type="button" data-seat-edit="${e.id}:${n}:${k}"` : 'div'} class="seat taken${own ? ' mine' : ''}"><b>${esc(pname(x.player_id))}</b>${x.army ? `<small>${esc(x.army)}</small>` : ''}</${can2 && !past ? 'button' : 'div'}>`; }
+    const other = seats.find(y => y.table_no === n && y.seat !== k);
+    return me && !past ? `<button type="button" class="seat free${other ? ' wanted' : ''}" data-sit="${e.id}:${n}:${k}">${esc(other ? t('seat_join') : mineAt ? t('seat_move') : t('seat_take'))}</button>` : `<div class="seat free">${esc(t('seat_free'))}</div>`; };
+  const n = e.tables || 5, open = seats.filter(x => !seats.some(y => y.table_no === x.table_no && y.seat !== x.seat)).length;
+  return `<div class="tables${compact ? ' compact' : ''}"><p class="tables-h"><b>${esc(t('ev_tables'))}</b> <span class="mute">${esc(t('seats_count', { n: seats.length, m: n * 2 }))}${open ? ' · ' + esc(t('seats_waiting', { n: open })) : ''}</span></p>
+    <div class="tgrid">${Array.from({ length: n }, (_, i) => `<div class="ttable"><span class="tno">${esc(t('table_n', { n: i + 1 }))}</span>${seat(i + 1, 1)}<span class="vs">vs</span>${seat(i + 1, 2)}</div>`).join('')}</div></div>`;
+}
+export async function seatClick(b) {
+  if (b.dataset.sit) {
+    const [eid, n, k] = b.dataset.sit.split(':').map(Number), me = myPlayer(); if (!me) return;
+    const old = seatsOf(eid).find(x => x.player_id === me);
+    await act(async () => {
+      if (old) await db.remove('training_seats', { event_id: eid, table_no: old.table_no, seat: old.seat });
+      await db.insert('training_seats', { event_id: eid, table_no: n, seat: k, player_id: me, army: old?.army || lastArmy(me) });
+      if (rsvpOf(eid, me) !== 'yes') await db.upsert('rsvps', { event_id: eid, player_id: me, status: 'yes', updated_at: new Date().toISOString() });
+    }, ['training_seats', 'rsvps'], t('seat_done', { n }));
+    return true;
+  }
+  if (b.dataset.seatEdit) {
+    const [eid, n, k] = b.dataset.seatEdit.split(':').map(Number); const x = seatsOf(eid).find(y => y.table_no === n && y.seat === k); if (!x) return true;
+    const own = x.player_id === myPlayer(); const pl = playerById(x.player_id);
+    const r = await modal(t('table_n', { n }) + ' · ' + pname(x.player_id), `<label>${esc(t('army'))}<input name="army" list="seatArmies" maxlength="60" value="${esc(x.army || '')}"><datalist id="seatArmies">${[...new Set([...(pl?.armies || []).map(a => a.army).filter(Boolean), ...FACTIONS])].map(a => `<option value="${esc(a)}">`).join('')}</datalist></label>
+      <label class="check"><input type="checkbox" name="leave"> ${esc(own ? t('seat_leave') : t('seat_remove'))}</label>`, { submit: t('save') });
+    if (!r) return true;
+    if (r.leave) await act(() => db.remove('training_seats', { event_id: eid, table_no: n, seat: k }), ['training_seats'], t('seat_left'));
+    else await act(() => db.update('training_seats', { event_id: eid, table_no: n, seat: k }, { army: (r.army || '').trim() || null }), ['training_seats'], t('saved'));
+    return true;
+  }
+  return false;
+}
+
 let showPast = false;
 let evTab = 'tour';
 const isTraining = e => e.kind === 'Training' || e.kind === 'Training Match';
@@ -372,10 +412,11 @@ export function events(el) {
         ${can('captain') ? `<div class="ev-tools"><button class="icon" data-eedit="${e.id}" aria-label="${esc(t('edit'))}">✎</button><button class="icon" data-edel="${e.id}" aria-label="${esc(t('delete'))}">🗑</button></div>` : ''}</header>
         <p class="counts"><span class="yes">${esc(t('going'))} <b>${yes.length}</b></span><span class="maybe">${esc(t('maybe'))} <b>${maybe.length}</b></span><span class="no">${esc(t('no'))} <b>${no.length}</b></span></p>
         ${myPlayer() ? `<div class="mine"><span>${esc(t('your_answer'))}:</span><div class="seg sm">${['yes', 'maybe', 'no'].map(s => `<button type="button" data-e="${e.id}" data-rsvp="${s}" class="${s}" aria-pressed="${rsvpOf(e.id, myPlayer()) === s}">${esc(t(s))}</button>`).join('')}</div></div>` : ''}
-        <div class="chips">${ps.map(p => { const s = rsvpOf(e.id, p.id) || 'none'; return `<${can('captain') ? `button type="button" data-cycle="${e.id}:${p.id}"` : 'span'} class="chip st-${s}" title="${esc(s === 'none' ? t('no_answer') : t(s))}">${esc(p.name)}</${can('captain') ? 'button' : 'span'}>`; }).join('')}</div></article>`;
+        <div class="chips">${ps.map(p => { const s = rsvpOf(e.id, p.id) || 'none'; return `<${can('captain') ? `button type="button" data-cycle="${e.id}:${p.id}"` : 'span'} class="chip st-${s}" title="${esc(s === 'none' ? t('no_answer') : t(s))}">${esc(p.name)}</${can('captain') ? 'button' : 'span'}>`; }).join('')}</div>${seatsHtml(e)}</article>`;
     }).join('') : empty()}</div>`;
   el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (await seatClick(b)) return;
     if (b.dataset.past) { showPast = b.dataset.past === '1'; return events(el); }
     if (b.dataset.evtab) { evTab = b.dataset.evtab; return events(el); }
     if (b.dataset.rsvp) return setRsvp(+b.dataset.e, myPlayer(), b.dataset.rsvp);
@@ -394,7 +435,7 @@ async function editEvent(ev, defKind = 'Singles') {
   const e = ev || { starts_on: today(), ends_on: today(), title: '', location: '', kind: defKind, note: '', team_size: 5, start_time: '' };
   const KINDS = [['Singles', t('type_singles_s')], ['Team Tournament', t('type_team')], ['Training', t('ev_training')], ['Training Match', t('ev_tmatch')]];
   // which fields belong to which kind
-  const show = { size: ['Team Tournament', 'Training Match'], opp: ['Training Match'], time: ['Training', 'Training Match'], bcp: ['Singles', 'Team Tournament'], until: ['Training', 'Training Match'], end: ['Singles', 'Team Tournament'] };
+  const show = { tables: ['Training'], size: ['Team Tournament', 'Training Match'], opp: ['Training Match'], time: ['Training', 'Training Match'], bcp: ['Singles', 'Team Tournament'], until: ['Training', 'Training Match'], end: ['Singles', 'Team Tournament'] };
   const vis = (k, kind) => show[k].includes(kind) ? '' : ' hidden';
   const r = await modal(ev ? ev.title : t('new_event'), `
     <div class="seg ev-kind" role="group" aria-label="${esc(t('kind'))}">${KINDS.map(([k, l]) => `<button type="button" data-kind="${k}" aria-pressed="${e.kind === k}">${esc(l)}</button>`).join('')}</div>
@@ -408,6 +449,7 @@ async function editEvent(ev, defKind = 'Singles') {
     ${ev ? '' : `<div data-f="until"${vis('until', e.kind)}><label class="check"><input type="checkbox" name="repeat"> ${esc(t('ev_weekly'))}</label>
       <label class="rep-until" hidden>${esc(t('ev_until'))}<input type="date" name="until"></label></div>`}
     <div class="grid2"><label>${esc(t('location'))}<input name="location" maxlength="60" value="${esc(e.location || '')}"></label>
+    <label data-f="tables"${vis('tables', e.kind)}>${esc(t('ev_tables'))}<select name="tables">${opts([3, 4, 5, 6, 7, 8, 10].map(n => [n, String(n)]), e.tables || 5)}</select></label>
     <label data-f="size"${vis('size', e.kind)}>${esc(t('team_size'))}<select name="team_size">${opts([3, 4, 5, 6, 8].map(n => [n, String(n)]), e.team_size || 5)}</select></label></div>
     <label>${esc(t('note'))}<input name="note" maxlength="200" value="${esc(e.note || '')}"></label>
     <label data-f="bcp"${vis('bcp', e.kind)}>${esc(t('ev_bcp'))}<input name="bcp_url" type="url" inputmode="url" maxlength="300" placeholder="https://www.bestcoastpairings.com/event/…" value="${esc(e.bcp_url || '')}"><small class="mute">${esc(t('ev_bcp_hint'))}</small></label>`, { onOpen: f => {
@@ -430,7 +472,7 @@ async function editEvent(ev, defKind = 'Singles') {
   const bcp = training ? '' : (r.bcp_url || '').trim();
   if (bcp && !BCP_RE.test(bcp)) return toast(t('bcp_invalid'), true);
   const row = { starts_on: r.starts_on, ends_on: ends, title: r.title.trim(), location: r.location.trim() || null, kind, note: r.note.trim() || null,
-    team_size: kind === 'Team Tournament' || kind === 'Training Match' ? +r.team_size || 5 : null, bcp_url: bcp || null,
+    team_size: kind === 'Team Tournament' || kind === 'Training Match' ? +r.team_size || 5 : null, tables: kind === 'Training' ? +r.tables || 5 : 5, bcp_url: bcp || null,
     start_time: training && r.start_time ? r.start_time : (training ? null : e.start_time || null), opp_team: kind === 'Training Match' ? (r.opp_team || '').trim() || null : null };
   if (ev) return act(() => db.update('events', { id: ev.id }, row), ['events']);
   // weekly series: one event per week up to the chosen date (max. 52)
