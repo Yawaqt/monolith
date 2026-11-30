@@ -570,3 +570,20 @@ button.seat{cursor:pointer}button.seat.free:hover{border-color:var(--ink);color:
 .mini-p:hover{border-color:var(--ink)}.mini-p .avatar{width:64px;height:64px;font-size:26px}.mini-p b{font-size:15px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mini-p small{font-size:12px;color:var(--mute);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(min-width:900px){.home-links .follow{flex-wrap:wrap}.home-links .follow>span:nth-child(2){flex:1 1 220px}}
+
+/* score app: big chess clock */
+.sc-mid{display:flex;flex-direction:column;gap:8px;align-self:center}.sc-mid .sc-pause{display:grid;place-items:center}
+.scb{position:fixed;inset:0;z-index:70;background:#0e1012;display:grid;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);gap:8px;padding:calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom));user-select:none;-webkit-user-select:none}
+body.sc-big-on{overflow:hidden}body.sc-big-on #bbar,body.sc-big-on #fab{display:none!important}
+.scb-half{border:0;border-radius:22px;background:#24282c;color:#9aa0a5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;font:inherit;touch-action:manipulation;min-height:0;transition:background .15s,color .15s}
+.scb-half.on{background:var(--green);color:#fff}.scb-half.wait{opacity:.75}
+.scb-b{transform:rotate(180deg)}
+.scb-who{font-size:clamp(15px,4vw,22px);font-weight:600;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scb-time{font:800 clamp(56px,19vw,150px)/1 Archivo,sans-serif;letter-spacing:-.01em;color:inherit}
+.scb-half:not(.on) .scb-time{color:#e6e8ea}.scb-time.over{color:#ff8a80!important}
+.scb-pts{font-size:clamp(14px,3.6vw,20px)}.scb-pts b{font-size:1.3em}
+.scb-mid{display:flex;align-items:center;justify-content:center;gap:14px}
+.scb-round{color:#9aa0a5;font-weight:600;font-size:14px;min-width:70px;text-align:center}
+.scb-btn{width:56px;height:56px;border-radius:50%;border:1px solid #3a3f44;background:#1a1d20;color:#fff;font-size:18px;cursor:pointer;display:grid;place-items:center}
+@media(orientation:landscape) and (min-width:700px){.scb{grid-template-rows:none;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.scb-b{transform:none}.scb-mid{flex-direction:column}.scb-time{font-size:clamp(56px,11vw,160px)}}
+.mh-chart-h{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-top:14px}.mh-chart-h h3{margin:0}.mh-chart-h .seg{margin:0}

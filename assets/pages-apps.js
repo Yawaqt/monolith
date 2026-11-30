@@ -1,9 +1,9 @@
 // Community apps: paint recipes (everyone), score tracker + chess clock, MathHammer, pairing trainer (admins while in test).
-import { db, DEMO } from './db.js?v=202611301303';
-import { t, getLang } from './i18n.js?v=202611301303';
-import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202611301303';
-import { FACTIONS } from './data.js?v=202611301303';
-import { lightbox } from './pages-news.js?v=202611301303';
+import { db, DEMO } from './db.js?v=202611301308';
+import { t, getLang } from './i18n.js?v=202611301308';
+import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202611301308';
+import { FACTIONS } from './data.js?v=202611301308';
+import { lightbox } from './pages-news.js?v=202611301308';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const head = (title, intro, actions = '') => `<div class="page-head"><div><p class="eyebrow"><a href="#/apps">${esc(t('p_apps'))}</a></p><h1>${esc(title)}</h1>${intro ? `<p class="intro">${esc(intro)}</p>` : ''}</div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</div>`;
@@ -153,7 +153,7 @@ export function score(el) {
     </section>`; };
   const rounds = ['a', 'b'].map(k => G[k]);
   el.innerHTML = factionList() + `<p class="eyebrow"><a href="#/apps">← ${esc(t('p_apps'))}</a> · ${esc(t('app_score'))}</p><div class="sc-app">
-    <div class="sc-clocks">${clock('a')}<button type="button" class="sc-pause" data-pause aria-label="${esc(L('Pause', 'Pause'))}">${G.active ? '❚❚' : '▶'}</button>${clock('b')}</div>
+    <div class="sc-clocks">${clock('a')}<div class="sc-mid"><button type="button" class="sc-pause" data-pause aria-label="${esc(L('Pause', 'Pause'))}">${G.active ? '❚❚' : '▶'}</button><button type="button" class="sc-pause" data-big aria-label="${esc(L('Große Schachuhr', 'Big chess clock'))}" title="${esc(L('Große Schachuhr', 'Big chess clock'))}">${BIG_ICON}</button></div>${clock('b')}</div>
     <div class="sc-rounds seg" role="group" aria-label="${esc(L('Runde', 'Round'))}">${[1, 2, 3, 4, 5, 6].map(n => `<button type="button" data-round="${n}" aria-pressed="${G.round === n}"${n === 6 ? ` title="${esc(L('Primärpunkte am Spielende, nach Runde 5', 'End of game primary, after round 5'))}"` : ''}>${esc(rl(n))}</button>`).join('')}</div>
     <div class="sc-grid">${col('a')}${col('b')}</div>
     <div class="card sc-table"><div class="scroll"><table class="compact-stat"><thead><tr><th></th>${[1, 2, 3, 4, 5, 6].map(n => `<th class="r${G.round === n ? ' cur' : ''}">${esc(rl(n))}</th>`).join('')}<th class="r">Σ</th></tr></thead><tbody>
@@ -161,13 +161,16 @@ export function score(el) {
       <p class="mute small">${esc(L(`Primär + Sekundär pro Runde, „Ende“ = Primär am Spielende. Max. ${P_MAX} Primär (inkl. Spielende), ${S_MAX} Sekundär, +10 bemalt.`, `Primary + secondary per round, “End” = end of game primary. Max ${P_MAX} primary (incl. end of game), ${S_MAX} secondary, +10 painted.`))}</p></div>
     <div class="sc-end"><label class="sc-min">${esc(L('Minuten pro Spieler', 'Minutes per player'))}<input type="number" min="5" max="300" step="5" value="${G.minutes}" data-min></label>
       <div class="row-actions"><button type="button" class="btn primary" data-save>${esc(L('In Match History speichern', 'Save to match history'))}</button><button type="button" class="btn ghost" data-reset>${esc(L('Neues Spiel', 'New game'))}</button></div></div>
-  </div>`;
-  const refreshClock = () => { if (!document.body.contains(el) || location.hash !== '#/score') return clearInterval(tick); for (const k of ['a', 'b']) { const n = $(`[data-time="${k}"]`, el); if (n) { n.textContent = clockTxt(k); n.classList.toggle('over', G.minutes * 60000 - usedMs(k) < 0); } } };
+  </div>${G.big ? bigClock() : ''}`;
+  document.body.classList.toggle('sc-big-on', !!G.big);
+  const refreshClock = () => { if (!document.body.contains(el) || location.hash !== '#/score') { document.body.classList.remove('sc-big-on'); return clearInterval(tick); } for (const k of ['a', 'b']) for (const n of el.querySelectorAll(`[data-time="${k}"]`)) { n.textContent = clockTxt(k); n.classList.toggle('over', G.minutes * 60000 - usedMs(k) < 0); } };
   tick = setInterval(refreshClock, 500); refreshClock();
   if (G.active) keepAwake(true);
   el.onclick = async e => {
     const c = e.target.closest('[data-clock]'); if (c) { const k = c.dataset.clock; setActive(G.active === k ? (k === 'a' ? 'b' : 'a') : k); if (navigator.vibrate) navigator.vibrate(30); return score(el); }
     if (e.target.closest('[data-pause]')) { setActive(G.active ? null : (G.last || 'a')); return score(el); }
+    if (e.target.closest('[data-big]')) { G.big = true; saveG(); try { if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch (_) {} keepAwake(true); return score(el); }
+    if (e.target.closest('[data-small]')) { G.big = false; saveG(); try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (_) {} if (!G.active) keepAwake(false); return score(el); }
     const rd = e.target.closest('[data-round]'); if (rd) { G.round = +rd.dataset.round; saveG(); return score(el); }
     const st = e.target.closest('[data-step]'); if (st) { const [k, f, d] = st.dataset.step.split('|'); const s = G[k];
       if (f === 'cp') s.cp = Math.max(0, s.cp + +d); else { const r = G.round - 1; s[f][r] = Math.max(0, Math.min(f === 'prim' ? P_MAX : S_MAX, s[f][r] + +d)); }
@@ -183,6 +186,19 @@ export function score(el) {
     if (f) { s[f] = e.target.value.trim(); saveG(); if (f === 'name') score(el); }
   };
 }
+const BIG_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const SMALL_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+// Full-screen chess clock: each half is a big tap area; on phones the top half is turned towards the player across the table.
+function bigClock() {
+  const half = k => { const s = G[k]; const run = G.active === k;
+    return `<button type="button" class="scb-half scb-${k}${run ? ' on' : ''}${G.active && !run ? ' wait' : ''}" data-clock="${k}" aria-label="${esc(s.name || k)}">
+      <span class="scb-who">${esc(s.name || '–')}${s.army ? ` · ${esc(s.army)}` : ''}</span><span class="num scb-time" data-time="${k}">${clockTxt(k)}</span>
+      <span class="scb-pts"><b class="num">${total(s)}</b> ${esc(L('Pkt', 'pts'))} · CP ${s.cp}</span></button>`; };
+  return `<div class="scb" role="dialog" aria-label="${esc(L('Schachuhr', 'Chess clock'))}">${half('b')}
+    <div class="scb-mid"><span class="scb-round">${esc(G.round === 6 ? L('Ende', 'End') : L('Runde', 'Round') + ' ' + G.round)}</span>
+      <button type="button" class="scb-btn" data-pause aria-label="${esc(L('Pause', 'Pause'))}">${G.active ? '❚❚' : '▶'}</button>
+      <button type="button" class="scb-btn" data-small aria-label="${esc(L('Zurück zur Punkteübersicht', 'Back to the score overview'))}" title="${esc(L('Zurück zur Punkteübersicht', 'Back to the score overview'))}">${SMALL_ICON}</button></div>${half('a')}</div>`;
+}
 const stepper = (k, f, v) => `<span class="stepper"><button type="button" class="icon" data-step="${k}|${f}|-1" aria-label="−1">−</button><b class="num">${v}</b><button type="button" class="icon" data-step="${k}|${f}|1" aria-label="+1">+</button></span>`;
 async function saveScore(el) {
   if (!state.session) { toast(L('Zum Speichern bitte anmelden.', 'Please sign in to save.'), true); return; }
@@ -197,7 +213,9 @@ async function saveScore(el) {
 
 // ====================================================================== MathHammer
 const MK = 'monolith.mathhammer.v1';
-const MH0 = { attacks: '10', models: 1, skill: 3, s: 4, ap: 0, dmg: '1', t: 4, sv: 3, inv: 0, fnp: 0, w: 1, hitMod: 0, woundMod: 0, hitRr: 'none', woundRr: 'none', torrent: false, lethal: false, sustained: 0, dev: false, critHit: 6, anti: 0 };
+const MH0 = { attacks: '10', models: 1, skill: 3, s: 4, ap: 0, dmg: '1', t: 4, sv: 3, inv: 0, fnp: 0, w: 1, hitMod: 0, woundMod: 0, hitRr: 'none', woundRr: 'none', torrent: false, lethal: false, sustained: '0', dev: false, critHit: '6', anti: 0,
+  atkRr: false, dmgRr: 'none', dmgMod: 0, melta: 0, blast: false, cleave: 0, lance: false, indirect: false, overwatch: false, ignoreCover: false, psychic: false, ignoreMods: false, wPlus: false,
+  tmodels: 10, cover: false, saveMod: false, apMod: false, dmgRed: '0', fnpPsy: 0, fnpMw: 0, wMinus: false, chart: 'least' };
 function parseDice(expr) { // "2D6+1", "D3", "4"
   const m = String(expr || '').toUpperCase().replace(/\s/g, '').match(/^(\d*)D(3|6)([+-]\d+)?$|^(\d+)$/);
   if (!m) return null;
@@ -205,73 +223,109 @@ function parseDice(expr) { // "2D6+1", "D3", "4"
   return { n: +(m[1] || 1), d: +m[2], k: +(m[3] || 0) };
 }
 const roll = d => 1 + Math.floor(Math.random() * d);
-const rollExpr = p => { let s = p.k; for (let i = 0; i < p.n; i++) s += roll(p.d); return Math.max(0, s); };
+const avgExpr = p => p.k + p.n * (p.d + 1) / 2;
+// rr: 'ones' re-rolls dice showing 1, 'low' re-rolls the whole roll when it is below average
+const rollExpr = (p, rr) => { let s = p.k, ones = false; const dice = []; for (let i = 0; i < p.n; i++) { let d = roll(p.d); if (rr === 'ones' && d === 1) d = roll(p.d); dice.push(d); s += d; }
+  if (rr === 'low' && p.n && s < avgExpr(p)) return rollExpr(p); return Math.max(0, s); };
 const woundTarget = (s, t) => s >= 2 * t ? 2 : s > t ? 3 : s === t ? 4 : 2 * s <= t ? 6 : 5;
+const cap1 = x => Math.max(-1, Math.min(1, x));
 function simulate(o, runs = 20000) {
   const A = parseDice(o.attacks), D = parseDice(o.dmg); if (!A || !D) return null;
-  const wt = woundTarget(+o.s, +o.t);
-  const saveBase = Math.min(7, +o.sv + +o.ap); // AP given as a positive number (2 = AP -2) makes the save worse
-  const save = +o.inv ? Math.min(saveBase, +o.inv) : saveBase;
-  const hist = new Map(); let sumHits = 0, sumWounds = 0, sumUnsaved = 0, sumDmg = 0, sumKills = 0;
-  const hitMod = Math.max(-1, Math.min(1, +o.hitMod)), woundMod = Math.max(-1, Math.min(1, +o.woundMod));
-  const ch = +o.critHit === 5 ? 5 : 6, cw = +o.anti >= 2 && +o.anti <= 6 ? +o.anti : 6;
+  const S = +o.s, T = +o.t, tm = Math.max(0, +o.tmodels || 0);
+  const wt = woundTarget(S, T);
+  // saves: AP worsens (defender may reduce AP by 1); cover and "+1 to saves" improve armour by at most 1; cover does not help a 3+ or better save against AP 0
+  const ap = Math.max(0, +o.ap - (o.apMod ? 1 : 0));
+  const inCover = (o.cover || o.indirect) && !o.ignoreCover;
+  let svBonus = (o.saveMod ? 1 : 0) + (inCover && !(+o.sv <= 3 && ap === 0) ? 1 : 0); svBonus = Math.min(1, svBonus);
+  const armour = Math.min(7, Math.max(2, +o.sv + ap - svBonus));
+  const save = +o.inv ? Math.min(+o.sv >= 7 && !svBonus ? 7 : armour, +o.inv) : (+o.sv >= 7 ? 7 : armour);
+  // hit and wound modifiers are capped at ±1; "ignore modifiers" drops the harmful ones
+  let hm = +o.hitMod + (o.indirect ? -1 : 0), wm = +o.woundMod + (o.lance ? 1 : 0) + (o.wPlus && S < T ? 1 : 0) + (o.wMinus && S > T ? -1 : 0);
+  if (o.ignoreMods) { hm = Math.max(0, hm); wm = Math.max(0, wm); }
+  const hitMod = cap1(hm), woundMod = cap1(wm);
+  const sk = +o.skill;
+  const chT = o.critHit === 'bs' ? sk : Math.max(2, +o.critHit || 6), cw = +o.anti >= 2 && +o.anti <= 6 ? +o.anti : 6;
+  const hitRr = o.indirect || o.overwatch ? 'none' : o.hitRr;
+  const sus = String(o.sustained || '0');
+  const susN = () => sus === 'D3' ? roll(3) : sus === 'D6' ? roll(6) : +sus;
+  const extraAtk = tm ? (o.blast ? Math.floor(tm / 5) : 0) + (+o.cleave || 0) * Math.floor(tm / 5) : 0;
+  const fnpOf = mortal => { const c = [+o.fnp, o.psychic ? +o.fnpPsy : 0, mortal ? +o.fnpMw : 0].filter(x => x >= 2); return c.length ? Math.min(...c) : 0; };
+  const dmgRrMode = o.dmgRr === 'all' ? 'low' : o.dmgRr === 'ones' ? 'ones' : null;
+  const reduce = d => { if (o.dmgRed === 'half' || o.dmgRed === 'half1') d = Math.ceil(d / 2); if (o.dmgRed === '1' || o.dmgRed === 'half1') d -= 1; return Math.max(1, d); };
+  const hist = new Map(); let sumHits = 0, sumWounds = 0, sumUnsaved = 0, sumDmg = 0, sumKills = 0, wiped = 0;
   for (let r = 0; r < runs; r++) {
-    let attacks = 0; for (let m = 0; m < Math.max(1, +o.models); m++) attacks += rollExpr(A);
-    let hits = 0, autoW = 0;
+    let attacks = 0; for (let m = 0; m < Math.max(1, +o.models); m++) attacks += rollExpr(A, o.atkRr ? 'low' : null) + extraAtk;
+    let hits = 0, autoW = 0, oneHit = hitRr === 'one', oneWound = o.woundRr === 'one', oneDmg = o.dmgRr === 'one';
     for (let i = 0; i < attacks; i++) {
       if (o.torrent) { hits++; continue; }
       let d = roll(6);
-      const crit = x => x >= ch; // critical hit: unmodified 6, or 5+ with the option
-      const fail = x => !crit(x) && (x === 1 || x + hitMod < +o.skill);
-      if (fail(d) && (o.hitRr === 'all' || (o.hitRr === 'ones' && d === 1))) d = roll(6);
+      if (o.overwatch) { if (d === 6) hits++; continue; } // overwatch: only unmodified 6s hit, and they are not critical
+      const crit = x => x >= chT; // critical hit: unmodified roll of 6 (or the lowered threshold)
+      const fail = x => !crit(x) && (x === 1 || x + hitMod < sk);
+      const want = x => fail(x) ? true : (hitRr === 'fish' && !crit(x));
+      if ((hitRr === 'ones' && d === 1) || ((hitRr === 'all' || hitRr === 'fish') && want(d)) || (oneHit && fail(d))) { if (oneHit && fail(d)) oneHit = false; d = roll(6); }
       if (fail(d)) continue;
       if (crit(d) && o.lethal) autoW++; else hits++;
-      if (crit(d) && +o.sustained) hits += +o.sustained;
+      if (crit(d) && sus !== '0') hits += susN();
     }
-    let wounds = 0, mortalDmg = 0, normal = autoW;
+    let wounds = 0, mortalDmg = 0; const normalW = autoW;
+    let normal = normalW;
     for (let i = 0; i < hits; i++) {
       let d = roll(6);
-      const crit = x => x >= cw; // critical wound: unmodified 6, or Anti-X+
+      const crit = x => x >= cw;
       const fail = x => !crit(x) && (x === 1 || x + woundMod < wt);
-      if (fail(d) && (o.woundRr === 'all' || (o.woundRr === 'ones' && d === 1))) d = roll(6);
+      const want = x => fail(x) ? true : (o.woundRr === 'fish' && !crit(x));
+      if ((o.woundRr === 'ones' && d === 1) || ((o.woundRr === 'all' || o.woundRr === 'fish') && want(d)) || (oneWound && fail(d))) { if (oneWound && fail(d)) oneWound = false; d = roll(6); }
       if (fail(d)) continue;
-      if (crit(d) && o.dev) { for (let k = 0; k < 1; k++) mortalDmg += rollExpr(D); wounds++; } else { normal++; wounds++; }
+      wounds++;
+      if (crit(d) && o.dev) { let dd = rollExpr(D, dmgRrMode); if (oneDmg && D.n && dd < avgExpr(D)) { oneDmg = false; dd = rollExpr(D); } mortalDmg += dd + (+o.dmgMod || 0) + (+o.melta || 0); } else normal++;
     }
     wounds += autoW;
     let unsaved = 0; const dmgs = [];
-    for (let i = 0; i < normal; i++) { const d = roll(6); if (d === 1 || d < save || save >= 7) { unsaved++; dmgs.push(rollExpr(D)); } }
-    // feel no pain per point of damage
-    const fnp = x => { if (!+o.fnp) return x; let s = 0; for (let i = 0; i < x; i++) if (roll(6) < +o.fnp) s++; return s; };
-    let dmg = 0, kills = 0, cur = Math.max(1, +o.w);
-    for (const d0 of dmgs) { const d = Math.min(fnp(d0), cur); dmg += d; cur -= d; if (cur <= 0) { kills++; cur = Math.max(1, +o.w); } }
-    let mw = fnp(mortalDmg); dmg += mw; while (mw > 0) { const d = Math.min(mw, cur); cur -= d; mw -= d; if (cur <= 0) { kills++; cur = Math.max(1, +o.w); } }
+    for (let i = 0; i < normal; i++) { const d = roll(6); if (save >= 7 || d === 1 || d < save) { unsaved++;
+      let dd = rollExpr(D, dmgRrMode); if (oneDmg && D.n && dd < avgExpr(D)) { oneDmg = false; dd = rollExpr(D); }
+      dmgs.push(reduce(dd + (+o.dmgMod || 0) + (+o.melta || 0))); } }
+    const fnpRoll = (x, mortal) => { const f = fnpOf(mortal); if (!f) return x; let s = 0; for (let i = 0; i < x; i++) if (roll(6) < f) s++; return s; };
+    let dmg = 0, kills = 0, cur = Math.max(1, +o.w); const dead = () => tm && kills >= tm;
+    for (const d0 of dmgs) { if (dead()) break; const d = Math.min(fnpRoll(d0, false), cur); dmg += d; cur -= d; if (cur <= 0) { kills++; cur = Math.max(1, +o.w); } }
+    let mw = fnpRoll(mortalDmg, true); while (mw > 0 && !dead()) { const d = Math.min(mw, cur); dmg += d; cur -= d; mw -= d; if (cur <= 0) { kills++; cur = Math.max(1, +o.w); } }
+    if (dead()) wiped++;
     sumHits += hits + autoW; sumWounds += wounds; sumUnsaved += unsaved; sumDmg += dmg; sumKills += kills;
     hist.set(dmg, (hist.get(dmg) || 0) + 1);
   }
-  const max = Math.max(...hist.keys()); const atLeast = []; let acc = 0;
-  for (let d = max; d >= 0; d--) { acc += hist.get(d) || 0; atLeast[d] = acc / runs; }
-  return { hits: sumHits / runs, wounds: sumWounds / runs, unsaved: sumUnsaved / runs, dmg: sumDmg / runs, kills: sumKills / runs, atLeast, wt, save, ch, cw };
+  const max = Math.max(...hist.keys()); const atLeast = [], exactly = []; let acc = 0;
+  for (let d = max; d >= 0; d--) { const n = hist.get(d) || 0; acc += n; atLeast[d] = acc / runs; exactly[d] = n / runs; }
+  return { hits: sumHits / runs, wounds: sumWounds / runs, unsaved: sumUnsaved / runs, dmg: sumDmg / runs, kills: sumKills / runs, wipe: tm ? wiped / runs : null, atLeast, exactly, wt, save, ch: chT, cw, hitMod, woundMod, extraAtk, inCover: inCover && svBonus > 0 };
 }
 export function mathhammer(el) {
   const o = { ...MH0, ...(store(MK) || {}) };
+  if (o.sustained === true) o.sustained = '1';
   const num = (k, label, min, max, step = 1) => `<label>${esc(label)}<input type="number" name="${k}" min="${min}" max="${max}" step="${step}" value="${esc(o[k])}"></label>`;
   const sel = (k, label, list) => `<label>${esc(label)}<select name="${k}">${opts(list, String(o[k]))}</select></label>`;
-  const chk = (k, label) => `<label class="check"><input type="checkbox" name="${k}"${o[k] ? ' checked' : ''}> ${esc(label)}</label>`;
-  const rr = [['none', L('kein', 'none')], ['ones', L('1er', '1s')], ['all', L('alle', 'all')]];
+  const chk = (k, label, title) => `<label class="check"${title ? ` title="${esc(title)}"` : ''}><input type="checkbox" name="${k}"${o[k] ? ' checked' : ''}> ${esc(label)}</label>`;
+  const rr = [['none', L('kein', 'none')], ['ones', L('1er', '1s')], ['all', L('alle Fehlwürfe', 'all failed')], ['fish', L('alle, für Kritische', 'all, fish for crits')], ['one', L('einen Wurf', 'one roll')]];
+  const no = L('nein', 'no'), none = L('keiner', 'none');
   el.innerHTML = head('MathHammer', L('Erwarteter Schaden einer Waffe gegen ein Ziel – 20.000 simulierte Würfe pro Berechnung.', 'Expected damage of a weapon against a target – 20,000 simulated rolls per calculation.')) +
     `<section class="card mh-out" id="mhout"></section><form class="card mh" id="mh"><h2>${esc(L('Angreifer', 'Attacker'))}</h2><div class="mh-grid">
       <label>${esc(L('Attacken pro Modell', 'Attacks per model'))}<input name="attacks" value="${esc(o.attacks)}" placeholder="10, D6, 2D6+1"></label>${num('models', L('Modelle', 'Models'), 1, 30)}
       ${sel('skill', L('BS / WS', 'BS / WS'), [2, 3, 4, 5, 6].map(x => [String(x), x + '+']))}${num('s', L('Stärke', 'Strength'), 1, 30)}
       ${sel('ap', 'AP', [0, 1, 2, 3, 4, 5, 6].map(x => [String(x), x ? '−' + x : '0']))}<label>${esc(L('Schaden', 'Damage'))}<input name="dmg" value="${esc(o.dmg)}" placeholder="1, D3, D6+1"></label>
+      ${sel('dmgMod', L('Schaden-Bonus', 'Damage bonus'), [0, 1, 2, 3].map(x => [String(x), x ? '+' + x : '±0']))}${sel('melta', L('Melta (halbe Reichweite)', 'Melta (half range)'), [0, 1, 2, 3, 4].map(x => [String(x), x ? 'Melta ' + x : no]))}
       ${sel('hitMod', L('Trefferwurf', 'Hit roll'), [['-1', '−1'], ['0', '±0'], ['1', '+1']])}${sel('hitRr', L('Treffer wiederholen', 'Re-roll hits'), rr)}
       ${sel('woundMod', L('Verwundungswurf', 'Wound roll'), [['-1', '−1'], ['0', '±0'], ['1', '+1']])}${sel('woundRr', L('Verwunden wiederholen', 'Re-roll wounds'), rr)}
-      ${sel('sustained', 'Sustained Hits', [0, 1, 2, 3].map(x => [String(x), x ? String(x) : L('nein', 'no')]))}
-      ${sel('critHit', L('Kritischer Treffer', 'Critical hit'), [['6', '6+'], ['5', '5+']])}
-      ${sel('anti', L('Anti-X+ (krit. Verwundung)', 'Anti-X+ (crit. wound)'), [['0', L('nein', 'no')], ['2', '2+'], ['3', '3+'], ['4', '4+'], ['5', '5+']])}</div>
-      <div class="chips mh-checks">${chk('torrent', 'Torrent')}${chk('lethal', 'Lethal Hits')}${chk('dev', 'Devastating Wounds')}</div>
+      ${sel('dmgRr', L('Schaden wiederholen', 'Re-roll damage'), [['none', L('kein', 'none')], ['ones', L('1er', '1s')], ['all', L('unter Schnitt', 'below average')], ['one', L('einen Wurf', 'one roll')]])}
+      ${sel('sustained', 'Sustained Hits', [['0', no], ['1', '1'], ['2', '2'], ['3', '3'], ['D3', 'D3'], ['D6', 'D6']])}
+      ${sel('critHit', L('Kritischer Treffer', 'Critical hit'), [['6', '6+'], ['5', '5+'], ['4', '4+'], ['bs', L('jeder Treffer (auf BS/WS)', 'every hit (on BS/WS)')]])}
+      ${sel('anti', L('Anti-X+ / krit. Verwundung', 'Anti-X+ / crit. wound'), [['0', '6+'], ['5', '5+'], ['4', '4+'], ['3', '3+'], ['2', '2+']])}
+      ${sel('cleave', L('Cleave (Attacken pro 5 Zielmodelle)', 'Cleave (attacks per 5 target models)'), [0, 1, 2, 3].map(x => [String(x), x ? 'Cleave ' + x : no]))}</div>
+      <div class="chips mh-checks">${chk('torrent', 'Torrent')}${chk('lethal', 'Lethal Hits')}${chk('dev', 'Devastating Wounds')}${chk('blast', 'Blast', L('+1 Attacke pro 5 Modelle im Ziel', '+1 attack per 5 target models'))}${chk('lance', L('Lance (hat angegriffen)', 'Lance (charged)'))}${chk('indirect', 'Indirect Fire', L('−1 auf Treffer, keine Treffer-Wiederholungen, Ziel in Deckung', '−1 to hit, no hit re-rolls, target in cover'))}${chk('overwatch', 'Overwatch', L('Trifft nur auf eine unmodifizierte 6, keine kritischen Treffer', 'Hits only on an unmodified 6, no critical hits'))}${chk('ignoreCover', 'Ignores Cover')}${chk('psychic', L('Psi-Waffe', 'Psychic weapon'))}${chk('atkRr', L('Attacken wiederholen (unter Schnitt)', 'Re-roll attacks (below average)'))}${chk('ignoreMods', L('Negative Modifikatoren ignorieren', 'Ignore negative modifiers'))}${chk('wPlus', L('+1 Verwunden wenn S < W', '+1 to wound if S < T'))}</div>
       <h2>${esc(L('Ziel', 'Target'))}</h2><div class="mh-grid">${num('t', L('Widerstand', 'Toughness'), 1, 20)}${sel('sv', L('Rüstung', 'Save'), [2, 3, 4, 5, 6, 7].map(x => [String(x), x === 7 ? L('keine', 'none') : x + '+']))}
-      ${sel('inv', L('Rettungswurf', 'Invuln'), [0, 2, 3, 4, 5, 6].map(x => [String(x), x ? x + '++' : L('keiner', 'none')]))}${sel('fnp', 'Feel No Pain', [0, 4, 5, 6].map(x => [String(x), x ? x + '+++' : L('keiner', 'none')]))}
-      ${num('w', L('Lebenspunkte pro Modell', 'Wounds per model'), 1, 30)}</div></form>`;
+      ${sel('inv', L('Rettungswurf', 'Invuln'), [0, 2, 3, 4, 5, 6].map(x => [String(x), x ? x + '++' : none]))}${num('w', L('Lebenspunkte pro Modell', 'Wounds per model'), 1, 30)}
+      ${num('tmodels', L('Modelle in der Einheit', 'Models in the unit'), 1, 60)}${sel('dmgRed', L('Schadensreduktion', 'Damage reduction'), [['0', none], ['1', '−1'], ['half', L('halbiert', 'halved')], ['half1', L('halbiert, dann −1', 'halved, then −1')]])}
+      ${sel('fnp', 'Feel No Pain', [0, 4, 5, 6].map(x => [String(x), x ? x + '+++' : none]))}${sel('fnpMw', L('FNP gegen Mortal Wounds', 'FNP vs mortal wounds'), [0, 4, 5, 6].map(x => [String(x), x ? x + '+++' : none]))}
+      ${sel('fnpPsy', L('FNP gegen Psi-Waffen', 'FNP vs psychic'), [0, 4, 5, 6].map(x => [String(x), x ? x + '+++' : none]))}</div>
+      <div class="chips mh-checks">${chk('cover', L('In Deckung', 'In cover'))}${chk('saveMod', L('+1 auf Rüstungswurf', '+1 to save'))}${chk('apMod', L('AP um 1 verschlechtern', 'Worsen AP by 1'))}${chk('wMinus', L('−1 Verwunden wenn S > W', '−1 to wound if S > T'))}</div>
+      <input type="hidden" name="chart" value="${esc(o.chart)}"></form>`;
   const f = $('#mh');
   const calc = () => {
     const v = {}; for (const e of f.elements) if (e.name) v[e.name] = e.type === 'checkbox' ? e.checked : e.value;
@@ -279,13 +333,19 @@ export function mathhammer(el) {
     const r = simulate(v); const out = $('#mhout');
     if (!r) { out.innerHTML = `<p class="notice bad">${esc(L('Attacken oder Schaden ungültig. Erlaubt: Zahl, D3, D6, 2D6+1 …', 'Invalid attacks or damage. Allowed: number, D3, D6, 2D6+1 …'))}</p>`; return; }
     const f1 = x => (Math.round(x * 10) / 10).toLocaleString(getLang() === 'de' ? 'de-AT' : 'en-GB');
-    const rows = r.atLeast.map((p, d) => [d, p]).filter(([d, p]) => d > 0 && p >= 0.01).slice(0, 40);
-    out.innerHTML = `<div class="stats mh-stats"><div><b class="num">${f1(r.dmg)}</b><span>${esc(L('Ø Schaden', 'Avg damage'))}</span></div><div><b class="num">${f1(r.kills)}</b><span>${esc(L('Ø Modelle tot', 'Avg models killed'))}</span></div><div><b class="num">${f1(r.hits)}</b><span>${esc(L('Ø Treffer', 'Avg hits'))}</span></div><div><b class="num">${f1(r.unsaved)}</b><span>${esc(L('Ø nicht gerettet', 'Avg unsaved'))}</span></div></div>
-      <p class="mute">${esc(L(`Verwunden auf ${r.wt}+ · Rettung auf ${r.save >= 7 ? '–' : r.save + '+'} · krit. Treffer ${r.ch}+ · krit. Verwundung ${r.cw}+`, `Wound on ${r.wt}+ · save on ${r.save >= 7 ? '–' : r.save + '+'} · crit hit ${r.ch}+ · crit wound ${r.cw}+`))}</p>
-      <h3>${esc(L('Wahrscheinlichkeit für mindestens … Schaden', 'Chance of at least … damage'))}</h3>
+    const ex = v.chart === 'exact'; const src = ex ? r.exactly : r.atLeast;
+    const rows = src.map((p, d) => [d, p]).filter(([d, p]) => (ex || d > 0) && p >= 0.01).slice(0, 40);
+    const sg = n => n > 0 ? '+' + n : n < 0 ? '−' + -n : '±0';
+    const facts = [L(`Verwunden auf ${r.wt}+`, `Wound on ${r.wt}+`), L(`Rettung auf ${r.save >= 7 ? '–' : r.save + '+'}`, `save on ${r.save >= 7 ? '–' : r.save + '+'}`), r.hitMod ? L('Treffer ', 'hit ') + sg(r.hitMod) : '', r.woundMod ? L('Verwunden ', 'wound ') + sg(r.woundMod) : '',
+      v.overwatch ? L('Overwatch: nur 6er', 'overwatch: 6s only') : L(`krit. Treffer ${r.ch}+`, `crit hit ${r.ch}+`), L(`krit. Verwundung ${r.cw}+`, `crit wound ${r.cw}+`), r.extraAtk ? L(`+${r.extraAtk} Attacken pro Modell (Blast/Cleave)`, `+${r.extraAtk} attacks per model (Blast/Cleave)`) : '', r.inCover ? L('Ziel in Deckung', 'target in cover') : ''].filter(Boolean);
+    out.innerHTML = `<div class="stats mh-stats"><div><b class="num">${f1(r.dmg)}</b><span>${esc(L('Ø Schaden', 'Avg damage'))}</span></div><div><b class="num">${f1(r.kills)}</b><span>${esc(L('Ø Modelle tot', 'Avg models killed'))}</span></div>${r.wipe != null && +v.tmodels > 0 ? `<div><b class="num">${Math.round(r.wipe * 100)}%</b><span>${esc(L('Einheit vernichtet', 'Unit wiped'))}</span></div>` : ''}<div><b class="num">${f1(r.hits)}</b><span>${esc(L('Ø Treffer', 'Avg hits'))}</span></div><div><b class="num">${f1(r.wounds)}</b><span>${esc(L('Ø Verwundungen', 'Avg wounds'))}</span></div><div><b class="num">${f1(r.unsaved)}</b><span>${esc(L('Ø nicht gerettet', 'Avg unsaved'))}</span></div></div>
+      <p class="mute">${esc(facts.join(' · '))}</p>
+      <div class="mh-chart-h"><h3>${esc(ex ? L('Wahrscheinlichkeit für genau … Schaden', 'Chance of exactly … damage') : L('Wahrscheinlichkeit für mindestens … Schaden', 'Chance of at least … damage'))}</h3>
+        <div class="seg" role="group"><button type="button" data-chart="least" aria-pressed="${!ex}">${esc(L('mindestens', 'at least'))}</button><button type="button" data-chart="exact" aria-pressed="${ex}">${esc(L('genau', 'exactly'))}</button></div></div>
       <div class="mh-bars">${rows.map(([d, p]) => `<div><span class="num">${d}</span><i style="--p:${Math.round(p * 100)}%"></i><b class="num">${Math.round(p * 100)}%</b></div>`).join('')}</div>`;
   };
-  let tm; f.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(calc, 200); }); f.addEventListener('submit', e => e.preventDefault());
+  $('#mhout').addEventListener('click', e => { const b = e.target.closest('[data-chart]'); if (!b) return; f.elements.chart.value = b.dataset.chart; calc(); });
+  let tm; f.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(calc, 200); }); f.addEventListener('change', () => { clearTimeout(tm); tm = setTimeout(calc, 50); }); f.addEventListener('submit', e => e.preventDefault());
   calc();
 }
 
