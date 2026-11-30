@@ -553,3 +553,4 @@ button.seat{cursor:pointer}button.seat.free:hover{border-color:var(--ink);color:
 .tour-links{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 0;font-size:14px}.tour-links a{font-weight:600}
 .entry-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--soft);border-radius:12px;padding:4px;margin:0 0 14px}.entry-modes button{border:0;background:none;border-radius:9px;padding:9px 6px;font:600 13px Inter,sans-serif;cursor:pointer;color:var(--mute)}.entry-modes button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .empty-act{margin-top:12px}
+@media(max-width:600px){.list li{flex-wrap:wrap;gap:4px 8px}.list li>.nowrap{margin-left:auto;white-space:normal;text-align:right}}
