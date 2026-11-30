@@ -636,3 +636,6 @@ body.sc-big-on{overflow:hidden}body.sc-big-on #bbar,body.sc-big-on #fab{display:
   .mh2-bar.on{display:flex}.mh2-bar b{font-size:18px;margin-right:3px}
   body.has-bbar .mh2-bar{bottom:calc(76px + env(safe-area-inset-bottom))}
 }
+.mh2-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 14px}.mh2-head h2{margin:0}
+.mh2-prof{display:flex;gap:6px;align-items:center;min-width:0}.mh2-prof select{min-height:38px;max-width:190px;font-size:14px;padding:0 8px}.mh2-prof .btn{min-height:38px}.mh2-pdel{padding:0 10px}
+@media(max-width:600px){.mh2-prof{width:100%}.mh2-prof select{flex:1;max-width:none}}

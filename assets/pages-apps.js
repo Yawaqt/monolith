@@ -1,10 +1,10 @@
 // Community apps: paint recipes (everyone), score tracker + chess clock and MathHammer (signed-in guests and up), pairing trainer (admins while in test).
-import { db, DEMO } from './db.js?v=202611301353';
-import { t, getLang } from './i18n.js?v=202611301353';
-import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202611301353';
-import { FACTIONS } from './data.js?v=202611301353';
-import { lightbox } from './pages-news.js?v=202611301353';
-import { MH0, simulate } from './mh-core.js?v=202611301353';
+import { db, DEMO } from './db.js?v=202611301355';
+import { t, getLang } from './i18n.js?v=202611301355';
+import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202611301355';
+import { FACTIONS } from './data.js?v=202611301355';
+import { lightbox } from './pages-news.js?v=202611301355';
+import { MH0, simulate } from './mh-core.js?v=202611301355';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const head = (title, intro, actions = '') => `<div class="page-head"><div><p class="eyebrow"><a href="#/apps">${esc(t('p_apps'))}</a></p><h1>${esc(title)}</h1>${intro ? `<p class="intro">${esc(intro)}</p>` : ''}</div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</div>`;
@@ -225,6 +225,12 @@ const MH_TARGETS = [
 ];
 const MH_ADV_A = ['hitMod', 'woundMod', 'hitRr', 'woundRr', 'dmgRr', 'dmgMod', 'atkRr', 'ignoreMods', 'wPlus', 'plunging', 'indirect', 'overwatch', 'ignoreCover', 'psychic', 'critHit', 'cleave'];
 const MH_ADV_D = ['fnpMw', 'fnpPsy', 'dmgRed', 'cover', 'saveMod', 'apMod', 'wMinus'];
+// Saved profiles (on this device): attacker = weapon + abilities + modifiers, target = defensive profile
+const MH_DEF = ['t', 'sv', 'inv', 'w', 'tmodels', 'fnp', ...MH_ADV_D];
+const MH_ATK = Object.keys(MH0).filter(k => !MH_DEF.includes(k) && k !== 'chart');
+const MPK = 'monolith.mathhammer.profiles';
+const mhProfiles = () => { const p = store(MPK) || {}; return { a: Array.isArray(p.a) ? p.a : [], d: Array.isArray(p.d) ? p.d : [] }; };
+let mhLoaded = { a: '', d: '' };
 export function mathhammer(el) {
   const o = { ...MH0, ...(store(MK) || {}) };
   if (o.sustained === true) o.sustained = '1'; if (o.indirect === true) o.indirect = '5';
@@ -238,11 +244,14 @@ export function mathhammer(el) {
   const fnpL = [0, 2, 3, 4, 5, 6].map(x => [String(x), x ? x + '+++' : none]);
   const isSet = k => String(o[k]) !== String(MH0[k]);
   const cntA = MH_ADV_A.filter(isSet).length, cntD = MH_ADV_D.filter(isSet).length;
+  const PR = mhProfiles();
+  const profBar = side => `<div class="mh2-prof"><select data-prof="${side}" aria-label="${esc(L('Gespeichertes Profil laden', 'Load a saved profile'))}"><option value="">${esc(PR[side].length ? L('Profil laden …', 'Load profile…') : L('Keine Profile', 'No profiles'))}</option>${PR[side].map((p, i) => `<option value="${i}"${p.name === mhLoaded[side] ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+    <button type="button" class="btn ghost sm" data-psave="${side}">${esc(L('Speichern', 'Save'))}</button>${mhLoaded[side] && PR[side].some(p => p.name === mhLoaded[side]) ? `<button type="button" class="btn ghost sm mh2-pdel" data-pdel="${side}" aria-label="${esc(L('Profil löschen', 'Delete profile'))}" title="${esc(L('Profil löschen', 'Delete profile'))}">✕</button>` : ''}</div>`;
   const sum = (label, n) => `<summary><span>${esc(label)}</span>${n ? `<b class="mh2-n">${n} ${esc(L('aktiv', 'active'))}</b>` : ''}</summary>`;
   el.innerHTML = head('MathHammer', L('Erwarteter Schaden einer Waffe gegen ein Ziel – 20.000 simulierte Würfe, Regeln der 11. Edition.', 'Expected damage of a weapon against a target – 20,000 simulated rolls, 11th edition rules.'),
       `<button type="button" class="btn ghost sm" data-mhreset>${esc(L('Zurücksetzen', 'Reset'))}</button>`) +
     `<div class="mh2"><form class="mh2-form" id="mh" novalidate>
-      <section class="card mh2-card"><h2><span class="mh2-dot a"></span>${esc(L('Angreifer', 'Attacker'))}</h2>
+      <section class="card mh2-card"><div class="mh2-head"><h2><span class="mh2-dot a"></span>${esc(L('Angreifer', 'Attacker'))}</h2>${profBar('a')}</div>
         <div class="mh2-row6">${txt('attacks', L('Attacken', 'Attacks'), 'D6+1')}${num('models', L('Modelle', 'Models'), 1, 30)}${sel('skill', 'BS / WS', [2, 3, 4, 5, 6].map(x => [String(x), x + '+']))}
           ${num('s', L('Stärke', 'Strength'), 1, 30)}${sel('ap', 'AP', [0, 1, 2, 3, 4, 5, 6].map(x => [String(x), x ? '−' + x : '0']))}${txt('dmg', L('Schaden', 'Damage'), 'D3')}</div>
         <h3>${esc(L('Waffenfähigkeiten', 'Weapon abilities'))}</h3>
@@ -256,7 +265,7 @@ export function mathhammer(el) {
           <div class="mh2-row2">${sel('indirect', 'Indirect Fire', [['0', no], ['5', L('nur 6er treffen', 'only 6s hit')], ['3', L('stillgestanden + gesichtet', 'stationary + spotted')]])}</div>
           <div class="mh2-togs">${tog('overwatch', 'Overwatch', L('Nur unmodifizierte 6 trifft, keine kritischen Treffer', 'Only unmodified 6s hit, no critical hits'))}${tog('plunging', 'Plunging Fire', L('+1 auf BS', '+1 BS'))}${tog('ignoreCover', 'Ignores Cover')}${tog('psychic', L('Psi-Waffe', 'Psychic'))}${tog('atkRr', L('Attacken wiederh.', 'Re-roll attacks'), L('Attackenwurf unter dem Schnitt wiederholen', 'Re-roll attack rolls below average'))}${tog('ignoreMods', L('Neg. Modifikatoren ignorieren', 'Ignore negative modifiers'))}${tog('wPlus', L('+1 Verw. wenn S < W', '+1 wound if S < T'))}</div>
         </details></section>
-      <section class="card mh2-card"><h2><span class="mh2-dot d"></span>${esc(L('Ziel', 'Target'))}</h2>
+      <section class="card mh2-card"><div class="mh2-head"><h2><span class="mh2-dot d"></span>${esc(L('Ziel', 'Target'))}</h2>${profBar('d')}</div>
         <div class="mh2-presets" role="group" aria-label="${esc(L('Vorlagen', 'Presets'))}">${MH_TARGETS.map(([n], i) => `<button type="button" data-preset="${i}">${esc(n)}</button>`).join('')}</div>
         <div class="mh2-row6">${num('t', L('Widerstand', 'Toughness'), 1, 20)}${sel('sv', L('Rüstung', 'Save'), [2, 3, 4, 5, 6, 7].map(x => [String(x), x === 7 ? '–' : x + '+']))}${sel('inv', L('Rettung', 'Invuln'), [0, 2, 3, 4, 5, 6].map(x => [String(x), x ? x + '++' : '–']))}
           ${num('w', L('Lebenspunkte', 'Wounds'), 1, 40)}${num('tmodels', L('Modelle', 'Models'), 1, 60)}${sel('fnp', 'Feel No Pain', fnpL)}</div>
@@ -269,6 +278,7 @@ export function mathhammer(el) {
     <div class="mh2-bar" id="mhbar" aria-hidden="true"></div>`;
   const f = $('#mh');
   const calc = () => {
+    if (!f.isConnected) return; // the page was redrawn (profile loaded) – a late timer of the old form must not overwrite the new values
     const v = {}; for (const e of f.elements) if (e.name) v[e.name] = e.type === 'checkbox' ? e.checked : e.value;
     store(MK, v);
     const r = simulate(v); const out = $('#mhout'), bar = $('#mhbar');
@@ -291,7 +301,19 @@ export function mathhammer(el) {
   $('#mhout').addEventListener('click', e => { const b = e.target.closest('[data-chart]'); if (!b) return; f.elements.chart.value = b.dataset.chart; calc(); });
   el.querySelector('.mh2-presets').addEventListener('click', e => { const b = e.target.closest('[data-preset]'); if (!b) return; const p = MH_TARGETS[+b.dataset.preset][1];
     for (const k in p) if (f.elements[k]) f.elements[k].value = String(p[k]); for (const x of el.querySelectorAll('[data-preset]')) x.classList.toggle('on', x === b); calc(); });
-  el.querySelector('[data-mhreset]').addEventListener('click', () => { store(MK, { ...MH0, chart: f.elements.chart.value }); mathhammer(el); });
+  const values = () => { const v = {}; for (const e of f.elements) if (e.name) v[e.name] = e.type === 'checkbox' ? e.checked : e.value; return v; };
+  el.onchange = e => { const s0 = e.target.closest('[data-prof]'); if (!s0 || s0.value === '') return; const side = s0.dataset.prof; const p = mhProfiles()[side][+s0.value]; if (!p) return;
+    store(MK, { ...values(), ...p.v }); mhLoaded[side] = p.name; mathhammer(el); toast(L(`Profil „${p.name}“ geladen`, `Loaded “${p.name}”`)); };
+  el.onclick = async e => {
+    const sv = e.target.closest('[data-psave]'); if (sv) { const side = sv.dataset.psave;
+      const r = await modal(side === 'a' ? L('Angreifer-Profil speichern', 'Save attacker profile') : L('Ziel-Profil speichern', 'Save target profile'), `<label>${esc(L('Name', 'Name'))}<input name="name" required maxlength="40" value="${esc(mhLoaded[side])}" placeholder="${esc(side === 'a' ? L('z. B. Lascannon', 'e.g. Lascannon') : L('z. B. Intercessors', 'e.g. Intercessors'))}"></label><p class="mute small">${esc(L('Gleicher Name überschreibt das Profil. Profile bleiben auf diesem Gerät.', 'The same name overwrites the profile. Profiles stay on this device.'))}</p>`, { submit: L('Speichern', 'Save') });
+      if (!r || !r.name.trim()) return; const name = r.name.trim(); const all = mhProfiles(); const v = values(); const keys = side === 'a' ? MH_ATK : MH_DEF;
+      const entry = { name, v: Object.fromEntries(keys.map(k => [k, v[k]])) }; const i = all[side].findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+      if (i >= 0) all[side][i] = entry; else all[side].push(entry); all[side].sort((x, y) => x.name.localeCompare(y.name)); store(MPK, all); mhLoaded[side] = name; store(MK, v); mathhammer(el); toast(L(`„${name}“ gespeichert`, `Saved “${name}”`)); return; }
+    const dl = e.target.closest('[data-pdel]'); if (dl) { const side = dl.dataset.pdel; const name = mhLoaded[side];
+      if (!(await confirmBox(L(`Profil „${name}“ löschen?`, `Delete profile “${name}”?`)))) return; const all = mhProfiles(); all[side] = all[side].filter(p => p.name !== name); store(MPK, all); mhLoaded[side] = ''; mathhammer(el); }
+  };
+  el.querySelector('[data-mhreset]').addEventListener('click', () => { mhLoaded = { a: '', d: '' }; store(MK, { ...MH0, chart: f.elements.chart.value }); mathhammer(el); });
   // phone: show the summary bar while the result card is out of view
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(([en]) => $('#mhbar')?.classList.toggle('on', !en.isIntersecting && en.boundingClientRect.top < 0 || !en.isIntersecting && en.boundingClientRect.top > innerHeight)) : null;
   if (io) io.observe($('#mhout'));
