@@ -1,10 +1,10 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202611300953';
-import { db } from './db.js?v=202611300953';
-import { t } from './i18n.js?v=202611300953';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611300953';
-import { resetHistory } from './pages-history.js?v=202611300953';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611300953';
+import { CONFIG } from './config.js?v=202611300954';
+import { db } from './db.js?v=202611300954';
+import { t } from './i18n.js?v=202611300954';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611300954';
+import { resetHistory } from './pages-history.js?v=202611300954';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611300954';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -232,7 +232,7 @@ export async function quickResult() {
     army: last ? last.army : firstArmy.army, disposition: last ? last.disposition : firstArmy.d1 };
   const plOpts = players(true).map(p => [p.id, p.name]);
   const armyList = [...new Set([...(pl?.armies || []).map(a => a.army).filter(Boolean), ...FACTIONS])];
-  const body = `<div class="quick">
+  const body = `<nav class="entry-modes" aria-label="${esc(t('entry_how'))}"><button type="button" class="on" aria-pressed="true">${esc(t('entry_single'))}</button><button type="button" data-entry="tour">${esc(t('entry_tour'))}</button><button type="button" data-entry="bcp">${esc(t('entry_bcp'))}</button></nav><div class="quick">
     <div class="seg type-seg" role="group" aria-label="${esc(t('type'))}">${[...GAME_TYPES, 'Casual'].map(x => `<button type="button" data-type="${x}" aria-pressed="${m.type === x}">${esc(t({ Practice: 'type_practice', Tournament: 'type_singles_s', 'Team Tournament': 'type_team', Casual: 'type_casual' }[x]))}</button>`).join('')}</div>
     <input type="hidden" name="type" value="${esc(m.type)}">
     <label class="tour-name"${m.type === 'Practice' ? ' hidden' : ''}>${esc(t('tour_name'))}<input name="tournament" value="${esc(m.tournament || '')}" list="qtours" maxlength="80"><datalist id="qtours">${[...new Set((D().matches || []).map(x => x.tournament).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
@@ -251,13 +251,17 @@ export async function quickResult() {
       <label class="team-only">${esc(t('opp_player'))}<select name="opp_player_id">${opts(players().map(p => [p.id, p.name]), '', t('external'))}</select></label>
       <label class="opp-name">${esc(t('opp_name'))}<input name="opp_name" maxlength="60"></label></div>
       <label>${esc(t('notes'))}<input name="notes" maxlength="200"></label></div></div>`;
+  let switchTo = null;
   const r = await modal(t('quick_title'), body, { submit: t('save_game'), onOpen: f => {
+    f.addEventListener('click', e => { const en = e.target.closest('[data-entry]'); if (!en) return; switchTo = en.dataset.entry; $('#modal [data-x]').click(); });
     f.addEventListener('click', e => { const b = e.target.closest('[data-type]'); if (!b) return;
       f.type.value = b.dataset.type; $$('[data-type]', f).forEach(x => x.setAttribute('aria-pressed', x === b));
       $('.tour-name', f).hidden = b.dataset.type === 'Practice' || b.dataset.type === 'Casual'; f.dispatchEvent(new Event('change')); });
     bindMatchForm(f);
     setTimeout(() => f.opp_faction.focus(), 30);
   } });
+  if (switchTo === 'tour') return tournamentImport();
+  if (switchTo === 'bcp') return bcpImport();
   if (!r) return;
   if (r.type === 'Casual') return saveCasual(r);
   if (r.type === 'Practice') r.tournament = '';
@@ -431,7 +435,7 @@ export function events(el) {
         <p class="counts"><span class="yes">${esc(t('going'))} <b>${yes.length}</b></span><span class="maybe">${esc(t('maybe'))} <b>${maybe.length}</b></span><span class="no">${esc(t('no'))} <b>${no.length}</b></span></p>
         ${myPlayer() ? `<div class="mine"><span>${esc(t('your_answer'))}:</span><div class="seg sm">${['yes', 'maybe', 'no'].map(s => `<button type="button" data-e="${e.id}" data-rsvp="${s}" class="${s}" aria-pressed="${rsvpOf(e.id, myPlayer()) === s}">${esc(t(s))}</button>`).join('')}</div></div>` : ''}
         <div class="chips">${ps.map(p => { const s = rsvpOf(e.id, p.id) || 'none'; return `<${can('captain') ? `button type="button" data-cycle="${e.id}:${p.id}"` : 'span'} class="chip st-${s}" title="${esc(s === 'none' ? t('no_answer') : t(s))}">${esc(p.name)}</${can('captain') ? 'button' : 'span'}>`; }).join('')}</div>${seatsHtml(e)}</article>`;
-    }).join('') : empty()}</div>`;
+    }).join('') : empty(t(evTab === 'training' ? 'ev_none_training' : 'ev_none'), can('captain') ? `<button type="button" class="btn primary sm" data-new>${esc(t('new_event'))}</button>` : '')}</div>`;
   el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (await seatClick(b)) return;

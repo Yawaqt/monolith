@@ -1,18 +1,18 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202611300953';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611300953';
-import { t, setLang, getLang } from './i18n.js?v=202611300953';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611300953';
-import * as T from './pages-team.js?v=202611300953';
-import * as A from './pages-analysis.js?v=202611300953';
-import * as P from './pages-public.js?v=202611300953';
-import * as TE from './pages-teams.js?v=202611300953';
-import { FACTIONS } from './data.js?v=202611300953';
-import * as SITE from './pages-site.js?v=202611300953';
-import * as H from './pages-history.js?v=202611300953';
-import * as LG from './pages-legal.js?v=202611300953';
-import * as AP from './pages-apps.js?v=202611300953';
-import * as N from './pages-news.js?v=202611300953';
+import { CONFIG } from './config.js?v=202611300954';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202611300954';
+import { t, setLang, getLang } from './i18n.js?v=202611300954';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202611300954';
+import * as T from './pages-team.js?v=202611300954';
+import * as A from './pages-analysis.js?v=202611300954';
+import * as P from './pages-public.js?v=202611300954';
+import * as TE from './pages-teams.js?v=202611300954';
+import { FACTIONS } from './data.js?v=202611300954';
+import * as SITE from './pages-site.js?v=202611300954';
+import * as H from './pages-history.js?v=202611300954';
+import * as LG from './pages-legal.js?v=202611300954';
+import * as AP from './pages-apps.js?v=202611300954';
+import * as N from './pages-news.js?v=202611300954';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -469,6 +469,7 @@ document.addEventListener('click', e => {
   if (b.dataset.reset !== undefined) resetDemo();
   if (b.id === 'menuBtn') { const o = document.body.classList.toggle('nav-open'); b.setAttribute('aria-expanded', o); }
 });
+document.addEventListener('click', e => { if (e.target.closest('[data-quick]')) { e.preventDefault(); T.quickResult(); } });
 document.addEventListener('change', async e => { if (e.target.id === 'demoRole') { setDemoRole(e.target.value); await refreshMe(); await loadData(); render(); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - state.loadedAt > 60000) Promise.all([loadPublic(), can('team') ? loadData() : null]).then(render); });
 boot();

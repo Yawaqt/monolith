@@ -1,9 +1,9 @@
 // Analysis pages: live matrix, statistics, master matrix, master team, pairing.
-import { db } from './db.js?v=202611300953';
-import { t } from './i18n.js?v=202611300953';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, players, playerById, pname, setting, act, modal, confirmBox, gpClass, empty, pageHead, toast } from './core.js?v=202611300953';
-import { ownGames } from './pages-history.js?v=202611300953';
-import { FACTIONS, MATRIX_COLS, DISPOSITIONS, RATING_LEGEND, records, summarize, groupBy, avg, fmt1, pct, matrixCell, typeLabel } from './data.js?v=202611300953';
+import { db } from './db.js?v=202611300954';
+import { t } from './i18n.js?v=202611300954';
+import { quickCta, state, can, myPlayer, isMe, esc, $, $$, opts, players, playerById, pname, setting, act, modal, confirmBox, gpClass, empty, pageHead, toast } from './core.js?v=202611300954';
+import { ownGames } from './pages-history.js?v=202611300954';
+import { FACTIONS, MATRIX_COLS, DISPOSITIONS, RATING_LEGEND, records, summarize, groupBy, avg, fmt1, pct, matrixCell, typeLabel } from './data.js?v=202611300954';
 
 const D = () => state.data;
 const short = f => f.replace('Adeptus ', 'A. ').replace('Adepta ', 'A. ').replace('Chaos Space Marines', 'CSM').replace('Space Marines', 'SM').replace('Leagues of Votann', 'Votann').replace('Genestealer Cults', 'GSC').replace("Emperor's Children", 'EC').replace('Imperial Knights', 'Imp. Knights');
@@ -133,7 +133,7 @@ export function mystats(el) {
     `<div class="seg ev-tabs" role="tablist"><button role="tab" data-mstab="team" aria-selected="${!CAS}">${esc(t('ms_team'))}</button><button role="tab" data-mstab="casual" aria-selected="${CAS}">${esc(t('type_casual'))}</button></div>
     <form class="filters card" id="mf">${CAS ? '' : `<label>${esc(t('type'))}<select name="type">${opts([['', t('st_all_games')], ['__tour', t('st_all_tours')], ...types.map(x => [x, typeLabel(x, t)])], MF.type)}</select></label>`}<label>${esc(t('since'))}<input type="date" name="since" value="${esc(MF.since)}"></label></form>
     <section class="stats"><div><b class="num">${s.n}</b><span>${esc(t('games'))}</span></div><div><b class="num">${wdl(s)}</b><span>${esc(t('result'))}</span></div><div><b class="num">${pct(s.rate) || '–'}</b><span>${esc(t('winrate'))}</span></div><div><b class="num ${dCls(s.avgDiff)}">${s.n ? fmtD(s.avgDiff) : '–'}</b><span>${esc(t('avg_diff'))}</span></div></section>
-    ${CAS && pg == null ? `<p class="mute">${esc(t('loading'))}</p>` : s.n ? personalBlocks(recs) : empty(CAS ? t('ms_casual_none') : '')}`;
+    ${CAS && pg == null ? `<p class="mute">${esc(t('loading'))}</p>` : s.n ? personalBlocks(recs) : empty(CAS ? t('ms_casual_none') : t('ms_none'), quickCta())}`;
   const f = $('#mf'); f.addEventListener('change', () => { if (f.type) MF.type = f.type.value; MF.since = f.since.value; mystats(el); });
   el.onclick = e => { const b = e.target.closest('[data-mstab]'); if (b) { msTab = b.dataset.mstab; mystats(el); } };
 }

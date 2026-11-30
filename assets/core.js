@@ -1,6 +1,6 @@
 // Shared state and UI helpers.
-import { db, TABLES } from './db.js?v=202611300953';
-import { t } from './i18n.js?v=202611300953';
+import { db, TABLES } from './db.js?v=202611300954';
+import { t } from './i18n.js?v=202611300954';
 
 export const state = { session: null, me: null, data: {}, loadedAt: 0, render: () => {} };
 const RANK = { anon: 0, guest: 1, team: 2, honorary: 2, captain: 3, admin: 4 };
@@ -67,7 +67,8 @@ export const confirmBox = msg => modal(t('confirm_delete'), `<p>${esc(msg)}</p>`
 
 export const resultBadge = r => r ? `<span class="res ${r}">${esc(t(r))}</span>` : '';
 export const gpClass = g => g == null ? 'na' : g > 10.0001 ? 'up' : g < 9.9999 ? 'down' : 'even';
-export const empty = msg => `<div class="empty">${esc(msg || t('none'))}</div>`;
+export const empty = (msg, action = '') => `<div class="empty">${esc(msg || t('none'))}${action ? `<div class="empty-act">${action}</div>` : ''}</div>`;
+export const quickCta = () => `<button type="button" class="btn primary sm" data-quick>${esc(t('cta_first_game'))}</button>`;
 export const pageHead = (title, intro, actions = '') => `<div class="page-head"><div><h1>${esc(title)}</h1>${intro ? `<p class="intro">${esc(intro)}</p>` : ''}</div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</div>`;
 
 // Shrinks a picture in the browser before upload (JPEG). square = crop to a centred square (profile photos).
