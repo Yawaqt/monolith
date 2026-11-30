@@ -206,7 +206,7 @@ const S = {
   up_no_seat: ['Noch kein Platz – such dir unten einen Tisch aus.', 'No seat yet – pick a table below.'], up_open: ['Noch nicht beantwortet ({n})', 'Not answered yet ({n})'],
   up_te: ['du bist in der Aufstellung', 'you are in the line-up'], up_te_open: ['Matrix & Pairings', 'Matrix & pairings'],
   read_recap: ['Turnierbericht lesen', 'Read the recap'], photo_of: ['{name} – Foto {n}', '{name} – photo {n}'],
-  apps_teaser: ['Kostenlose Tools für alle', 'Free tools for everyone'], apps_teaser_sub: ['Match History mit Statistik und Collection Tracker mit Farbschemata – mit kostenlosem Konto.', 'Match history with stats and a collection tracker with paint schemes – with a free account.'],
+  apps_teaser: ['Kostenlose Tools für alle', 'Free tools for everyone'], apps_teaser_sub: ['MathHammer, Schachuhr mit Score-Tracker, Match History mit Statistik und Collection Tracker mit Farbschemata – mit kostenlosem Konto.', 'MathHammer, chess clock with score tracker, match history with stats and a collection tracker with paint schemes – with a free account.'],
   entry_how: ['Wie eintragen?', 'How to enter?'], entry_single: ['Einzelspiel', 'Single game'], entry_tour: ['Ganzes Turnier', 'Whole tournament'], entry_bcp: ['Von BCP', 'From BCP'],
   cta_first_game: ['Spiel eintragen', 'Log a game'], ms_none: ['Hier erscheint deine Statistik, sobald du Spiele eingetragen hast.', 'Your stats appear here once you have logged games.'],
   ev_none: ['Gerade keine Turniere geplant.', 'No tournaments planned right now.'], ev_none_training: ['Gerade kein Training geplant.', 'No training planned right now.'],
