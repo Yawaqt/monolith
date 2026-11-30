@@ -1,10 +1,10 @@
 // Public pages: visible to everyone, built only from the safe public data.
-import { t } from './i18n.js?v=202611300951';
-import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202611300951';
-import { newsCard, md } from './pages-news.js?v=202611300951';
-import { typeLabel, pct } from './data.js?v=202611300951';
-import { appsCards } from './pages-team.js?v=202611300951';
-import { CONFIG } from './config.js?v=202611300951';
+import { t } from './i18n.js?v=202611300953';
+import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202611300953';
+import { newsCard, md, showGalleryFor } from './pages-news.js?v=202611300953';
+import { typeLabel, pct } from './data.js?v=202611300953';
+import { appsCards } from './pages-team.js?v=202611300953';
+import { CONFIG } from './config.js?v=202611300953';
 const IG_ICON = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>';
 
 const PUB = () => state.pub || { players: [], results: [], events: [] };
@@ -52,13 +52,22 @@ export function bindSlides(root) {
   box.addEventListener('pointerdown', restart); restart();
 }
 
+// Recap articles and photos that belong to a tournament
+function tourLinks(name) {
+  const posts = (state.pub.news || []).filter(n => (n.tournaments || []).includes(name));
+  const pics = new Set(posts.filter(n => n.category === 'Tournament Recap').flatMap(n => [n.cover_url, ...(n.images || [])]).filter(Boolean));
+  if (!posts.length) return '';
+  return `<p class="tour-links">${posts.slice(0, 2).map(n => `<a href="#/news/${n.id}">${esc(n.category === 'Tournament Recap' ? t('read_recap') : n.title)} →</a>`).join('')}${pics.size ? `<a href="#/gallery" data-galto="${esc(name)}">${esc(t('n_photos', { n: pics.size }))} →</a>` : ''}</p>`;
+}
+document.addEventListener('click', e => { const a = e.target.closest('[data-galto]'); if (a) showGalleryFor(a.dataset.galto); });
 function tourCard(r) {
   const s = sum([r]);
   return `<article class="tour"><header><div><h3>${esc(r.tournament)}</h3><p class="mute">${esc(dateRange(r.date_from, r.date_to))} · <span class="tag">${esc(typeLabel(r.type, t))}</span> · ${esc(t('n_games', { n: r.games }))}${r.players ? ' · ' + esc(t(r.players === 1 ? 'n_player1' : 'n_players', { n: r.players })) : ''}</p></div>
     <div class="tour-rec num">${record(s)}<small>${pct(s.rate)}</small></div></header>
-    <div class="wdl" aria-hidden="true"><i class="w" style="flex:${r.wins}"></i><i class="d" style="flex:${r.draws}"></i><i class="l" style="flex:${r.losses}"></i></div></article>`;
+    <div class="wdl" aria-hidden="true"><i class="w" style="flex:${r.wins}"></i><i class="d" style="flex:${r.draws}"></i><i class="l" style="flex:${r.losses}"></i></div>${tourLinks(r.tournament)}</article>`;
 }
 
+const APPS_ICON = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
 export function home(el) {
   const { players, results, events } = PUB();
   const all = sum(results); const tours = tournaments();
@@ -70,14 +79,13 @@ export function home(el) {
       <div><b class="num">${tourCount(tours)}</b><span>${esc(t('s_tournaments'))}</span></div>
       <div><b class="num">${all.n}</b><span>${esc(t('s_games'))}</span></div>
       <div><b class="num">${record(all)}</b><span>${esc(t('s_record'))}</span></div></section>
-    ${(state.pub.news || []).length ? `<section class="block"><div class="block-head"><h2>${esc(t('news_latest'))}</h2><a href="#/news">${esc(t('news_all'))} →</a></div><div class="ngrid">${state.pub.news.slice(0, 3).map(newsCard).join('')}</div></section>` : ''}
     <section class="block"><div class="block-head"><h2>${esc(t('next_up'))}</h2><a href="#/upcoming">${esc(t('all_events'))} →</a></div>
       ${events.length ? `<ul class="plist">${events.slice(0, 3).map(eventRow).join('')}</ul>` : empty(t('no_events'))}</section>
-    ${tours[0] ? `<section class="block"><div class="block-head"><h2>${esc(t('latest_tournament'))}</h2><a href="#/results">${esc(t('all_results'))} →</a></div>${tourCard(tours[0])}</section>` : ''}
+    ${(state.pub.news || []).length ? `<section class="block"><div class="block-head"><h2>${esc(t('news_latest'))}</h2><a href="#/news">${esc(t('news_all'))} →</a></div><div class="ngrid">${state.pub.news.slice(0, 3).map(newsCard).join('')}</div></section>` : ''}
     <section class="block"><div class="block-head"><h2>${esc(t('meet_team'))}</h2><a href="#/team">${esc(t('whole_team'))} →</a></div>
       ${teamRotator(players)}</section>
     ${CONFIG.INSTAGRAM ? `<section class="block"><a class="follow" href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener"><span class="follow-ico">${IG_ICON}</span><span><b>${esc(t('follow_title'))}</b><span class="mute">${esc(t('follow_text'))}</span></span><span class="btn primary sm">${esc(t('follow_btn'))} ↗</span></a></section>` : ''}
-    <section class="block"><div class="block-head"><h2>${esc(t('p_apps'))}</h2></div>${appsCards()}</section>`;
+    <section class="block apps-teaser"><a class="follow" href="#/apps"><span class="follow-ico">${APPS_ICON}</span><span><b>${esc(t('apps_teaser'))}</b><span class="mute">${esc(t('apps_teaser_sub'))}</span></span></a></section>`;
   startRotator(el);
 }
 // Home page: all members alphabetically (honorary members after them), six at a time, switching every 10 seconds

@@ -1,7 +1,7 @@
 // News: public blog pages and the editor for members (Team role and above).
-import { db } from './db.js?v=202611300951';
-import { t } from './i18n.js?v=202611300951';
-import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById } from './core.js?v=202611300951';
+import { db } from './db.js?v=202611300953';
+import { t } from './i18n.js?v=202611300953';
+import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById } from './core.js?v=202611300953';
 
 const D = () => state.data;
 const PUBN = () => (state.pub && state.pub.news) || [];
@@ -62,7 +62,7 @@ export function article(el, id) {
     <p class="cat-line"><span class="cat cat-${catKey(n.category)}">${esc(catLabel(n.category || 'News'))}</span>${(n.tournaments || []).map(x => ` <a class="chip" href="#/gallery" data-gt="${esc(x)}">🏆 ${esc(x)}</a>`).join('')}</p>
     <h1>${esc(n.title)}</h1><p class="mute">${byline(n)}${n.published ? '' : ` · <span class="tag">${esc(t('news_draft'))}</span>`}</p>
     ${cover(n, 'post-cover')}<div class="post-body">${md(n.body)}</div>
-    ${(n.images || []).filter(safeImg).length ? `<div class="pgal">${n.images.filter(safeImg).map((u, i) => `<button type="button" class="pgal-i" data-lb="${i}" aria-label="${esc(t('news_image'))} ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
+    ${(n.images || []).filter(safeImg).length ? `<div class="pgal">${n.images.filter(safeImg).map((u, i) => `<button type="button" class="pgal-i" data-lb="${i}" aria-label="${esc(t('news_image'))} ${i + 1}"><img src="${esc(u)}" alt="${esc(t('photo_of', { name: g.name, n: i + 1 }))}" loading="lazy" decoding="async"></button>`).join('')}</div>` : ''}
     ${canEdit(n) ? `<p><a class="btn ghost sm" href="#/newsedit" data-goedit="${n.id}">${esc(t('edit'))}</a></p>` : ''}</article>`;
   el.onclick = e => { const g = e.target.closest('[data-goedit]'); if (g) editing = +g.dataset.goedit;
     const lb = e.target.closest('[data-lb]'); if (lb) lightbox(n.images.filter(safeImg), +lb.dataset.lb);
@@ -197,6 +197,7 @@ export function lightbox(list, start = 0) {
 
 // ---------- Public gallery: every picture from tournament recaps, grouped by tournament
 let galSel = '';
+export const showGalleryFor = name => { galSel = name || ''; };
 export function gallery(el) {
   const res = (state.pub && state.pub.results) || [];
   const dateOf = name => { const r = res.filter(x => x.tournament === name).map(x => x.date_to).sort().pop(); return r || null; };

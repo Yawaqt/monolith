@@ -203,6 +203,8 @@ const S = {
   up_next: ['Was steht an', 'Coming up'], up_seat_vs: ['Du sitzt an Tisch {n} gegen {o}.', 'You are at table {n} against {o}.'], up_seat_alone: ['Du sitzt an Tisch {n} – noch ohne Gegner.', 'You are at table {n} – no opponent yet.'],
   up_no_seat: ['Noch kein Platz – such dir unten einen Tisch aus.', 'No seat yet – pick a table below.'], up_open: ['Noch nicht beantwortet ({n})', 'Not answered yet ({n})'],
   up_te: ['du bist in der Aufstellung', 'you are in the line-up'], up_te_open: ['Matrix & Pairings', 'Matrix & pairings'],
+  read_recap: ['Turnierbericht lesen', 'Read the recap'], photo_of: ['{name} – Foto {n}', '{name} – photo {n}'],
+  apps_teaser: ['Kostenlose Tools für alle', 'Free tools for everyone'], apps_teaser_sub: ['Match History mit Statistik und Collection Tracker mit Farbschemata – mit kostenlosem Konto.', 'Match history with stats and a collection tracker with paint schemes – with a free account.'],
   nav_mystats: ['Meine Statistik', 'My statistics'],
   mystats_intro: ['Deine kompetitiven Spiele aus dem Match Log (Training, Singles, Team-Turniere) – nur du siehst diese Auswertung. Casual-Spiele zählen hier nie mit. Siegquote: Unentschieden = ½ Sieg.', 'Only your own games from the match log – only you see this. Win rate: draw = ½ win.'],
   mystats_noplayer: ['Dein Konto ist noch keinem Spieler zugeordnet. Ein Admin kann das unter Verwaltung erledigen.', 'Your account is not linked to a player yet. An admin can do this under Administration.'],
