@@ -548,3 +548,5 @@ button.seat{cursor:pointer}button.seat.free:hover{border-color:var(--ink);color:
   .more-sheet a{display:flex;align-items:center;gap:10px;padding:12px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
   .more-sheet a[aria-current="page"]{background:var(--soft)}
 }
+.upnext .up-item+.up-item{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.upnext .up-item p{margin:0 0 8px}.tables.compact{border-top:0;padding-top:0;margin-top:6px}.tables.compact .tables-h{display:none}
+@media(max-width:760px){.bbar{z-index:40}body.has-bbar .toast{bottom:calc(84px + env(safe-area-inset-bottom))}body.has-bbar .pending-pop{bottom:calc(84px + env(safe-area-inset-bottom))}}

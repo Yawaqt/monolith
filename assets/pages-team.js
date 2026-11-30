@@ -1,10 +1,10 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202611300949';
-import { db } from './db.js?v=202611300949';
-import { t } from './i18n.js?v=202611300949';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611300949';
-import { resetHistory } from './pages-history.js?v=202611300949';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611300949';
+import { CONFIG } from './config.js?v=202611300951';
+import { db } from './db.js?v=202611300951';
+import { t } from './i18n.js?v=202611300951';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202611300951';
+import { resetHistory } from './pages-history.js?v=202611300951';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202611300951';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -41,7 +41,7 @@ export function home(el) {
   const trains = upcomingEvents().filter(isTrain).slice(0, 3), tours = upcomingEvents().filter(e => !isTrain(e)).slice(0, 3);
   const recent = (D().matches || []).slice().sort((a, b) => b.played_on.localeCompare(a.played_on) || b.id - a.id).slice(0, 6);
   el.innerHTML = pageHead(`${t('hello')} ${name}`, '', `<a class="btn primary" href="#/matches">${esc(t('open_games'))}</a>`) +
-    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') +
+    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') + upNext(pid, trains) +
     `<div class="tiles">
       ${pid ? tile(t('my_tour'), `${mineT.w}-${mineT.d}-${mineT.l}`, mineT.n ? `${pct(mineT.rate)} ${t('winrate')} · ${t('n_games', { n: mineT.n })}` : t('no_games_yet'), 'main') : ''}
       ${pid ? tile(t('my_practice'), `${mineP.w}-${mineP.d}-${mineP.l}`, mineP.n ? `${pct(mineP.rate)} · ${t('avg_gp')} ${fmt1(mineP.avgGp)}` : t('no_games_yet'), 'minor') : ''}
@@ -56,7 +56,25 @@ export function home(el) {
       <section class="card"><h2>${esc(t('recent'))}</h2>${recent.length ? `<ul class="list">${recent.map(m => {
         return `<li><span><b>${esc(pname(m.player_id))}</b> <span class="mute">${esc(m.army)} ${esc(t('vs'))} ${esc(m.opp_faction)}</span><br><small class="mute">${esc(fmtDate(m.played_on))}${m.tournament ? ' · ' + esc(m.tournament) : ''}</small></span><span class="nowrap">${resultHtml(m)}</span></li>`; }).join('')}</ul>` : empty()}<a class="more" href="#/archive">${esc(t('nav_archive'))} →</a></section>
     </div>`;
-  el.onclick = e => { const b = e.target.closest('[data-rsvp]'); if (b) setRsvp(+b.dataset.e, myPlayer(), b.dataset.rsvp); };
+  el.onclick = async e => { const s2 = e.target.closest('[data-sit],[data-seat-edit]'); if (s2) return seatClick(s2); const b = e.target.closest('[data-rsvp]'); if (b) setRsvp(+b.dataset.e, myPlayer(), b.dataset.rsvp); };
+}
+// "Was steht an": the next training with its tables, events still waiting for your answer, team tournaments you play in
+function upNext(pid, trains) {
+  if (!pid) return '';
+  const soon = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+  const open = upcomingEvents().filter(e => e.starts_on <= soon && !rsvpOf(e.id, pid));
+  const mineTe = (D().tevents || []).filter(te => (te.lineup || []).some(l => +l.player_id === pid)).map(te => ({ te, ev: (D().events || []).find(e => e.id === te.event_id) }))
+    .filter(x => !x.ev || (x.ev.ends_on || x.ev.starts_on) >= today()).slice(0, 2);
+  const next = trains.find(e => e.kind === 'Training');
+  const seat = next && (D().training_seats || []).find(x => x.event_id === next.id && x.player_id === pid);
+  const oppSeat = seat && (D().training_seats || []).find(x => x.event_id === next.id && x.table_no === seat.table_no && x.seat !== seat.seat);
+  if (!next && !open.length && !mineTe.length) return '';
+  return `<section class="card upnext"><h2>${esc(t('up_next'))}</h2>
+    ${next ? `<div class="up-item"><p><b>${esc(next.title)}</b> · ${esc(fmtDate(next.starts_on, { weekday: 'short', day: '2-digit', month: 'short' }))}${next.start_time ? ' · ' + esc(String(next.start_time).slice(0, 5)) : ''}${next.location ? ' · ' + esc(next.location) : ''}<br>
+      <span class="${seat ? '' : 'mute'}">${esc(seat ? (oppSeat ? t('up_seat_vs', { n: seat.table_no, o: pname(oppSeat.player_id) }) : t('up_seat_alone', { n: seat.table_no })) : t('up_no_seat'))}</span></p>${seatsHtml(next, true)}</div>` : ''}
+    ${open.length ? `<div class="up-item"><p><b>${esc(t('up_open', { n: open.length }))}</b></p>${open.slice(0, 3).map(e => eventMini(e)).join('')}${open.length > 3 ? `<a class="more" href="#/events">${esc(t('nav_events'))} →</a>` : ''}</div>` : ''}
+    ${mineTe.map(({ te, ev }) => `<div class="up-item"><p><b>${esc(te.title)}</b>${ev ? ' · ' + esc(fmtDate(ev.starts_on)) : ''} – ${esc(t('up_te'))} <a href="#/teams">${esc(t('up_te_open'))} →</a></p></div>`).join('')}
+  </section>`;
 }
 const tile = (label, big, sub, cls = '') => `<div class="tile ${cls}"><div class="tile-l">${esc(label)}</div><div class="tile-big num">${esc(big)}</div><div class="tile-s">${esc(sub)}</div></div>`;
 function eventMini(e) {
