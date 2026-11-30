@@ -107,7 +107,7 @@ function subnav() {
   const r = route(); const el = $('#sub');
   if (ROUTES[r]?.pub || r === 'login' || r.startsWith('live/') || r.startsWith('news/') || !state.session) { el.innerHTML = ''; el.hidden = true; return; }
   el.hidden = false;
-  const order = can('team') ? HUBS : [...HUBS].sort((x, y) => (x.key === 'tools' ? -1 : 0) - (y.key === 'tools' ? -1 : 0) || HUBS.indexOf(x) - HUBS.indexOf(y)); // guests: match history right after the overview
+  const order = can('team') ? HUBS : [HUBS[0], HUBS.find(h => h.key === 'tools'), ...HUBS.filter(h => h.key !== 'home' && h.key !== 'tools')]; // guests: match history right after the overview
   const items = order.map(h => ({ h, vis: visibleRoutes(h) })).filter(x => x.vis.length).map(({ h, vis }) => ({ it: [vis[0], h.label], cur: h.routes.includes(r), first: false, hub: h }));
   el.innerHTML = `<div class="sub-in"><nav class="subnav scroll" aria-label="${esc(t('portal'))}">${items.map(({ it: [k, l], first, cur, hub }) => `${first ? '<span class="sep" aria-hidden="true"></span>' : ''}<a href="#/${k}"${cur ? ' aria-current="page"' : ''}>${esc(t(l))}${hub.key === 'admin' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}</nav>
     <div class="who"><span>${esc(state.me?.display_name || '')}</span><span class="tag role-${esc(role())}">${esc(t('r_' + role()))}</span>${state.me?.content ? '<span class="tag">Content</span>' : ''}${DEMO ? '' : `<button class="link" data-out>${esc(t('sign_out'))}</button>`}</div></div>
