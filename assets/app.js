@@ -1,19 +1,19 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612011119';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612011119';
-import { t, setLang, getLang } from './i18n.js?v=202612011119';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612011119';
-import * as T from './pages-team.js?v=202612011119';
-import * as A from './pages-analysis.js?v=202612011119';
-import * as P from './pages-public.js?v=202612011119';
-import * as TE from './pages-teams.js?v=202612011119';
-import { FACTIONS } from './data.js?v=202612011119';
-import * as SITE from './pages-site.js?v=202612011119';
-import * as H from './pages-history.js?v=202612011119';
-import * as LG from './pages-legal.js?v=202612011119';
-import * as AP from './pages-apps.js?v=202612011119';
-import * as AG from './pages-agenda.js?v=202612011119';
-import * as N from './pages-news.js?v=202612011119';
+import { CONFIG } from './config.js?v=202612011129';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612011129';
+import { t, setLang, getLang } from './i18n.js?v=202612011129';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612011129';
+import * as T from './pages-team.js?v=202612011129';
+import * as A from './pages-analysis.js?v=202612011129';
+import * as P from './pages-public.js?v=202612011129';
+import * as TE from './pages-teams.js?v=202612011129';
+import { FACTIONS } from './data.js?v=202612011129';
+import * as SITE from './pages-site.js?v=202612011129';
+import * as H from './pages-history.js?v=202612011129';
+import * as LG from './pages-legal.js?v=202612011129';
+import * as AP from './pages-apps.js?v=202612011129';
+import * as AG from './pages-agenda.js?v=202612011129';
+import * as N from './pages-news.js?v=202612011129';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -416,7 +416,7 @@ async function loadPublic() {
   const [players, results, events, news, siteRows] = await Promise.all([...['public_players', 'public_results', 'public_events'].map(n => db.rpc(n).catch(() => [])),
     db.list('news', ['created_at', 'desc']).catch(() => []), db.list('site_content').catch(() => [])]);
   const site = Object.fromEntries((siteRows || []).map(r => [r.key, r.value]));
-  state.pub = { players, results, events, news: news.filter(n => n.published), site };
+  state.pub = { players, results, events, news: news.filter(N.isLive).sort((a, b) => String(N.pubDate(b)).localeCompare(String(N.pubDate(a)))), site };
 }
 state.reloadPublic = loadPublic;
 async function refreshMe() {

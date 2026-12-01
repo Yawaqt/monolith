@@ -33,6 +33,10 @@ const S = {
   // news, photos, record
   p_news: ['News', 'News'], nav_newsedit: ['News schreiben', 'Write news'], news_intro: ['Berichte, Turniere und Neuigkeiten aus dem Team.', 'Reports, tournaments and news from the team.'],
   news_write: ['Artikel schreiben', 'Write an article'], news_none: ['Noch keine Artikel.', 'No articles yet.'], news_back: ['← Alle News', '← All news'], news_nf: ['Artikel nicht gefunden.', 'Article not found.'],
+  news_status: ['Status', 'Status'], news_live: ['Veröffentlicht', 'Published'], news_sched_for: ['Geplant für {d}', 'Scheduled for {d}'], news_sched_at: ['Veröffentlichen am', 'Publish on'],
+  news_sched_btn: ['Einplanen', 'Schedule'], news_schedule: ['Planen', 'Schedule'], news_save_draft: ['Entwurf speichern', 'Save draft'], news_unpublish: ['Als Entwurf zurücknehmen', 'Back to draft'],
+  news_publish_now: ['Veröffentlichen', 'Publish'], news_update: ['Aktualisieren', 'Update'], news_sched_need: ['Bitte Datum und Uhrzeit wählen.', 'Please pick a date and time.'], news_sched_past: ['Der Zeitpunkt muss in der Zukunft liegen.', 'The time must be in the future.'],
+  news_sched_done: ['Eingeplant – erscheint am {d}', 'Scheduled – goes live on {d}'], news_live_done: ['Veröffentlicht', 'Published'], news_draft_done: ['Als Entwurf gespeichert', 'Saved as draft'],
   news_draft: ['Entwurf', 'Draft'], news_view: ['Ansehen', 'View'], news_edit_intro: ['Mitglieder können hier Artikel wie in einem Blog schreiben. Veröffentlichte Artikel erscheinen auf der öffentlichen Seite unter News.', 'Members can write blog-style articles here. Published articles appear on the public site under News.'],
   news_new: ['Neuer Artikel', 'New article'], news_edit: ['Artikel bearbeiten', 'Edit article'], news_title: ['Titel', 'Title'], news_cover: ['Titelbild', 'Cover picture'],
   news_cover_change: ['Bild ändern', 'Change picture'], news_cover_add: ['Bild hochladen', 'Upload picture'], remove: ['Entfernen', 'Remove'], news_format: ['Formatierung', 'Formatting'],

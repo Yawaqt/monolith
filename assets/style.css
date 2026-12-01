@@ -701,3 +701,6 @@ textarea{padding:10px 12px;line-height:1.45}
 .hubtabs{scrollbar-width:none}.hubtabs::-webkit-scrollbar{display:none}.hubtabs a{flex:none}
 @media(max-width:600px){.ag-hidden-tag{margin-left:0!important}}
 .rc-brand{font-size:12px;font-weight:600;color:var(--mute);background:var(--soft);border-radius:6px;padding:1px 6px}
+.npub{border-top:1px solid var(--line);padding-top:14px;margin-top:6px}.npub-status{margin:0 0 10px;color:var(--mute)}.npub-status b{color:var(--ink)}
+.npub-sched{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--soft);border-radius:12px;padding:12px;margin-bottom:12px}.npub-sched label{margin:0;flex:1 1 220px}
+.npub .form-actions{flex-wrap:wrap}.tag.sched{background:var(--amber-bg);color:#8a5a00}

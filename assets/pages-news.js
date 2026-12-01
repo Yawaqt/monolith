@@ -1,7 +1,7 @@
 // News: public blog pages and the editor for members (Team role and above).
-import { db } from './db.js?v=202612011119';
-import { t } from './i18n.js?v=202612011119';
-import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById } from './core.js?v=202612011119';
+import { db } from './db.js?v=202612011129';
+import { t, getLang } from './i18n.js?v=202612011129';
+import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById } from './core.js?v=202612011129';
 
 const D = () => state.data;
 const PUBN = () => (state.pub && state.pub.news) || [];
@@ -38,7 +38,13 @@ export function md(src) {
 const plain = s => (s || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^\s*(#{1,6}|[-*])\s+/gm, '').replace(/\*\*?([^*]+)\*\*?/g, '$1').replace(/\s+/g, ' ').trim();
 const excerpt = s => { const p = plain(s); return p.length > 180 ? p.slice(0, 177).replace(/\s\S*$/, '') + ' …' : p; };
 const cover = (n, cls) => safeImg(n.cover_url) ? `<img class="${cls}" src="${esc(safeImg(n.cover_url))}" alt="" loading="lazy">` : '';
-const byline = n => `${esc(longDate(n.created_at))}${n.author_name ? ' · ' + esc(n.author_name) : ''}`;
+// a published article with publish_at in the future is scheduled: hidden from visitors until then
+export const isLive = n => !!n.published && (!n.publish_at || new Date(n.publish_at) <= new Date());
+export const pubDate = n => n.publish_at || n.created_at;
+const isScheduled = n => !!n.published && !!n.publish_at && new Date(n.publish_at) > new Date();
+const whenTxt = iso => new Date(iso).toLocaleString(getLang() === 'de' ? 'de-AT' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const statusTag = n => !n.published ? `<span class="tag">${esc(t('news_draft'))}</span>` : isScheduled(n) ? `<span class="tag sched">🕒 ${esc(t('news_sched_for', { d: whenTxt(n.publish_at) }))}</span>` : '';
+const byline = n => `${esc(longDate(pubDate(n)))}${n.author_name ? ' · ' + esc(n.author_name) : ''}`;
 
 const firstImg = n => safeImg(n.cover_url) || (n.images || []).map(safeImg).find(Boolean) || '';
 export const newsCard = n => `<a class="ncard" href="#/news/${n.id}">${firstImg(n) ? `<img class="ncard-img" src="${esc(firstImg(n))}" alt="" loading="lazy">` : ''}<div class="ncard-b"><p class="mute small"><span class="cat cat-${catKey(n.category)}">${esc(catLabel(n.category || 'News'))}</span> ${byline(n)}</p><h3>${esc(n.title)}</h3><p>${esc(excerpt(n.body))}</p></div></a>`;
@@ -60,7 +66,7 @@ export function article(el, id) {
   document.title = n.title;
   el.innerHTML = `<article class="post"><p><a class="mute" href="#/news">${esc(t('news_back'))}</a></p>
     <p class="cat-line"><span class="cat cat-${catKey(n.category)}">${esc(catLabel(n.category || 'News'))}</span>${(n.tournaments || []).map(x => ` <a class="chip" href="#/gallery" data-gt="${esc(x)}">🏆 ${esc(x)}</a>`).join('')}</p>
-    <h1>${esc(n.title)}</h1><p class="mute">${byline(n)}${n.published ? '' : ` · <span class="tag">${esc(t('news_draft'))}</span>`}</p>
+    <h1>${esc(n.title)}</h1><p class="mute">${byline(n)}${isLive(n) ? '' : ` · ${statusTag(n)}`}</p>
     ${cover(n, 'post-cover')}<div class="post-body">${md(n.body)}</div>
     ${(n.images || []).filter(safeImg).length ? `<div class="pgal">${n.images.filter(safeImg).map((u, i) => `<button type="button" class="pgal-i" data-lb="${i}" aria-label="${esc(t('news_image'))} ${i + 1}"><img src="${esc(u)}" alt="${esc(t('photo_of', { name: g.name, n: i + 1 }))}" loading="lazy" decoding="async"></button>`).join('')}</div>` : ''}
     ${canEdit(n) ? `<p><a class="btn ghost sm" href="#/newsedit" data-goedit="${n.id}">${esc(t('edit'))}</a></p>` : ''}</article>`;
@@ -71,12 +77,13 @@ export function article(el, id) {
 
 // ---------- Editor (portal)
 let editing = null; // null = list, 'new' or an article id
-let draft = null;
+let draft = null, schedOpen = false;
+const localInput = iso => { if (!iso) return ''; const d = new Date(iso); const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
 export function editor(el) {
   if (editing != null) return form(el);
-  const items = (D().news || []).slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const items = (D().news || []).slice().sort((a, b) => String(pubDate(b)).localeCompare(String(pubDate(a))));
   el.innerHTML = pageHead(t('nav_newsedit'), t('news_edit_intro'), `<button class="btn primary" data-new>${esc(t('news_new'))}</button>`) +
-    `<section class="card">${items.length ? `<ul class="list">${items.map(n => `<li><span>${safeImg(n.cover_url) ? `<img class="nthumb" src="${esc(safeImg(n.cover_url))}" alt="" loading="lazy" decoding="async">` : ''}<span><b>${esc(n.title)}</b> ${n.published ? '' : `<span class="tag">${esc(t('news_draft'))}</span>`}<br><small class="mute">${byline(n)}</small></span></span>
+    `<section class="card">${items.length ? `<ul class="list">${items.map(n => `<li><span>${safeImg(n.cover_url) ? `<img class="nthumb" src="${esc(safeImg(n.cover_url))}" alt="" loading="lazy" decoding="async">` : ''}<span><b>${esc(n.title)}</b> ${statusTag(n)}<br><small class="mute">${byline(n)}</small></span></span>
       <span class="nowrap"><a class="icon" href="#/news/${n.id}" aria-label="${esc(t('news_view'))}">👁</a>${canEdit(n) ? `<button class="icon" data-edit="${n.id}" aria-label="${esc(t('edit'))}">✎</button><button class="icon" data-del="${n.id}" aria-label="${esc(t('delete'))}">🗑</button>` : ''}</span></li>`).join('')}</ul>` : empty(t('news_none'))}</section>`;
   el.onclick = async e => {
     if (e.target.closest('[data-new]')) { editing = 'new'; draft = null; return state.render(); }
@@ -109,7 +116,7 @@ const TOOLS = [['b', 'B', 'news_t_bold'], ['i', 'I', 'news_t_italic'], ['h', 'H'
 function form(el) {
   const n = editing === 'new' ? null : (D().news || []).find(x => x.id === editing);
   if (editing !== 'new' && (!n || !canEdit(n))) { editing = null; return editor(el); }
-  if (!draft) draft = { title: n ? n.title : '', body: n ? n.body : '', cover_url: n ? n.cover_url : null, published: n ? n.published : true, category: n?.category || 'News', images: (n?.images || []).slice(), tournaments: (n?.tournaments || []).slice() };
+  if (!draft) draft = { title: n ? n.title : '', body: n ? n.body : '', cover_url: n ? n.cover_url : null, published: n ? n.published : false, publish_at: n ? n.publish_at || null : null, category: n?.category || 'News', images: (n?.images || []).slice(), tournaments: (n?.tournaments || []).slice() };
   el.innerHTML = pageHead(n ? t('news_edit') : t('news_new'), '') + `<form class="card form neditor" id="nf" novalidate>
     <label>${esc(t('news_title'))}<input name="title" required maxlength="160" value="${esc(draft.title)}"></label>
     <div><span class="lbl">${esc(t('news_category'))}</span><div class="seg cat-seg" role="group" aria-label="${esc(t('news_category'))}">${CATS.map(c => `<button type="button" data-cat="${c}" aria-pressed="${draft.category === c}">${esc(catLabel(c))}</button>`).join('')}</div></div>
@@ -129,15 +136,20 @@ function form(el) {
         <button type="button" class="icon xs" data-imv="${i}:1" aria-label="${esc(t('move_right'))}"${i < draft.images.length - 1 ? '' : ' disabled'}>→</button>
         <button type="button" class="icon xs" data-irm="${i}" aria-label="${esc(t('delete'))}">🗑</button></figcaption></figure>`).join('')}
         <label class="gadd"><input type="file" accept="image/*" multiple data-imgs hidden><span>+</span>${esc(t('photos_add'))}</label></div></div>
-    <label class="check"><input type="checkbox" name="published"${draft.published ? ' checked' : ''}> ${esc(t('news_publish'))}</label>
-    <div class="form-actions"><button type="button" class="btn ghost" data-cancel>${esc(t('cancel'))}</button><button class="btn primary">${esc(t('save'))}</button></div></form>`;
+    <div class="npub"><p class="npub-status">${esc(t('news_status'))}: <b>${esc(!draft.published ? t('news_draft') : isScheduled(draft) ? t('news_sched_for', { d: whenTxt(draft.publish_at) }) : t('news_live'))}</b></p>
+      <div class="npub-sched"${schedOpen ? '' : ' hidden'}><label>${esc(t('news_sched_at'))}<input type="datetime-local" name="when" value="${esc(localInput(draft.publish_at && isScheduled(draft) ? draft.publish_at : null))}" min="${esc(localInput(new Date().toISOString()))}"></label>
+        <button type="button" class="btn primary" data-pub="sched">${esc(t('news_sched_btn'))}</button></div>
+      <div class="form-actions"><button type="button" class="btn ghost" data-cancel>${esc(t('cancel'))}</button>
+        <button type="button" class="btn ghost" data-pub="draft">${esc(draft.published ? t('news_unpublish') : t('news_save_draft'))}</button>
+        <button type="button" class="btn ghost" data-schedtoggle aria-expanded="${schedOpen}">🕒 ${esc(t('news_schedule'))}</button>
+        <button type="button" class="btn primary" data-pub="now">${esc(n && isLive(n) ? t('news_update') : t('news_publish_now'))}</button></div></div></form>`;
   const f = $('#nf'), ta = f.body;
-  const sync = () => { draft.title = f.title.value; draft.body = ta.value; draft.published = f.published.checked; };
+  const sync = () => { draft.title = f.title.value; draft.body = ta.value; };
   const wrap = (a, b, ph) => { const s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e) || ph; ta.setRangeText(a + sel + b, s, e, 'end'); ta.focus(); upd(); };
   const linePrefix = p => { const s = ta.selectionStart; const ls = ta.value.lastIndexOf('\n', s - 1) + 1; ta.setRangeText(p, ls, ls, 'end'); ta.focus(); upd(); };
   const insertBlock = txt => { const s = ta.selectionStart; const pre = s && ta.value[s - 1] !== '\n' ? '\n\n' : ''; ta.setRangeText(pre + txt + '\n', s, ta.selectionEnd, 'end'); ta.focus(); upd(); };
   const upd = () => { sync(); $('#npv').innerHTML = md(ta.value); };
-  ta.addEventListener('input', upd); f.title.addEventListener('input', sync); f.published.addEventListener('change', sync);
+  ta.addEventListener('input', upd); f.title.addEventListener('input', sync);
   const up = async (file, kind) => {
     const blob = await resizeImage(file, kind === 'cover' ? 1600 : 1400);
     toast(t('uploading'));
@@ -159,7 +171,9 @@ function form(el) {
     const irm = e.target.closest('[data-irm]'); if (irm) { sync(); draft.images.splice(+irm.dataset.irm, 1); return form(el); }
     const trm = e.target.closest('[data-trm]'); if (trm) { sync(); draft.tournaments = draft.tournaments.filter(x => x !== trm.dataset.trm); return form(el); }
     if (e.target.closest('[data-tadd]')) { sync(); const inp = $('[data-tnew]', f); const v = (inp.value || '').trim(); if (v && !draft.tournaments.includes(v)) draft.tournaments.push(v); return form(el); }
-    if (e.target.closest('[data-cancel]')) { editing = null; draft = null; state.render(); }
+    if (e.target.closest('[data-cancel]')) { editing = null; draft = null; schedOpen = false; state.render(); }
+    if (e.target.closest('[data-schedtoggle]')) { schedOpen = !schedOpen; const box = $('.npub-sched', f); box.hidden = !schedOpen; e.target.closest('[data-schedtoggle]').setAttribute('aria-expanded', schedOpen); if (schedOpen) f.when.focus(); }
+    const pb = e.target.closest('[data-pub]'); if (pb) saveAs(pb.dataset.pub);
   };
   f.onchange = async e => {
     if (e.target.matches('[data-tour]')) { sync(); const v = e.target.value; draft.tournaments = e.target.checked ? [...new Set([...draft.tournaments, v])] : draft.tournaments.filter(x => x !== v); return form(el); }
@@ -170,13 +184,21 @@ function form(el) {
     if (e.target.matches('[data-cover]') && e.target.files[0]) { sync(); try { draft.cover_url = await up(e.target.files[0], 'cover'); form(el); } catch (err) { toast(t('error') + ': ' + err.message, true); } }
     if (e.target.matches('[data-bodyimg]') && e.target.files[0]) { try { const u = await up(e.target.files[0], 'body'); insertBlock(`![](${u})`); } catch (err) { toast(t('error') + ': ' + err.message, true); } }
   };
-  f.onsubmit = async e => {
-    e.preventDefault(); sync(); if (!draft.title.trim()) { f.title.focus(); return toast(t('news_need_title'), true); }
+  f.onsubmit = e => { e.preventDefault(); };
+  // draft: not public · now: public right away · sched: public from the chosen date and time
+  const saveAs = async mode => {
+    sync(); if (!draft.title.trim()) { f.title.focus(); return toast(t('news_need_title'), true); }
+    if (mode === 'sched') { const v = f.when.value; const d = v ? new Date(v) : null;
+      if (!d || isNaN(d)) { f.when.focus(); return toast(t('news_sched_need'), true); }
+      if (d <= new Date()) { f.when.focus(); return toast(t('news_sched_past'), true); }
+      draft.published = true; draft.publish_at = d.toISOString(); }
+    else if (mode === 'now') { draft.published = true; draft.publish_at = null; }
+    else { draft.published = false; draft.publish_at = null; }
     if (draft.category === 'Tournament Recap' && !draft.tournaments.length) return toast(t('news_need_tour'), true);
-    const row = { title: draft.title.trim(), body: draft.body, cover_url: draft.cover_url || null, published: draft.published, category: draft.category,
+    const row = { title: draft.title.trim(), body: draft.body, cover_url: draft.cover_url || null, published: draft.published, publish_at: draft.publish_at || null, category: draft.category,
       images: draft.images.filter(safeImg), tournaments: draft.category === 'Tournament Recap' ? draft.tournaments : [], updated_at: new Date().toISOString() };
-    const ok = await act(() => n ? db.update('news', { id: n.id }, row) : db.insert('news', Object.assign(row, { author_id: uid(), author_name: authorName(), created_at: new Date().toISOString() })), ['news']);
-    if (ok) { editing = null; draft = null; state.render(); }
+    const ok = await act(() => n ? db.update('news', { id: n.id }, row) : db.insert('news', Object.assign(row, { author_id: uid(), author_name: authorName(), created_at: new Date().toISOString() })), ['news'], mode === 'sched' ? t('news_sched_done', { d: whenTxt(draft.publish_at) }) : mode === 'now' ? t('news_live_done') : t('news_draft_done'));
+    if (ok) { editing = null; draft = null; schedOpen = false; state.render(); }
   };
 }
 
