@@ -1,10 +1,10 @@
 // Public pages: visible to everyone, built only from the safe public data.
-import { t } from './i18n.js?v=202612011116';
-import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202612011116';
-import { newsCard, md, showGalleryFor } from './pages-news.js?v=202612011116';
-import { typeLabel, pct } from './data.js?v=202612011116';
-import { appsCards } from './pages-team.js?v=202612011116';
-import { CONFIG } from './config.js?v=202612011116';
+import { t, getLang } from './i18n.js?v=202612011119';
+import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202612011119';
+import { newsCard, md, showGalleryFor } from './pages-news.js?v=202612011119';
+import { typeLabel, pct } from './data.js?v=202612011119';
+import { appsCards } from './pages-team.js?v=202612011119';
+import { CONFIG } from './config.js?v=202612011119';
 const IG_ICON = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>';
 
 const PUB = () => state.pub || { players: [], results: [], events: [] };
@@ -123,7 +123,7 @@ function aboutBlock(text, players) {
 }
 export function team(el) {
   const { players } = PUB(); const site = PUB().site || {};
-  const about = site.about && site.about.text;
+  const about = site.about && ((getLang() === 'en' && site.about.text_en) || site.about.text); // English text when the site is in English (falls back to German)
   el.innerHTML = `<div class="page-head"><div><h1>${esc(t('meet_team'))}</h1></div>${can('captain') ? `<a class="btn ghost sm" href="#/site">${esc(t('edit'))}</a>` : ''}</div>
     ${about ? aboutBlock(about, players) : ''}
     ${slideshow(site.group_photos)}
