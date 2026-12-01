@@ -1,10 +1,10 @@
 // Public pages: visible to everyone, built only from the safe public data.
-import { t } from './i18n.js?v=202612010904';
-import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202612010904';
-import { newsCard, md, showGalleryFor } from './pages-news.js?v=202612010904';
-import { typeLabel, pct } from './data.js?v=202612010904';
-import { appsCards } from './pages-team.js?v=202612010904';
-import { CONFIG } from './config.js?v=202612010904';
+import { t } from './i18n.js?v=202612011116';
+import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202612011116';
+import { newsCard, md, showGalleryFor } from './pages-news.js?v=202612011116';
+import { typeLabel, pct } from './data.js?v=202612011116';
+import { appsCards } from './pages-team.js?v=202612011116';
+import { CONFIG } from './config.js?v=202612011116';
 const IG_ICON = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>';
 
 const PUB = () => state.pub || { players: [], results: [], events: [] };
@@ -113,11 +113,19 @@ function startRotator(el) {
   run();
 }
 const byName = list => [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'de', { sensitivity: 'base' }));
+// "About us": first paragraph as a lead, the rest as body text, next to a few team facts
+function aboutBlock(text, players) {
+  const html = md(text); const tours = tournaments(); const s = sum(tours);
+  const facts = [[players.filter(p => !p.honorary).length, t('s_players')], [tourCount(tours), t('s_tournaments')], [s.n, t('s_games')]].filter(([n]) => n);
+  return `<section class="about-hero"><div class="about">${html}</div>
+    ${facts.length || CONFIG.INSTAGRAM ? `<aside class="about-facts">${facts.map(([n, l]) => `<div><b class="num">${n}</b><span>${esc(l)}</span></div>`).join('')}
+      ${CONFIG.INSTAGRAM ? `<a class="about-ig" href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener">${IG_ICON.replace(/width="28" height="28"/, 'width="20" height="20"')}<span>@${esc((CONFIG.INSTAGRAM.match(/instagram\.com\/([^/?#]+)/) || [, 'Instagram'])[1])}</span></a>` : ''}</aside>` : ''}</section>`;
+}
 export function team(el) {
   const { players } = PUB(); const site = PUB().site || {};
   const about = site.about && site.about.text;
   el.innerHTML = `<div class="page-head"><div><h1>${esc(t('meet_team'))}</h1></div>${can('captain') ? `<a class="btn ghost sm" href="#/site">${esc(t('edit'))}</a>` : ''}</div>
-    ${about ? `<div class="about">${md(about)}</div>` : ''}
+    ${about ? aboutBlock(about, players) : ''}
     ${slideshow(site.group_photos)}
     <h2 class="sec">${esc(t('profiles'))}</h2>
     <div class="pgrid">${byName(players.filter(p => !p.honorary)).map(p => playerCard(p, true)).join('') || empty()}</div>
