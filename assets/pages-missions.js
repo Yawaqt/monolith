@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011611';
-import { t, getLang } from './i18n.js?v=202612011611';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011611';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011611';
-import qrcode from './qr.js?v=202612011611';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011611';
+import { db, DEMO } from './db.js?v=202612011613';
+import { t, getLang } from './i18n.js?v=202612011613';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011613';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011613';
+import qrcode from './qr.js?v=202612011613';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011613';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -154,6 +154,7 @@ async function finishGame() {
     <label class="lb-chk"><input type="checkbox" name="hist" checked><span>${esc(L('In meine Match History (mit allen Details und Log)', 'Into my match history (with all details and the log)'))}</span></label>
     ${toLog ? `<label class="lb-chk"><input type="checkbox" name="log" checked><span>${esc(L('Auch in den Match-Log des Teams', 'Also into the team match log'))}</span></label>
       <label>${esc(L('Gegner aus dem Team (optional)', 'Opponent from the team (optional)'))}<select name="opp_pid"><option value="">–</option>${mates.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>` : ''}
+    ${kind === 'Tournament' && meta.round && meta.rounds && meta.round < meta.rounds ? `<label class="lb-chk"><input type="checkbox" name="next" checked><span>${esc(L(`Danach gleich Runde ${meta.round + 1} von ${meta.rounds} starten (deine Armee bleibt eingetragen)`, `Then start round ${meta.round + 1} of ${meta.rounds} right away (your army stays filled in)`))}</span></label>` : ''}
     ${toPair ? `<label class="lb-chk"><input type="checkbox" name="pair" checked><span>${esc(L('Ergebnis in die Paarung des Teamturniers eintragen', 'Enter the result into the team tournament pairing'))}</span></label>` : ''}
     ${!team && kind !== 'Casual' ? `<p class="mute small">${esc(L('Nur Teammitglieder schreiben auch in den Match-Log des Teams.', 'Only team members also write to the team match log.'))}</p>` : ''}`, { submit: L('Abschließen', 'Finish') });
   if (!v) return;
@@ -180,8 +181,18 @@ async function finishGame() {
     await db.rpc('mg_finish', { p_token: SH.token, p_done: true, p_history: hid });
     addLog('round', L(`Spiel abgeschlossen – Endstand ${nm('a')} ${total(a)} : ${total(b)} ${nm('b')}`, `Game finished – final score ${nm('a')} ${total(a)} : ${total(b)} ${nm('b')}`)); save(); await push();
     toast(L('Spiel abgeschlossen', 'Game finished') + (hid ? ' · ' + L('in der Match History', 'in match history') : ''));
+    if (v.next && kind === 'Tournament') return nextRound(meta);
     stopShare(); delete M.share; store(M); GAMES = null; LIST = true; missions(curEl); scrollTo(0, 0);
   } catch (e) { toast(t('error') + ': ' + e.message, true); }
+}
+// next game of the same tournament: keep my side (name, army, disposition, painted, secondary mode) and the clock time
+async function nextRound(meta) {
+  const me = M.a; const st = { ...fresh(M.minutes || 90), started: false };
+  Object.assign(st.a, { name: me.name, army: me.army, disp: me.disp, painted: me.painted, mode: me.mode, manual: me.manual });
+  const nm2 = { kind: 'Tournament', tour_id: meta.tour_id, title: meta.title, rounds: meta.rounds, round: Math.min(meta.rounds || 12, (meta.round || 0) + 1) };
+  try { const tk = await db.rpc('mg_create', { p_state: st, p_guest: null, p_meta: nm2 }); await loadGames(); await openGame(tk);
+    toast(L(`Runde ${nm2.round} von ${nm2.rounds} angelegt`, `Round ${nm2.round} of ${nm2.rounds} created`)); }
+  catch (e) { toast(e.message, true); stopShare(); GAMES = null; LIST = true; missions(curEl); }
 }
 // ---------- read-only view of a game (finished games, match history details)
 export function gameDetailHtml(state, meta) {
