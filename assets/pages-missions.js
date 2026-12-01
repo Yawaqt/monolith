@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011628';
-import { t, getLang } from './i18n.js?v=202612011628';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011628';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011628';
-import qrcode from './qr.js?v=202612011628';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011628';
+import { db, DEMO } from './db.js?v=202612011633';
+import { t, getLang } from './i18n.js?v=202612011633';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011633';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011633';
+import qrcode from './qr.js?v=202612011633';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011633';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -423,7 +423,7 @@ export async function missions(el, opts) {
   const player = k => { const s = M[k];
     return `<section class="ms2-card ms2-sv-p" data-side="${k}"><header class="ms2-sv-ph"><span class="ms2-sv-dot ${k}"></span><b>${esc(k === 'a' ? L('Spieler 1', 'Player 1') : L('Spieler 2', 'Player 2'))}</b></header>
       <div class="ms2-sv-f"><label><span>${esc(L('Name', 'Name'))}</span><input data-f="name" maxlength="30" value="${esc(s.name)}"></label>
-        <label><span>${esc(t('army'))}</span><input data-f="army" list="factions" maxlength="60" value="${esc(s.army)}" placeholder="${esc(L('Fraktion wählen …', 'Choose faction …'))}"></label></div>
+        <label><span>${esc(t('army'))}</span><select data-f="army"><option value="">${esc(L('Fraktion wählen …', 'Choose faction …'))}</option>${(s.army && !FACTIONS.includes(s.army) ? [s.army, ...FACTIONS] : FACTIONS).map(f => `<option value="${esc(f)}"${f === s.army ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select></label></div>
       <span class="ms2-l">Force Disposition</span>
       <div class="ms2-disp">${DISPOSITIONS.map(([id, n]) => `<button type="button" data-disp="${k}|${id}" aria-pressed="${s.disp === id}">${esc(n)}</button>`).join('')}</div>
       <span class="ms2-l">${esc(L('Secondary Missions', 'Secondary missions'))}</span>

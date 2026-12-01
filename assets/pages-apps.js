@@ -1,10 +1,10 @@
 // Community apps: paint recipes (everyone), score tracker + chess clock and MathHammer (signed-in guests and up), pairing trainer (admins while in test).
-import { db, DEMO } from './db.js?v=202612011628';
-import { t, getLang } from './i18n.js?v=202612011628';
-import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202612011628';
-import { FACTIONS } from './data.js?v=202612011628';
-import { lightbox } from './pages-news.js?v=202612011628';
-import { MH0, simulate } from './mh-core.js?v=202612011628';
+import { db, DEMO } from './db.js?v=202612011633';
+import { t, getLang } from './i18n.js?v=202612011633';
+import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202612011633';
+import { FACTIONS } from './data.js?v=202612011633';
+import { lightbox } from './pages-news.js?v=202612011633';
+import { MH0, simulate } from './mh-core.js?v=202612011633';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const head = (title, intro, actions = '') => `<div class="page-head"><div><p class="eyebrow"><a href="#/apps">${esc(t('p_apps'))}</a></p><h1>${esc(title)}</h1>${intro ? `<p class="intro">${esc(intro)}</p>` : ''}</div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</div>`;
