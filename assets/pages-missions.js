@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011637';
-import { t, getLang } from './i18n.js?v=202612011637';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011637';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011637';
-import qrcode from './qr.js?v=202612011637';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011637';
+import { db, DEMO } from './db.js?v=202612011641';
+import { t, getLang } from './i18n.js?v=202612011641';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011641';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011641';
+import qrcode from './qr.js?v=202612011641';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011641';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -608,13 +608,26 @@ async function shareDialog(el) {
   if (r) { try { const nt = await db.rpc('mg_rotate', { p_token: SH.token }); SH.token = nt; M.share = nt; } catch (e) { toast(e.message, true); return; } M.linked = false; save(); toast(L('Verbindung getrennt – der alte Link gilt nicht mehr', 'Disconnected – the old link no longer works')); missions(el); }
   else if (SH && SH.later) { SH.later = false; rerender(); }
 }
-async function terrainDialog() {
+// full-screen terrain view; the picture is turned back against the phone's rotation so it stays aligned with the table
+function terrainDialog() {
   const l = lays().find(x => x.n === M.layout); if (!l) return;
-  await modal(`${L('Terrain', 'Terrain')} · Layout ${l.n}`, `<div class="ms2-tv"><label class="ms2-tv-t"><input type="checkbox" data-meas checked><span>${esc(L('Maße anzeigen', 'Show measurements'))}</span></label>
-    <div class="ms2-tv-img"><img src="${l.meas}" alt="Layout ${l.n}"></div>
-    <p class="mute small">${esc(`${M.a.name}: ${(DISPOSITIONS.find(d => d[0] === M.a.disp) || [, ''])[1]} · ${M.b.name}: ${(DISPOSITIONS.find(d => d[0] === M.b.disp) || [, ''])[1]}`)}<br>Layouts: <a href="${LAYOUT_SRC}" target="_blank" rel="noopener">GDM 2026</a> · Battlemaster</p></div>`,
-    { submit: L('Schließen', 'Close'), single: true, wide: true,
-      onOpen: f => { const cb = f.querySelector('[data-meas]'), im = f.querySelector('.ms2-tv-img img'); cb.onchange = () => { im.src = cb.checked ? l.meas : l.img; }; } });
+  const dn = id => (DISPOSITIONS.find(d => d[0] === id) || [, ''])[1];
+  const ov = document.createElement('div'); ov.className = 'tv-full'; ov.setAttribute('role', 'dialog');
+  ov.innerHTML = `<div class="tv-bar"><b>Layout ${l.n}</b><label class="tv-meas"><input type="checkbox" checked><span>${esc(L('Maße', 'Measurements'))}</span></label><button type="button" class="tv-x" aria-label="${esc(L('Schließen', 'Close'))}">✕</button></div>
+    <div class="tv-stage"><img src="${l.meas}" alt="Layout ${l.n}"></div>
+    <div class="tv-foot">${esc(`${M.a.name}: ${dn(M.a.disp)} · ${M.b.name}: ${dn(M.b.disp)}`)} · Layouts: GDM 2026 · Battlemaster</div>`;
+  document.body.appendChild(ov); document.body.classList.add('tv-on');
+  const img = ov.querySelector('img'), stage = ov.querySelector('.tv-stage');
+  const angle = () => { const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0); return ((a % 360) + 360) % 360; };
+  const base = angle(); // the orientation when the view was opened is "upright"
+  const fit = () => { const d = (angle() - base + 360) % 360; const side = d === 90 || d === 270; const w = stage.clientWidth, h = stage.clientHeight;
+    img.style.maxWidth = (side ? h : w) + 'px'; img.style.maxHeight = (side ? w : h) + 'px'; img.style.transform = `rotate(${-d}deg)`; };
+  const onRot = () => setTimeout(fit, 120);
+  ov.querySelector('input').onchange = e => { img.src = e.target.checked ? l.meas : l.img; };
+  const close = () => { window.removeEventListener('resize', onRot); window.removeEventListener('orientationchange', onRot); if (screen.orientation) screen.orientation.removeEventListener('change', onRot); ov.remove(); document.body.classList.remove('tv-on'); };
+  ov.querySelector('.tv-x').onclick = close;
+  window.addEventListener('resize', onRot); window.addEventListener('orientationchange', onRot); if (screen.orientation) screen.orientation.addEventListener('change', onRot);
+  img.onload = fit; fit();
 }
 function bigClock() {
   const half = k => { const s = M[k]; const run = M.active === k;

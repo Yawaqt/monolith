@@ -1,10 +1,10 @@
 // List builder (admins, in test): build army lists from Wahapedia datasheets and Munitorum Field Manual points.
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { db, DEMO } from './db.js?v=202612011637';
-import { getLang } from './i18n.js?v=202612011637';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612011637';
-import { SIZES, DISPOSITIONS, factionList, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612011637';
+import { db, DEMO } from './db.js?v=202612011641';
+import { getLang } from './i18n.js?v=202612011641';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612011641';
+import { SIZES, DISPOSITIONS, factionList, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612011641';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
