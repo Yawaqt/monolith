@@ -1,21 +1,21 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612011626';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612011626';
-import { t, setLang, getLang } from './i18n.js?v=202612011626';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612011626';
-import * as T from './pages-team.js?v=202612011626';
-import * as A from './pages-analysis.js?v=202612011626';
-import * as P from './pages-public.js?v=202612011626';
-import * as TE from './pages-teams.js?v=202612011626';
-import { FACTIONS } from './data.js?v=202612011626';
-import * as SITE from './pages-site.js?v=202612011626';
-import * as H from './pages-history.js?v=202612011626';
-import * as LG from './pages-legal.js?v=202612011626';
-import * as AP from './pages-apps.js?v=202612011626';
-import * as MS from './pages-missions.js?v=202612011626';
-import * as LB from './pages-listbuilder.js?v=202612011626';
-import * as AG from './pages-agenda.js?v=202612011626';
-import * as N from './pages-news.js?v=202612011626';
+import { CONFIG } from './config.js?v=202612011628';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612011628';
+import { t, setLang, getLang } from './i18n.js?v=202612011628';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612011628';
+import * as T from './pages-team.js?v=202612011628';
+import * as A from './pages-analysis.js?v=202612011628';
+import * as P from './pages-public.js?v=202612011628';
+import * as TE from './pages-teams.js?v=202612011628';
+import { FACTIONS } from './data.js?v=202612011628';
+import * as SITE from './pages-site.js?v=202612011628';
+import * as H from './pages-history.js?v=202612011628';
+import * as LG from './pages-legal.js?v=202612011628';
+import * as AP from './pages-apps.js?v=202612011628';
+import * as MS from './pages-missions.js?v=202612011628';
+import * as LB from './pages-listbuilder.js?v=202612011628';
+import * as AG from './pages-agenda.js?v=202612011628';
+import * as N from './pages-news.js?v=202612011628';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -40,7 +40,7 @@ const ROUTES = Object.fromEntries([
   ['score', { label: 'app_score', min: 'guest', fn: AP.score, pub: true }],
   ['mathhammer', { label: 'app_mathhammer', min: 'guest', fn: AP.mathhammer, pub: true }],
   ['pairtrain', { label: 'app_pairtrain', min: 'admin', fn: AP.pairtrain, pub: true }],
-  ['missions', { label: 'app_missions', min: 'admin', fn: MS.missions, pub: true }],
+  ['missions', { label: 'app_missions', min: 'tracker', fn: MS.missions, pub: true }],
   ['agenda', { label: 'nav_agenda', min: 'agenda', fn: el => AG.agenda(el) }],
   ['listbuilder', { label: 'app_listbuilder', min: 'admin', fn: el => LB.listbuilder(el), pub: true }],
 ]);
@@ -91,7 +91,7 @@ function header() {
   let fab2 = $('#fab2');
   if (!fab2) { fab2 = document.createElement('button'); fab2.id = 'fab2'; fab2.className = 'fab fab2'; fab2.type = 'button'; document.body.appendChild(fab2); fab2.onclick = () => MS.startNew(); }
   fab2.innerHTML = `<span aria-hidden="true">▶</span> ${esc(t('mg_new_btn'))}`;
-  fab2.hidden = !(signed && can('admin')) || r === 'login' || r.startsWith('live/') || r.startsWith('game/') || r.startsWith('listbuilder') || r.startsWith('agenda') || ['missions', 'score', 'mathhammer', 'pairtrain', 'recipes'].includes(r);
+  fab2.hidden = !(signed && can('tracker')) || r === 'login' || r.startsWith('live/') || r.startsWith('game/') || r.startsWith('listbuilder') || r.startsWith('agenda') || ['missions', 'score', 'mathhammer', 'pairtrain', 'recipes'].includes(r);
   requestAnimationFrame(() => { fab2.style.right = fab.hidden ? '' : `calc(max(18px, env(safe-area-inset-right)) + ${fab.offsetWidth + 10}px)`; });
   const fl = ([k, l]) => `<a href="#/${k}"${r === k ? ' aria-current="page"' : ''}>${esc(t(l))}</a>`;
   $('.foot-in').innerHTML = `<div class="foot-brand"><a href="#/home" class="lockup" aria-label="Monolith 40k"><img src="assets/logo-mark-light.svg" alt="" width="130" height="250"><span class="wm">MONOLITH</span></a>
@@ -108,7 +108,7 @@ function bottomBar() {
   document.body.classList.toggle('has-bbar', !!show);
   if (!show) { if (bar) bar.hidden = true; return; }
   if (!bar) { bar = document.createElement('nav'); bar.id = 'bbar'; bar.className = 'bbar'; document.body.appendChild(bar);
-    bar.addEventListener('click', async e => { if (e.target.closest('[data-bplus]')) { e.preventDefault(); if (!can('admin')) return T.quickResult();
+    bar.addEventListener('click', async e => { if (e.target.closest('[data-bplus]')) { e.preventDefault(); if (!can('tracker')) return T.quickResult();
       const v = await modal(t('bplus_title'), `<input type="hidden" name="pk" value=""><div class="bplus-pick"><button type="button" class="btn primary" data-pk="res">+ ${esc(t('quick_btn'))}</button><button type="button" class="btn ghost" data-pk="game">▶ ${esc(t('mg_new_btn'))}</button></div>`, { submit: t('cancel'), single: true, onOpen: f => f.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => { f.pk.value = b.dataset.pk; f.requestSubmit(); }) });
       if (v && v.pk === 'res') T.quickResult(); else if (v && v.pk === 'game') MS.startNew(); } if (e.target.closest('[data-bmore]')) { e.preventDefault(); document.body.classList.toggle('more-open'); } if (e.target.closest('.more-sheet a')) document.body.classList.remove('more-open'); }); }
   bar.hidden = false; bar.setAttribute('aria-label', t('portal'));

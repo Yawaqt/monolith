@@ -1,10 +1,10 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202612011626';
-import { db, DEMO } from './db.js?v=202612011626';
-import { t } from './i18n.js?v=202612011626';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202612011626';
-import { resetHistory } from './pages-history.js?v=202612011626';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612011626';
+import { CONFIG } from './config.js?v=202612011628';
+import { db, DEMO } from './db.js?v=202612011628';
+import { t } from './i18n.js?v=202612011628';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202612011628';
+import { resetHistory } from './pages-history.js?v=202612011628';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612011628';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -97,7 +97,7 @@ export function appsCards() {
   return `<div id="mg-invites"></div><div class="apps">
     <a class="app-card" href="apps/collection/"><div class="app-ico" aria-hidden="true">${ICON_LIST}</div><div><h3>${esc(t('nav_collection'))}</h3><p>${esc(t('collection_desc'))}</p><span class="btn primary sm">${esc(t('open_app'))}</span></div></a>
     <a class="app-card" href="#/history"><div class="app-ico" aria-hidden="true">${ICON_CHART}</div><div><h3>${esc(t('nav_history'))}</h3><p>${esc(t('history_desc'))}</p><span class="btn primary sm">${esc(t('open_app'))}</span></div></a>
-    ${[['score', 'app_score', 'score_desc', 'guest'], ['mathhammer', 'app_mathhammer', 'mathhammer_desc', 'guest'], ['missions', 'app_missions', 'missions_desc', 'admin'], ['pairtrain', 'app_pairtrain', 'pairtrain_desc', 'admin'], ['listbuilder', 'app_listbuilder', 'listbuilder_desc', 'admin']].filter(x => x[3] === 'guest' || can(x[3])).map(([r, n, d, min]) => `<a class="app-card" href="#/${r}"><div class="app-ico" aria-hidden="true">${ICON_LAB}</div><div><h3>${esc(t(n))}${min === 'admin' ? ` <span class="tag">${esc(t('admin_test'))}</span>` : ''}</h3><p>${esc(t(d))}</p><span class="btn primary sm">${esc(t('open_app'))}</span></div></a>`).join('')}
+    ${[['score', 'app_score', 'score_desc', 'guest'], ['mathhammer', 'app_mathhammer', 'mathhammer_desc', 'guest'], ['missions', 'app_missions', 'missions_desc', 'tracker'], ['pairtrain', 'app_pairtrain', 'pairtrain_desc', 'admin'], ['listbuilder', 'app_listbuilder', 'listbuilder_desc', 'admin']].filter(x => x[3] === 'guest' || can(x[3])).map(([r, n, d, min]) => `<a class="app-card" href="#/${r}"><div class="app-ico" aria-hidden="true">${ICON_LAB}</div><div><h3>${esc(t(n))}${min === 'admin' ? ` <span class="tag">${esc(t('admin_test'))}</span>` : ''}</h3><p>${esc(t(d))}</p><span class="btn primary sm">${esc(t('open_app'))}</span></div></a>`).join('')}
     <div class="app-card soon"><div class="app-ico" aria-hidden="true">+</div><div><h3>${esc(t('more_apps'))}</h3><p>${esc(t('more_apps_desc'))}</p></div></div></div>`;
 }
 const ICON_BRUSH = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4l6 6-8 8-6-6z"/><path d="M6 12l-3 3c-1 1 0 3 1 4s3 2 4 1l3-3"/></svg>';

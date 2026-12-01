@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011626';
-import { t, getLang } from './i18n.js?v=202612011626';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011626';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011626';
-import qrcode from './qr.js?v=202612011626';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011626';
+import { db, DEMO } from './db.js?v=202612011628';
+import { t, getLang } from './i18n.js?v=202612011628';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011628';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011628';
+import qrcode from './qr.js?v=202612011628';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011628';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -487,7 +487,7 @@ export async function missions(el, opts) {
         ${s.painted ? `<span class="ms2-painted">${esc(L('Bemalt', 'Painted'))} <b>+10</b></span>` : ''}</section></div>`; };
   const trow = s => `<tr><td><b>${esc(s.name || '–')}</b></td>${[1, 2, 3, 4, 5].map(n => `<td class="r num${r === n ? ' cur' : ''}">${Math.min(P_ROUND, primRound(s, n))}<span class="mute">+</span>${Math.min(S_ROUND, secRound(s, n))}</td>`).join('')}<td class="r num">${sum(s.prim.filter(e => e.end))}</td><td class="r num"><b>${total(s)}</b></td></tr>`;
   const eyebrow = `<datalist id="factions">${FACTIONS.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
-    <p class="eyebrow ms2-eyebrow">${SH && SH.guest ? `${esc(t('app_missions'))} · ${esc(L('Geteiltes Spiel', 'Shared game'))}${SH.names && SH.names.a ? ` ${esc(L('von', 'by'))} ${esc(SH.names.a)}` : ''}` : `<a href="#/apps">← ${esc(t('p_apps'))}</a> · ${esc(t('app_missions'))} <span class="tag">${esc(t('admin_test'))}</span> ${LIST ? '' : `<span class="ms2-cloud${SH && !SH.err ? '' : ' off'}">${esc(SH && !SH.err ? L('☁ am Konto gespeichert', '☁ saved to your account') : L('nur auf diesem Gerät', 'this device only'))}</span>`}`}</p>
+    <p class="eyebrow ms2-eyebrow">${SH && SH.guest ? `${esc(t('app_missions'))} · ${esc(L('Geteiltes Spiel', 'Shared game'))}${SH.names && SH.names.a ? ` ${esc(L('von', 'by'))} ${esc(SH.names.a)}` : ''}` : `<a href="#/apps">← ${esc(t('p_apps'))}</a> · ${esc(t('app_missions'))} <span class="tag">Beta</span> ${LIST ? '' : `<span class="ms2-cloud${SH && !SH.err ? '' : ' off'}">${esc(SH && !SH.err ? L('☁ am Konto gespeichert', '☁ saved to your account') : L('nur auf diesem Gerät', 'this device only'))}</span>`}`}</p>
     ${SH && SH.guest ? '' : `<div class="ms2-gbar"><button type="button" class="ms2-games main" data-games><span>☰ ${esc(L('Meine Spiele', 'My games'))}</span>${GAMES && GAMES.filter(g => !g.done).length > 1 ? `<i>${GAMES.filter(g => !g.done).length} ${esc(L('offen', 'open'))}</i>` : ''}</button>${LIST ? '' : `<button type="button" class="ms2-games" data-newgame>+ ${esc(L('Neues Spiel', 'New game'))}</button>`}${!LIST && M.meta && M.meta.kind ? `<span class="ms2-meta">${esc(metaLine(M.meta))}</span>` : ''}</div>`}`;
   if (LIST && !(SH && SH.guest)) { M.big = false; document.body.classList.remove('sc-big-on'); el.innerHTML = eyebrow + listView(); }
   else if (!M.started || M.setup) { M.big = false; document.body.classList.remove('sc-big-on'); el.innerHTML = eyebrow + setupView(); }

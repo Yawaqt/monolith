@@ -106,3 +106,11 @@ $function$;
 
 -- a personal tournament can come from a calendar event (singles tournament)
 alter table public.tournaments add column if not exists event_id bigint references public.events(id) on delete set null;
+
+-- the mission tracker is open for admins and for team members whose account is linked to a player
+create or replace function public.can_track() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.has_role('admin') or (public.has_role('team') and public.my_player() is not null);
+$$;
+grant execute on function public.can_track() to authenticated;
+-- mg_create, mg_people and mission_texts check can_track() instead of the admin role (see migration mission_tracker_for_team)
