@@ -1,5 +1,5 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202612011645';
+import { CONFIG } from './config.js?v=202612011726';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news', 'training_seats'];
@@ -144,7 +144,7 @@ const demo = {
         pages: [['home', .34], ['team', .18], ['results', .14], ['news', .12], ['history', .08], ['apps', .06], ['upcoming', .05], ['gallery', .03]].map(([path, f]) => ({ path, views: Math.round(tv * f) })),
         refs: [{ ref: 'instagram.com', views: Math.round(tv * .12) }, { ref: 'google.com', views: Math.round(tv * .05) }, { ref: 'bestcoastpairings.com', views: Math.round(tv * .02) }],
         devices: { mobile: Math.round(tv * .72), desktop: Math.round(tv * .28) } }; }
-    if (name === 'public_players') return P.filter(p => p.active).sort((a, b) => a.sort - b.sort).map(p => ({ name: p.name, sort: p.sort, armies: tourArmies(T.matches || [], p.id), photo_url: p.photo_url || null, fav_army: p.fav_army || null, bio: p.bio || null, honorary: !!p.honorary }));
+    if (name === 'public_players') return P.filter(p => p.active).sort((a, b) => a.sort - b.sort).map(p => ({ name: p.name, sort: p.sort, armies: tourArmies(T.matches || [], p.id), photo_url: p.photo_url || null, fav_army: p.fav_army || null, bio: p.bio || null, honorary: !!p.honorary, title: p.title || null }));
     if (name === 'public_results') {
       const by = new Map();
       const rows = []; for (const m of T.matches || []) { rows.push({ ...m, pid: m.player_id }); if (m.opp_player_id) rows.push({ ...m, pid: m.opp_player_id, our_score: m.opp_score, opp_score: m.our_score }); }

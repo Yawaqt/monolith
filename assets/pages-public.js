@@ -1,10 +1,10 @@
 // Public pages: visible to everyone, built only from the safe public data.
-import { t, getLang } from './i18n.js?v=202612011645';
-import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202612011645';
-import { newsCard, md, showGalleryFor } from './pages-news.js?v=202612011645';
-import { typeLabel, pct } from './data.js?v=202612011645';
-import { appsCards } from './pages-team.js?v=202612011645';
-import { CONFIG } from './config.js?v=202612011645';
+import { t, getLang } from './i18n.js?v=202612011726';
+import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202612011726';
+import { newsCard, md, showGalleryFor } from './pages-news.js?v=202612011726';
+import { typeLabel, pct } from './data.js?v=202612011726';
+import { appsCards } from './pages-team.js?v=202612011726';
+import { CONFIG } from './config.js?v=202612011726';
 const IG_ICON = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>';
 
 const PUB = () => state.pub || { players: [], results: [], events: [] };
@@ -25,7 +25,7 @@ function playerCard(p, full = false) {
   if (!full) return `<article class="pcard"><div class="pcard-top">${photo}<div><h3>${esc(p.name)}</h3></div></div>${p.armies.length ? armies : ''}</article>`;
   // Profile sheet: every field is always shown, empty ones with a dash
   const empty = `<span class="mute">–</span>`;
-  return `<article class="pcard sheet"><div class="pcard-top">${photo}<h3>${esc(p.name)}</h3></div>
+  return `<article class="pcard sheet"><div class="pcard-top">${photo}<div><h3>${esc(p.name)}</h3>${p.title ? `<p class="ptitle">${esc(p.title)}</p>` : ''}</div></div>
     <dl class="sheet-dl">
       <dt>${esc(t('fav_army'))}</dt><dd>${p.fav_army ? `<b>${esc(p.fav_army)}</b>` : empty}</dd>
       <dt>${esc(t('played_at_tours'))}</dt><dd>${armies}</dd>

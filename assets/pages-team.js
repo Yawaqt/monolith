@@ -1,10 +1,10 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202612011645';
-import { db, DEMO } from './db.js?v=202612011645';
-import { t } from './i18n.js?v=202612011645';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202612011645';
-import { resetHistory } from './pages-history.js?v=202612011645';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612011645';
+import { CONFIG } from './config.js?v=202612011726';
+import { db, DEMO } from './db.js?v=202612011726';
+import { t } from './i18n.js?v=202612011726';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202612011726';
+import { resetHistory } from './pages-history.js?v=202612011726';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612011726';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -143,6 +143,7 @@ async function editPlayer(p) {
   const slots = [0, 1, 2, 3, 4].map(i => p.armies[i] || { army: '', d1: '', d2: '' });
   const body = `${can('captain') ? `<div class="grid2"><label>${esc(t('player'))}<input name="name" required maxlength="40" value="${esc(p.name)}"></label>
       <label>${esc(t('position'))}<input name="sort" type="number" min="0" max="99" value="${esc(p.sort)}"></label></div>
+      <label>${esc(t('ptitle'))}<input name="title" maxlength="40" placeholder="${esc(t('ptitle_ph'))}" value="${esc(p.title || '')}"></label>
       <label class="check"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}> ${esc(t('active'))}</label>` : ''}
     <div class="photo-edit"><span class="avatar lg" data-pv>${safeImg(p.photo_url) ? `<img src="${esc(safeImg(p.photo_url))}" alt="${esc(p.name)}" loading="lazy" decoding="async">` : esc((p.name || '?').slice(0, 1))}</span>
       <div><b>${esc(t('photo'))}</b><p class="mute small">${esc(t('photo_hint'))}</p><label class="btn ghost sm file">${esc(t('photo_pick'))}<input type="file" accept="image/*" data-photo hidden></label>
@@ -167,7 +168,7 @@ async function editPlayer(p) {
   const patch = { armies, bcp_url: bcp || null, fav_army: r.fav_army || null, bio: (r.bio || '').trim() || null };
   if (r.photo_remove) patch.photo_url = null;
   if (photo) { try { toast(t('uploading')); patch.photo_url = await db.upload(`players/${p.id || 'new'}-${Date.now()}.jpg`, photo); } catch (err) { return toast(t('error') + ': ' + err.message, true); } }
-  if (can('captain')) Object.assign(patch, { name: r.name.trim(), sort: +r.sort || 0, active: !!r.active });
+  if (can('captain')) Object.assign(patch, { name: r.name.trim(), sort: +r.sort || 0, active: !!r.active, title: (r.title || '').trim() || null });
   await act(() => isNew ? db.insert('players', patch) : db.update('players', { id: p.id }, patch), ['players']);
 }
 
