@@ -1,7 +1,7 @@
 // News: public blog pages and the editor for members (Team role and above).
-import { db } from './db.js?v=202612011129';
-import { t, getLang } from './i18n.js?v=202612011129';
-import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById } from './core.js?v=202612011129';
+import { db } from './db.js?v=202612011207';
+import { t, getLang } from './i18n.js?v=202612011207';
+import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById } from './core.js?v=202612011207';
 
 const D = () => state.data;
 const PUBN = () => (state.pub && state.pub.news) || [];
@@ -44,7 +44,8 @@ export const pubDate = n => n.publish_at || n.created_at;
 const isScheduled = n => !!n.published && !!n.publish_at && new Date(n.publish_at) > new Date();
 const whenTxt = iso => new Date(iso).toLocaleString(getLang() === 'de' ? 'de-AT' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const statusTag = n => !n.published ? `<span class="tag">${esc(t('news_draft'))}</span>` : isScheduled(n) ? `<span class="tag sched">🕒 ${esc(t('news_sched_for', { d: whenTxt(n.publish_at) }))}</span>` : '';
-const byline = n => `${esc(longDate(pubDate(n)))}${n.author_name ? ' · ' + esc(n.author_name) : ''}`;
+// public pages show only the date; the editor list also shows who wrote it
+const byline = (n, author) => `${esc(longDate(pubDate(n)))}${author && n.author_name ? ' · ' + esc(n.author_name) : ''}`;
 
 const firstImg = n => safeImg(n.cover_url) || (n.images || []).map(safeImg).find(Boolean) || '';
 export const newsCard = n => `<a class="ncard" href="#/news/${n.id}">${firstImg(n) ? `<img class="ncard-img" src="${esc(firstImg(n))}" alt="" loading="lazy">` : ''}<div class="ncard-b"><p class="mute small"><span class="cat cat-${catKey(n.category)}">${esc(catLabel(n.category || 'News'))}</span> ${byline(n)}</p><h3>${esc(n.title)}</h3><p>${esc(excerpt(n.body))}</p></div></a>`;
@@ -83,7 +84,7 @@ export function editor(el) {
   if (editing != null) return form(el);
   const items = (D().news || []).slice().sort((a, b) => String(pubDate(b)).localeCompare(String(pubDate(a))));
   el.innerHTML = pageHead(t('nav_newsedit'), t('news_edit_intro'), `<button class="btn primary" data-new>${esc(t('news_new'))}</button>`) +
-    `<section class="card">${items.length ? `<ul class="list">${items.map(n => `<li><span>${safeImg(n.cover_url) ? `<img class="nthumb" src="${esc(safeImg(n.cover_url))}" alt="" loading="lazy" decoding="async">` : ''}<span><b>${esc(n.title)}</b> ${statusTag(n)}<br><small class="mute">${byline(n)}</small></span></span>
+    `<section class="card">${items.length ? `<ul class="list">${items.map(n => `<li><span>${safeImg(n.cover_url) ? `<img class="nthumb" src="${esc(safeImg(n.cover_url))}" alt="" loading="lazy" decoding="async">` : ''}<span><b>${esc(n.title)}</b> ${statusTag(n)}<br><small class="mute">${byline(n, true)}</small></span></span>
       <span class="nowrap"><a class="icon" href="#/news/${n.id}" aria-label="${esc(t('news_view'))}">👁</a>${canEdit(n) ? `<button class="icon" data-edit="${n.id}" aria-label="${esc(t('edit'))}">✎</button><button class="icon" data-del="${n.id}" aria-label="${esc(t('delete'))}">🗑</button>` : ''}</span></li>`).join('')}</ul>` : empty(t('news_none'))}</section>`;
   el.onclick = async e => {
     if (e.target.closest('[data-new]')) { editing = 'new'; draft = null; return state.render(); }
