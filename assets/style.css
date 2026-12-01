@@ -946,3 +946,11 @@ label.ms2-pk input{width:20px!important;height:20px;min-height:0;margin:0;accent
 .ms2-tv{display:flex;flex-direction:column;gap:10px}label.ms2-tv-t{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;margin:0;font-weight:600}label.ms2-tv-t input{width:20px!important;height:20px;min-height:0;margin:0}
 .ms2-tv-img{display:block;background:var(--soft);border-radius:12px;overflow:hidden}.ms2-tv-img img{width:100%;height:auto;display:block;max-height:70vh;object-fit:contain}
 @media (max-width:900px){.ms2-nav .ms2-link{flex:1 1 auto;flex-basis:auto;order:-2}.ms2-nav .ms2-logb{order:-1;flex:none}.ms2-nav .ms2-who-sel{flex:1 1 52%;min-width:150px}}
+/* mission tracker – round confirmations */
+.ms2-cf{border:1.5px solid var(--green);background:var(--green-bg);border-radius:16px;padding:12px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
+.ms2-cf.req{border-color:var(--amber);background:var(--amber-bg)}
+.ms2-cf-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.ms2-cf-h b{font-size:15px}.ms2-cf-h span{font-size:13px;color:var(--ink2);font-weight:700}
+.ms2-cf ul{margin:0;padding-left:18px;font-size:13px}.ms2-cf p{margin:0}
+.ms2-cf-cs{display:flex;gap:6px;flex-wrap:wrap}.ms2-cf-c{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:#fff;color:var(--mute)}.ms2-cf-c.ok{background:var(--green);color:#fff}
+.ms2-cf-a{display:flex;gap:8px;flex-wrap:wrap}
+.mlog-confirm{border-left-color:var(--green);background:var(--green-bg)}

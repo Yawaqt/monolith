@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011526';
-import { t, getLang } from './i18n.js?v=202612011526';
-import { state, esc, opts, toast, modal } from './core.js?v=202612011526';
-import { FACTIONS } from './data.js?v=202612011526';
-import qrcode from './qr.js?v=202612011526';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011526';
+import { db, DEMO } from './db.js?v=202612011538';
+import { t, getLang } from './i18n.js?v=202612011538';
+import { state, esc, opts, toast, modal } from './core.js?v=202612011538';
+import { FACTIONS } from './data.js?v=202612011538';
+import qrcode from './qr.js?v=202612011538';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011538';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -26,6 +26,14 @@ const J = v => JSON.stringify(v);
 function merge3(base, mine, theirs) {
   const pick = (b, m, t) => J(m) !== J(b) ? m : t; const out = {};
   for (const k of new Set([...Object.keys(mine || {}), ...Object.keys(theirs || {})])) {
+    if (k === 'conf' || k === 'req') { const b0 = (base || {})[k] || {}, m0 = mine[k] || {}, t0 = theirs[k] || {}; const o = {};
+      for (const r of new Set([...Object.keys(m0), ...Object.keys(t0), ...Object.keys(b0)])) {
+        let v;
+        if (k === 'conf' && (m0[r] || t0[r])) { v = {}; for (const sd of ['a', 'b']) { const x = pick((b0[r] || {})[sd], (m0[r] || {})[sd], (t0[r] || {})[sd]); if (x) v[sd] = x; } }
+        else v = pick(b0[r], m0[r], t0[r]);
+        if (v && (k !== 'conf' || Object.keys(v).length)) o[r] = v;
+      }
+      out[k] = o; continue; }
     if (k === 'log') { const m = new Map(); for (const e of [...(theirs.log || []), ...(mine.log || [])]) m.set(e.id, e); out.log = [...m.values()].sort((x, y) => x.t - y.t).slice(-400); continue; }
     if ((k === 'a' || k === 'b') && mine[k] && theirs[k]) { const o = {}; const bk = (base || {})[k] || {}; for (const kk of new Set([...Object.keys(mine[k]), ...Object.keys(theirs[k])])) o[kk] = pick(bk[kk], mine[k][kk], theirs[k][kk]); out[k] = o; }
     else out[k] = pick((base || {})[k], mine[k], theirs[k]);
@@ -136,13 +144,59 @@ function addLog(kind, m, side) {
   (M.log ||= []).push({ id: Math.random().toString(36).slice(2, 10), t: Date.now(), r: M.round, by: SH ? SH.side : '', k: kind, m, ...(side ? { s: side } : {}), ...(late ? { late: true } : {}) });
   if (M.log.length > 400) M.log = M.log.slice(-400);
 }
+// ---------- rounds confirmed by both players (only for connected games): a confirmed round is locked –
+// a later change unlocks it again and becomes a request the other player accepts or rejects. Nothing ever blocks the game:
+// a player can also confirm on the other phone (e.g. empty battery), which the log records.
+const confOn = () => !!(SH && (SH.guest || M.linked));
+const meSide = () => (SH ? SH.side : 'a');
+const otherSide = k => (k === 'a' ? 'b' : 'a');
+const locked = r => { const c = (M.conf || {})[r]; return !!(c && c.a && c.b); };
+const snapRound = r => JSON.parse(JSON.stringify({ a: { prim: M.a.prim.filter(e => e.r === r), sec: M.a.sec.filter(e => e.r === r) }, b: { prim: M.b.prim.filter(e => e.r === r), sec: M.b.sec.filter(e => e.r === r) } }));
+function touchRound(r, desc) {
+  if (!confOn()) return; const c = (M.conf || {})[r]; if (!c) return;
+  const me = meSide(), ot = otherSide(me);
+  if (c.a && c.b) { M.req ||= {}; if (!M.req[r]) M.req[r] = { by: me, t: Date.now(), items: [], snap: snapRound(r), conf: JSON.parse(JSON.stringify(c)) }; M.req[r].items.push(desc); }
+  if (c[ot]) { delete c[ot]; M.conf = { ...M.conf, [r]: { ...c } }; }
+}
+function confirmRound(r, side, here) {
+  M.conf = { ...(M.conf || {}), [r]: { ...((M.conf || {})[r] || {}), [side]: { t: Date.now(), dev: meSide() } } };
+  addLog('confirm', here ? L(`${nm(side)} bestätigt Runde ${r} (am Gerät von ${nm(meSide())})`, `${nm(side)} confirms round ${r} (on the device of ${nm(meSide())})`) : L(`${nm(side)} bestätigt Runde ${r} – Stand ${nm('a')} ${cumAfter(M.a, r)} : ${cumAfter(M.b, r)} ${nm('b')}`, `${nm(side)} confirms round ${r} – score ${nm('a')} ${cumAfter(M.a, r)} : ${cumAfter(M.b, r)} ${nm('b')}`), side);
+}
+function decide(r, accept, side, here) {
+  const q = (M.req || {})[r]; if (!q) return;
+  if (accept) { M.conf = { ...(M.conf || {}), [r]: { ...((M.conf || {})[r] || {}), [side]: { t: Date.now(), dev: meSide() } } }; addLog('confirm', L(`${nm(side)} nimmt die Änderung an Runde ${r} an${here ? ` (am Gerät von ${nm(meSide())})` : ''}`, `${nm(side)} accepts the change to round ${r}${here ? ` (on the device of ${nm(meSide())})` : ''}`), side); }
+  else { for (const k of ['a', 'b']) { M[k].prim = M[k].prim.filter(e => e.r !== +r).concat(q.snap[k].prim); M[k].sec = M[k].sec.filter(e => e.r !== +r).concat(q.snap[k].sec); }
+    M.conf = { ...(M.conf || {}), [r]: q.conf }; addLog('edit', L(`${nm(side)} lehnt die Änderung an Runde ${r} ab – bestätigter Stand wiederhergestellt${here ? ` (am Gerät von ${nm(meSide())})` : ''}`, `${nm(side)} rejects the change to round ${r} – confirmed score restored${here ? ` (on the device of ${nm(meSide())})` : ''}`), side); }
+  const rq = { ...M.req }; delete rq[r]; M.req = rq;
+}
+// the banners shown above the cards: open requests first, then the oldest finished round that is not confirmed by both
+function confBanner() {
+  if (!confOn() || !M.started) return '';
+  const me = meSide(), ot = otherSide(me), out = [];
+  for (const [r, q] of Object.entries(M.req || {})) {
+    const mine = q.by === me; const decider = otherSide(q.by);
+    out.push(`<section class="ms2-cf req"><div class="ms2-cf-h"><b>${esc(L(`Runde ${r} nachträglich geändert`, `Round ${r} changed afterwards`))}</b><span>${esc(L(`von ${nm(q.by)}`, `by ${nm(q.by)}`))}</span></div>
+      <ul>${q.items.slice(-6).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${mine ? `<p class="small">${esc(L(`Wartet auf ${nm(decider)}.`, `Waiting for ${nm(decider)}.`))}</p><div class="ms2-cf-a"><button type="button" class="btn ghost sm" data-dec="${r}|0|${q.by}">${esc(L('Änderung zurückziehen', 'Withdraw change'))}</button><button type="button" class="btn ghost sm" data-dec="${r}|1|${decider}|here">${esc(L(`${nm(decider)} nimmt hier an`, `${nm(decider)} accepts here`))}</button></div>`
+        : `<div class="ms2-cf-a"><button type="button" class="btn primary sm" data-dec="${r}|1|${me}">${esc(L('Annehmen', 'Accept'))}</button><button type="button" class="btn ghost sm danger-text" data-dec="${r}|0|${me}">${esc(L('Ablehnen', 'Reject'))}</button></div>`}</section>`);
+  }
+  const last = M.round === 5 ? 5 : M.round - 1;
+  for (let r = 1; r <= last; r++) { const c = (M.conf || {})[r] || {}; if ((M.req || {})[r] || (c.a && c.b)) continue;
+    const chip = k => `<span class="ms2-cf-c${c[k] ? ' ok' : ''}">${esc(nm(k))} ${c[k] ? '✓' : '…'}</span>`;
+    out.push(`<section class="ms2-cf"><div class="ms2-cf-h"><b>${esc(r === 5 && M.round === 5 ? L('Endstand bestätigen', 'Confirm final score') : L(`Runde ${r} abschließen`, `Close round ${r}`))}</b><span class="num">${cumAfter(M.a, r)} : ${cumAfter(M.b, r)}</span></div>
+      <div class="ms2-cf-cs">${chip('a')}${chip('b')}</div>
+      <div class="ms2-cf-a">${!c[me] ? `<button type="button" class="btn primary sm" data-conf="${r}|${me}">${esc(L(`Ich bestätige Runde ${r}`, `I confirm round ${r}`))}</button>` : ''}${!c[ot] ? `<button type="button" class="btn ghost sm" data-conf="${r}|${ot}|here">${esc(L(`${nm(ot)} bestätigt hier`, `${nm(ot)} confirms here`))}</button>` : ''}</div></section>`);
+    break;
+  }
+  return out.join('');
+}
 const cumAfter = (s, r) => [1, 2, 3, 4, 5].filter(i => i <= r).reduce((a, i) => a + Math.min(P_ROUND, primRound(s, i)) + Math.min(S_ROUND, secRound(s, i)), 0);
 const unseen = () => (M.log || []).filter(e => SH && e.by && e.by !== SH.side && e.t > (M.logSeen || 0)).length;
 function logDialog() {
   const fmtT = t => new Date(t).toLocaleTimeString(getLang() === 'de' ? 'de-AT' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const seen = M.logSeen || 0; const last = M.maxRound || M.round;
-  const table = `<table class="mlog-t"><thead><tr><th>${esc(L('Runde', 'Round'))}</th><th>${esc(nm('a'))}</th><th>${esc(nm('b'))}</th></tr></thead><tbody>${[1, 2, 3, 4, 5].filter(r => r <= last).map(r => `<tr${r === M.round ? ' class="cur"' : ''}><td>${r}</td><td class="num">${cumAfter(M.a, r)}</td><td class="num">${cumAfter(M.b, r)}</td></tr>`).join('')}
-    <tr class="tot"><td>${esc(L('Gesamt', 'Total'))}</td><td class="num">${total(M.a)}</td><td class="num">${total(M.b)}</td></tr></tbody></table>`;
+  const table = `<table class="mlog-t"><thead><tr><th>${esc(L('Runde', 'Round'))}</th><th>${esc(nm('a'))}</th><th>${esc(nm('b'))}</th>${confOn() ? `<th>${esc(L('Bestätigt', 'Confirmed'))}</th>` : ''}</tr></thead><tbody>${[1, 2, 3, 4, 5].filter(r => r <= last).map(r => { const c = (M.conf || {})[r] || {}; return `<tr${r === M.round ? ' class="cur"' : ''}><td>${r}</td><td class="num">${cumAfter(M.a, r)}</td><td class="num">${cumAfter(M.b, r)}</td>${confOn() ? `<td>${(M.req || {})[r] ? '⚠️' : c.a && c.b ? '✓✓' : c.a || c.b ? '✓' : '–'}</td>` : ''}</tr>`; }).join('')}
+    <tr class="tot"><td>${esc(L('Gesamt', 'Total'))}</td><td class="num">${total(M.a)}</td><td class="num">${total(M.b)}</td>${confOn() ? '<td></td>' : ''}</tr></tbody></table>`;
   const list = (M.log || []).slice().reverse();
   const rows = list.map(e => { const other = SH && e.by && e.by !== SH.side; const fresh = other && e.t > seen;
     return `<li class="mlog-${e.k}${e.late ? ' late' : ''}${fresh ? ' new' : ''}"><span class="mlog-tm num">${fmtT(e.t)}</span><span class="mlog-r">R${e.r}</span><span class="mlog-m">${esc(e.m)}${e.late ? ` <em>${esc(L('nachträglich', 'later change'))}</em>` : ''}${SH && e.by ? ` <small>· ${esc(L('am Gerät von', 'on the device of'))} ${esc(nm(e.by))}</small>` : ''}</span>${fresh ? `<b class="mlog-new">${esc(L('neu', 'new'))}</b>` : ''}</li>`; }).join('');
@@ -277,7 +331,7 @@ export async function missions(el, opts) {
     <div class="ms2-top"><div class="ms2-clocks">${clock('a')}<div class="ms2-mid"><button type="button" class="ms2-ctl" data-pause aria-label="Pause">${M.active ? '❚❚' : '▶'}</button><button type="button" class="ms2-ctl" data-big aria-label="${esc(L('Große Schachuhr', 'Big chess clock'))}">${BIG}</button></div>${clock('b')}</div>
       <div class="ms2-nav">${linkChip()}${M.layout && lays().length ? `<button type="button" class="ms2-logb" data-terrain>📐 Terrain</button>` : ''}<button type="button" class="ms2-logb" data-log>${esc(L('Log', 'Log'))}${unseen() ? `<i>${unseen()}</i>` : ''}</button><div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
         <div class="ms2-round"><button type="button" data-rstep="-1" aria-label="${esc(L('Vorige Runde', 'Previous round'))}"${r <= 1 ? ' disabled' : ''}>‹</button><b>${esc(L('Runde', 'Round'))} ${r}</b><button type="button" data-rstep="1" aria-label="${esc(L('Nächste Runde', 'Next round'))}"${r >= 5 ? ' disabled' : ''}>›</button></div></div></div>
-    <div class="ms2-panels">${panel('a')}${panel('b')}</div>
+    ${confBanner()}<div class="ms2-panels">${panel('a')}${panel('b')}</div>
     <section class="ms2-card ms2-game"><div class="scroll"><table class="compact-stat"><thead><tr><th></th>${[1, 2, 3, 4, 5].map(n => `<th class="r${r === n ? ' cur' : ''}">R${n}</th>`).join('')}<th class="r">${esc(L('Ende', 'End'))}</th><th class="r">Σ</th></tr></thead><tbody>${trow(M.a)}${trow(M.b)}</tbody></table></div>
       <p class="mute small">${esc(L('Primär + Sekundär pro Runde (je max. 15). Max. 45 Primär, 45 Sekundär (feste Karte max. 20), +10 bemalt. Missionen: Chapter Approved 2026-27.', 'Primary + secondary per round (max 15 each). Max 45 primary, 45 secondary (fixed card max 20), +10 painted. Missions: Chapter Approved 2026-27.'))}</p>
       <div class="ms2-end"><button type="button" class="btn ghost" data-setup>${esc(L('Setup', 'Setup'))}</button>
@@ -299,6 +353,8 @@ export async function missions(el, opts) {
     if (q('[data-setup]')) { setActive(null); M.setup = true; save(); missions(el); return scrollTo(0, 0); }
     const inf = q('[data-info]'); if (inf) { const [k, ...n] = inf.dataset.info.split('|'); return showCard(k, n.join('|')); }
     if (q('[data-share]')) return shareDialog(el);
+    const cf = q('[data-conf]'); if (cf) { const [rr, sd, here] = cf.dataset.conf.split('|'); confirmRound(+rr, sd, !!here); save(); return keepY(); }
+    const dc2 = q('[data-dec]'); if (dc2) { const [rr, acc, sd, here] = dc2.dataset.dec.split('|'); if (acc === '0' && ((M.req || {})[rr] || {}).by !== meSide() && !(await modal(L('Änderung ablehnen', 'Reject change'), `<p>${esc(L(`Runde ${rr} wird auf den bestätigten Stand zurückgesetzt.`, `Round ${rr} is reset to the confirmed score.`))}</p>`, { submit: L('Ablehnen', 'Reject'), danger: true }))) return; decide(rr, acc === '1', sd, !!here); save(); return keepY(); }
     if (q('[data-log]')) { await logDialog(); return keepY(); }
     const ly = q('[data-layout]'); if (ly) { M.layout = M.layout === +ly.dataset.layout ? null : +ly.dataset.layout; save(); return keepY(); }
     if (q('[data-terrain]')) return terrainDialog();
@@ -313,6 +369,7 @@ export async function missions(el, opts) {
       save(); return keepY(); }
     const p = q('[data-prim]'); if (p) { const [k, i, end] = p.dataset.prim.split('|'); const s = M[k]; const o = PRIMARY[primaryOf(k)][+i];
       const n = s.prim.filter(x => x.r === r && x.i === +i && !!x.end === !!+end).length;
+      touchRound(r, `${nm(k)}: Primary ${!o[4] && n ? '−' : '+'}${o[2]} VP – ${lab(o)}`);
       if (!o[4] && n) { s.prim = s.prim.filter(x => !(x.r === r && x.i === +i && !!x.end === !!+end)); addLog('edit', L(`${nm(k)}: Primary zurückgenommen −${o[2] * n} VP – ${lab(o)}`, `${nm(k)}: primary taken back −${o[2] * n} VP – ${lab(o)}`), k); } // tap again = take back
       else { s.prim.push({ r, i: +i, vp: o[2], ...(+end ? { end: true } : {}) }); addLog('score', `${nm(k)}: Primary +${o[2]} VP – ${lab(o)}`, k); }
       if (navigator.vibrate) navigator.vibrate(15); save(); return keepY(); }
@@ -321,6 +378,7 @@ export async function missions(el, opts) {
       let vp = (fixed ? o[3] : o[2]) * (kind === 'per' ? (counts[k + '|' + id + '|' + i] || 1) : 1);
       vp = fixed ? Math.max(0, Math.min(vp, FIXED_MAX - fixedSum(s, id))) : Math.min(cd.max, vp);
       if (!vp) { toast(L('Diese feste Mission hat schon 20 VP.', 'This fixed mission already has 20 VP.'), true); return; }
+      touchRound(r, `${nm(k)}: ${cd.name} +${vp} VP`);
       s.sec.push({ r, card: id, vp, ...(fixed ? {} : { from: 'active' }) }); addLog('score', `${nm(k)}: ${cd.name} +${vp} VP – ${lab(o)}`, k);
       if (!fixed) { s.active = s.active.filter(x => x !== id); s.done.push(id); }
       if (navigator.vibrate) navigator.vibrate(15); save(); toast(`${cd.name}: +${vp} VP`); return keepY(); }
@@ -343,7 +401,7 @@ export async function missions(el, opts) {
       if (s.sec.length && !(await modal(L('Modus wechseln', 'Switch mode'), `<p>${esc(L('Bisher gewertete Sekundärpunkte bleiben, die Karten werden zurückgesetzt.', 'Secondary VP scored so far stay, the cards are reset.'))}</p>`, { submit: L('Wechseln', 'Switch') }))) return;
       s.mode = mode; s.deck = SECONDARIES.map(x => x.id); s.active = []; s.done = []; if (M.started) addLog('edit', L(`${nm(k)}: Secondary-Modus → ${mode === 'fixed' ? 'Fest' : 'Taktisch'}`, `${nm(k)}: secondary mode → ${mode}`), k); save(); return keepY(); }
     const cp = q('[data-cp]'); if (cp) { const [k, d] = cp.dataset.cp.split('|'); const was = M[k].cp; M[k].cp = Math.max(0, was + +d); if (M[k].cp !== was) addLog('cp', `${nm(k)}: CP ${+d > 0 ? '+' : '−'}1 → ${M[k].cp}`, k); save(); return keepY(); }
-    const un = q('[data-undo]'); if (un) { const [k, f, i] = un.dataset.undo.split('|'); const s = M[k]; const e2 = s[f][+i]; s[f].splice(+i, 1);
+    const un = q('[data-undo]'); if (un) { const [k, f, i] = un.dataset.undo.split('|'); const s = M[k]; const e2 = s[f][+i]; if (e2) touchRound(e2.r, L(`${nm(k)}: Wertung gelöscht – ${f === 'sec' ? secById(e2.card).name : 'Primary'} (−${e2.vp} VP)`, `${nm(k)}: score removed – ${f === 'sec' ? secById(e2.card).name : 'primary'} (−${e2.vp} VP)`)); s[f].splice(+i, 1);
       if (e2) { const what = f === 'sec' ? secById(e2.card).name : `Primary – ${lab(PRIMARY[primaryOf(k)][e2.i] || ['?', '?'])}`; addLog('edit', L(`${nm(k)}: Wertung gelöscht – ${what} (−${e2.vp} VP, Runde ${e2.r})`, `${nm(k)}: score removed – ${what} (−${e2.vp} VP, round ${e2.r})`), k); }
       if (f === 'sec' && e2 && e2.from === 'active' && s.mode === 'tactical' && s.done.includes(e2.card)) { s.done = s.done.filter(x => x !== e2.card); s.active.push(e2.card); }
       save(); return keepY(); }
@@ -397,7 +455,8 @@ async function saveGame() {
   const ok = await modal(L('In Match History speichern', 'Save to match history'), `<p><b>${esc(a.army)}</b> ${total(a)} : ${total(b)} <b>${esc(b.army)}</b></p><p class="mute">${esc(L('Wird als freies Spiel mit heutigem Datum gespeichert.', 'Saved as a casual game with today\'s date.'))}</p>`, { submit: L('Speichern', 'Save') });
   if (!ok) return;
   const d = new Date(); const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  const note = [b.name && b.name !== L('Gegner', 'Opponent') ? `vs ${b.name}` : '', pm ? `${pm}` : ''].filter(Boolean).join(' · ') || null;
+  const open = confOn() ? [1, 2, 3, 4, 5].filter(r => r <= (M.maxRound || M.round) && (!locked(r) || (M.req || {})[r])) : [];
+  const note = [b.name && b.name !== L('Gegner', 'Opponent') ? `vs ${b.name}` : '', pm ? `${pm}` : '', open.length ? L(`nicht vollständig bestätigt (Runde ${open.join(', ')})`, `not fully confirmed (round ${open.join(', ')})`) : ''].filter(Boolean).join(' · ') || null;
   try { await db.insert('personal_games', { played_on: today, army: a.army, opp_army: b.army, my_score: total(a), opp_score: total(b), kind: 'Casual', event: null, notes: note, ...(DEMO ? { user_id: 'demo-user' } : {}) });
     toast(L('In Match History gespeichert', 'Saved to match history')); } catch (err) { toast(t('error') + ': ' + err.message, true); }
 }
