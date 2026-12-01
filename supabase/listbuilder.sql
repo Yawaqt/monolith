@@ -26,3 +26,6 @@ create policy lb_lists_own on public.lb_lists for all to authenticated
   using (user_id = auth.uid() and public.has_role('admin'))
   with check (user_id = auth.uid() and public.has_role('admin'));
 create index if not exists lb_lists_user on public.lb_lists (user_id, updated_at desc);
+grant select, insert, update, delete on public.lb_data to service_role;
+grant select on public.lb_data to authenticated;
+grant select, insert, update, delete on public.lb_lists to authenticated;

@@ -77,7 +77,7 @@ export function detachments(wh, mfm, mfmParent) {
   const text = name => { const e = whEnh.find(x => norm(x.n) === norm(name)); return e ? e.tx : ''; };
   const link = name => { const d = whDet.find(x => norm(x.n) === norm(name)); return d ? d.i : null; };
   const m = [...((mfm && mfm.dets) || []), ...((mfmParent && mfmParent.dets) || [])];
-  if (m.length) { const seen = new Set(); return m.filter(d => !seen.has(norm(d.n)) && seen.add(norm(d.n))).map(d => ({ n: d.n, name: titleCase(d.n), dp: d.dp, fd: d.fd, u: d.u || null, wi: link(d.n), e: d.e.map(([n, pts, up]) => ({ n, pts, up, tx: text(n) })) })); }
+  if (m.length) { const seen = new Set(); return m.filter(d => !seen.has(norm(d.n)) && seen.add(norm(d.n))).map(d => ({ n: d.n, name: titleCase(d.n), dp: d.dp, fd: d.fd, u: d.u || null, wi: link(d.n), e: d.e.map(([n, pts, up, only]) => ({ n, pts, up, only: only && only.length ? only.map(norm) : null, tx: text(n) })) })); }
   return whDet.map(d => ({ n: d.n, name: d.n, dp: d.dp, fd: d.fd, u: null, wi: d.i, e: whEnh.filter(e => e.d === d.i).map(e => ({ n: e.n, pts: e.c, up: e.up, tx: e.tx })) }));
 }
 
@@ -154,6 +154,7 @@ export function validate(list, cat, dets) {
     if (e.up && n > 3) err(`Upgrade „${e.n}“ höchstens 3× (jetzt ${n}×).`);
     if (r.c && !e.up && !r.c.isChar) err(`${r.c.name}: nur CHARACTER-Einheiten bekommen Enhancements.`);
     if (r.c && r.c.isEpic) err(`${r.c.name}: Epic Heroes bekommen keine Enhancements.`);
+    if (r.c && e.only && !enhAllowed(e, r.c)) err(`${r.c.name}: „${e.n}“ ist nur für ${e.only.map(x => titleCase(x)).join(', ')}.`);
   }
   if (nEnh > S.enh) err(`Enhancements: ${nEnh}/${S.enh}.`);
   // warlord
@@ -176,6 +177,7 @@ export function validate(list, cat, dets) {
   for (const r of rows) if (!r.c) err('Eine Einheit gibt es in den aktuellen Daten nicht mehr – bitte entfernen.');
   return { msgs: out, pts, dp, nEnh, rows };
 }
+export const enhAllowed = (e, c) => !e.only || e.only.includes(norm(c.name)) || (c.mfm && e.only.includes(norm(c.mfm.n)));
 export const limitOf = (c, S) => c.isEpic ? 1 : (c.isBL || c.isDT ? S.limit * 2 : S.limit);
 export function canLead(lead, body) {
   if (!lead || !body || lead === body) return false;

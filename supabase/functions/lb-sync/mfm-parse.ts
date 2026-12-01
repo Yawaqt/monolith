@@ -56,7 +56,7 @@ export function tier(h: string): [number, number] { // "YOUR 1ST TO 2ND UNITS CO
 const isUpper = (s: string) => /[A-Z]/.test(s) && s === s.toUpperCase() && !/pts$/.test(s);
 const ptsOf = (s: string) => { const m = s.match(/(\d+)\s*pts$/); return m ? +m[1] : null; };
 export type MfmUnit = { n: string; s: string; t: { f: number; to: number; z: [number, number][] }[]; ld?: string[]; sp?: string[]; wg?: [string, number][] };
-export type MfmDet = { n: string; dp: number; fd: string[]; u?: string; e: [string, number, boolean][] };
+export type MfmDet = { n: string; dp: number; fd: string[]; u?: string; e: [string, number, boolean, string[]?][] };
 export function parseMfm(t: string[]) {
   const start = t.lastIndexOf("UNITS"); const dIdx = t.indexOf("DETACHMENTS", start);
   const name = t[t.findIndex(x => /^v\d/.test(x)) - 1] || "";
@@ -89,11 +89,11 @@ export function parseMfm(t: string[]) {
     if (DISPO.includes(s) && d && mode !== "enh") { d.fd.push(s); continue; }
     if (s.startsWith("UNIQUE:") && d) { d.u = s.slice(7).trim(); continue; }
     if (s === "ENHANCEMENTS") { mode = "enh"; continue; }
+    if (/^(LEADER|SUPPORT|BODYGUARD)S?:$/.test(s)) { const e = d && d.e[d.e.length - 1]; if (e) e[3] = (t[i + 1] || "").split(/,\s*/).map(x => x.trim()).filter(Boolean); i++; continue; } // enhancement only for these units
     const p = ptsOf(t[i + 1] || "");
     if (mode === "enh" && d && p != null && !/^\d+\s*pts$/.test(s)) { d.e.push([s.replace(/\s*\(Upgrade\)\s*/i, " ").trim(), p, /\(Upgrade\)/i.test(s)]); i++; continue; }
     if (isUpper(s) && /^\d\s*DP$/.test(t[i + 1] || "")) { d = { n: s, dp: 0, fd: [], e: [] }; dets.push(d); mode = ""; continue; }
     if (isUpper(s) && i > dIdx + 1 && t[i + 1] && /^\d\s*DP$/.test(t[i + 1])) continue;
-    if (isUpper(s) && DISPO.indexOf(s) < 0 && mode === "enh" && p == null) break; // next faction name in the footer
   }
   return { name, version, units, dets };
 }

@@ -9,12 +9,14 @@ const wh = { id: 'AC', name: 'Adeptus Custodes', det: [{ i: 'd1', n: 'Auric Cham
     { i: '2', n: 'Trajann Valoris', kw: ['Infantry', 'Character', 'Epic Hero'], fk: ['Adeptus Custodes'], ld: ['3'], o: [], c: [], m: [], w: [], ab: [], uc: [] },
     { i: '3', n: 'Custodian Guard Sodality', kw: ['Infantry', 'Battleline'], fk: ['Adeptus Custodes'], ld: [], o: [{ t: 'For every 5 models in this unit, 1 model can be equipped with 1 vexilla.', c: [] }, { t: "Any number of models can each have their guardian spear replaced with:", c: ['1 Sentinel blade', '1 Castellan axe'] }], c: [], m: [], w: [], ab: [], uc: [] },
     { i: '4', n: 'Old Unit Without Points', kw: ['Vehicle'], fk: ['Adeptus Custodes'], ld: [], o: [], c: [[1, 0, 99, '1']], m: [], w: [], ab: [], uc: [] },
+    { i: '6', n: 'Allarus Custodians', kw: ['Infantry'], fk: ['Adeptus Custodes'], ld: [], o: [], c: [], m: [], w: [], ab: [], uc: [] },
     { i: '5', n: 'Blood Angels Only', kw: ['Infantry'], fk: ['Adeptus Astartes', 'Blood Angels'], ld: [], o: [], c: [], m: [], w: [], ab: [], uc: [] },
   ] };
 const mfm = { units: [
   { n: 'SHIELD-CAPTAIN', s: '', t: [{ f: 1, to: 1, z: [[1, 180]] }, { f: 2, to: 0, z: [[1, 200]] }], ld: ['CUSTODIAN GUARD SODALITY'], wg: [['per Praesidium Shield', 25]] },
   { n: 'TRAJANN VALORIS', s: '', t: [{ f: 1, to: 0, z: [[1, 265]] }] },
   { n: 'CUSTODIAN GUARD SODALITY', s: '', t: [{ f: 1, to: 3, z: [[3, 240], [5, 400]] }, { f: 4, to: 0, z: [[3, 270], [5, 430]] }] },
+  { n: 'ALLARUS CUSTODIANS', s: '', t: [{ f: 1, to: 0, z: [[2, 180]] }] },
   { n: 'KNIGHT-CENTURA', s: 'ANATHEMA PSYKANA', t: [{ f: 1, to: 0, z: [[1, 55]] }], sp: ['PROSECUTOR SQUAD'] },
 ], dets: [
   { n: 'AURIC CHAMPIONS', dp: 1, fd: ['PURGE THE FOE'], e: [['Inspirational Exemplar', 10, false]] },
@@ -117,4 +119,12 @@ test('chapters: Space Marine chapters only see generic and their own units', () 
   assert.equal(baF.wh, 'SM'); assert.equal(baF.parent, 'space-marines');
   const names = catalog(baF, smWh, ba, sm).map(c => c.name).sort(); assert.deepEqual(names, ['Death Company', 'Intercessor Squad']);
   assert.deepEqual(catalog(smF, smWh, sm, null).map(c => c.name), ['Intercessor Squad']);
+});
+test('enhancements limited to named units (MFM "LEADER:" line)', () => {
+  const m2 = { ...mfm, dets: [...mfm.dets, { n: 'ABHUMAN AUXILIARIES', dp: 1, fd: ['TAKE AND HOLD'], e: [['Exemplar of Duty', 10, true, ['CUSTODIAN GUARD SODALITY']]] }] };
+  const d2 = detachments(wh, m2, null);
+  const l = base([U('Shield-Captain', { warlord: true }), U('Custodian Guard Sodality', { enh: 'Exemplar of Duty' }), U('Allarus Custodians', { enh: 'Exemplar of Duty' })], { dets: ['AURIC CHAMPIONS', 'ABHUMAN AUXILIARIES'] });
+  const e = validate(l, cat, d2).msgs.filter(m => m.lvl === 'err').map(m => m.m);
+  assert.ok(e.some(m => m.includes('Allarus') && m.includes('nur für')));
+  assert.ok(!e.some(m => m.includes('Sodality:') && m.includes('nur für')));
 });
