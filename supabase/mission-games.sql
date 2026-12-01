@@ -92,3 +92,20 @@ $$;
 revoke all on function public.mg_create(jsonb, uuid), public.mg_invite(text, uuid), public.mg_pull(text, int, text), public.mg_push(text, jsonb, int), public.mg_end(text), public.mg_mine(), public.mg_people(), public.mission_texts(text) from public;
 grant execute on function public.mg_pull(text, int, text), public.mg_push(text, jsonb, int), public.mission_texts(text) to anon, authenticated;
 grant execute on function public.mg_create(jsonb, uuid), public.mg_invite(text, uuid), public.mg_end(text), public.mg_mine(), public.mg_people() to authenticated;
+
+-- the owner's current game (so the tracker continues on any device of the same account)
+create or replace function public.mg_current() returns text
+language sql stable security definer set search_path = public as $$
+  select token from public.mission_games where owner = auth.uid() and not ended order by updated_at desc limit 1;
+$$;
+-- new secret link for the same game (cuts off whoever had the old link / invite)
+create or replace function public.mg_rotate(p_token text) returns text
+language plpgsql security definer set search_path = public as $$
+declare t text := replace(replace(encode(extensions.gen_random_bytes(18), 'base64'), '/', '_'), '+', '-');
+begin
+  update public.mission_games set token = t, guest = null, updated_at = now() where token = p_token and owner = auth.uid();
+  if not found then raise exception 'Spiel nicht gefunden'; end if;
+  return t;
+end $$;
+revoke all on function public.mg_current(), public.mg_rotate(text) from public;
+grant execute on function public.mg_current(), public.mg_rotate(text) to authenticated;

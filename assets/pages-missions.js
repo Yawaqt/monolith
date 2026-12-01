@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011457';
-import { t, getLang } from './i18n.js?v=202612011457';
-import { state, esc, opts, toast, modal } from './core.js?v=202612011457';
-import { FACTIONS } from './data.js?v=202612011457';
-import qrcode from './qr.js?v=202612011457';
-import { DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011457';
+import { db, DEMO } from './db.js?v=202612011502';
+import { t, getLang } from './i18n.js?v=202612011502';
+import { state, esc, opts, toast, modal } from './core.js?v=202612011502';
+import { FACTIONS } from './data.js?v=202612011502';
+import qrcode from './qr.js?v=202612011502';
+import { DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011502';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -58,6 +58,17 @@ async function poll() {
   } catch (e) { if (SH) SH.err = true; }
 }
 function stopPollIfGone() { if (SH && SH.guest && !location.hash.startsWith('#/game/')) stopShare(); else if (SH && !SH.guest && location.hash !== '#/missions' && !location.hash.startsWith('#/game/')) { clearInterval(pollT); pollT = null; } }
+// the owner's game lives on the account: open the current one (or create it) so PC and phone show the same game
+let resuming = false;
+async function resume() {
+  if (resuming || SH) return; resuming = true;
+  try {
+    const tk = await db.rpc('mg_current');
+    if (tk) SH = { token: tk, side: 'a', guest: false, version: 0, base: null };
+    else { const st = shared(M); const nt = await db.rpc('mg_create', { p_state: st, p_guest: null }); SH = { token: nt, side: 'a', guest: false, version: 1, base: J(st) }; }
+    M.share = SH.token; store(M); TX = undefined; startPoll(); rerender();
+  } catch (e) { /* offline: keep playing on this device only */ } finally { resuming = false; }
+}
 function startPoll() { clearInterval(pollT); pollT = setInterval(poll, 2000); poll(); }
 function stopShare() { clearInterval(pollT); clearTimeout(pushT); SH = null; }
 // re-draw after a remote change, but not while someone is typing or a dialog is open
@@ -69,7 +80,7 @@ function rerender(statusOnly) {
 }
 const shareUrl = t => location.origin + location.pathname + '#/game/' + t;
 function linkChip() {
-  if (!SH) return `<button type="button" class="ms2-link" data-share>🔗 ${esc(L('Mit Gegner verbinden', 'Connect opponent'))}</button>`;
+  if (!SH || (!SH.guest && !M.linked)) return `<button type="button" class="ms2-link" data-share>🔗 ${esc(L('Mit Gegner verbinden', 'Connect opponent'))}</button>`;
   const other = SH.side === 'a' ? 'b' : 'a'; const on = SH.online && SH.online[other];
   return `<button type="button" class="ms2-link on${on ? '' : ' wait'}${SH.ended ? ' end' : ''}" data-share><i></i>${esc(SH.ended ? L('Verbindung beendet', 'Connection ended') : on ? L('Live verbunden', 'Live connected') : L('Verbunden · Gegner offline', 'Connected · opponent offline'))}</button>`;
 }
@@ -168,7 +179,7 @@ export async function missions(el, opts) {
   } else if (SH && SH.guest && !location.hash.startsWith('#/game/')) stopShare();
   curEl = el;
   M = store() || fresh(); clearInterval(tick);
-  if (!SH && M.share && !opts) { SH = { token: M.share, side: 'a', guest: false, version: 0, base: null }; startPoll(); }
+  if (!SH && !opts) resume();
   if (!M.view) M.view = 'a';
   if (M.started === undefined) M.started = !!(M.a.disp && M.b.disp); // games saved before the setup screen existed
   const r = M.round;
@@ -238,7 +249,7 @@ export async function missions(el, opts) {
         ${s.painted ? `<span class="ms2-painted">${esc(L('Bemalt', 'Painted'))} <b>+10</b></span>` : ''}</section></div>`; };
   const trow = s => `<tr><td><b>${esc(s.name || '–')}</b></td>${[1, 2, 3, 4, 5].map(n => `<td class="r num${r === n ? ' cur' : ''}">${Math.min(P_ROUND, primRound(s, n))}<span class="mute">+</span>${Math.min(S_ROUND, secRound(s, n))}</td>`).join('')}<td class="r num">${sum(s.prim.filter(e => e.end))}</td><td class="r num"><b>${total(s)}</b></td></tr>`;
   const eyebrow = `<datalist id="factions">${FACTIONS.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
-    <p class="eyebrow ms2-eyebrow">${SH && SH.guest ? `${esc(t('app_missions'))} · ${esc(L('Geteiltes Spiel', 'Shared game'))}${SH.names && SH.names.a ? ` ${esc(L('von', 'by'))} ${esc(SH.names.a)}` : ''}` : `<a href="#/apps">← ${esc(t('p_apps'))}</a> · ${esc(t('app_missions'))} <span class="tag">${esc(t('admin_test'))}</span>`}</p>`;
+    <p class="eyebrow ms2-eyebrow">${SH && SH.guest ? `${esc(t('app_missions'))} · ${esc(L('Geteiltes Spiel', 'Shared game'))}${SH.names && SH.names.a ? ` ${esc(L('von', 'by'))} ${esc(SH.names.a)}` : ''}` : `<a href="#/apps">← ${esc(t('p_apps'))}</a> · ${esc(t('app_missions'))} <span class="tag">${esc(t('admin_test'))}</span> <span class="ms2-cloud${SH && !SH.err ? '' : ' off'}">${esc(SH && !SH.err ? L('☁ am Konto gespeichert', '☁ saved to your account') : L('nur auf diesem Gerät', 'this device only'))}</span>`}</p>`;
   if (!M.started || M.setup) { M.big = false; document.body.classList.remove('sc-big-on'); el.innerHTML = eyebrow + setupView(); }
   else el.innerHTML = `${eyebrow}
     <div class="ms2">
@@ -303,7 +314,7 @@ export async function missions(el, opts) {
       if (f === 'sec' && e2 && e2.from === 'active' && s.mode === 'tactical' && s.done.includes(e2.card)) { s.done = s.done.filter(x => x !== e2.card); s.active.push(e2.card); }
       save(); return keepY(); }
     if (q('[data-newgame]')) { if (!(await modal(L('Neues Spiel', 'New game'), `<p>${esc(L('Punkte, Karten und Uhr zurücksetzen?', 'Reset points, cards and clock?'))}</p>`, { submit: L('Zurücksetzen', 'Reset'), danger: true }))) return;
-      setActive(null); const keep = [M.a.name, M.a.army, M.a.painted]; const sh = M.share; M = fresh(M.minutes); [M.a.name, M.a.army, M.a.painted] = keep; M.started = false; if (sh) M.share = sh; save(); missions(el); return scrollTo(0, 0); }
+      setActive(null); const keep = [M.a.name, M.a.army, M.a.painted]; const sh = M.share, lk = M.linked; M = fresh(M.minutes); [M.a.name, M.a.army, M.a.painted] = keep; M.started = false; if (sh) M.share = sh; if (lk) M.linked = lk; save(); missions(el); return scrollTo(0, 0); }
     if (q('[data-save]')) return saveGame();
   };
   el.onchange = e => {
@@ -317,23 +328,18 @@ export async function missions(el, opts) {
 // ---------- connect the opponent: account invite and/or QR code with the game link
 async function shareDialog(el) {
   if (SH && SH.guest) { await modal(L('Geteiltes Spiel', 'Shared game'), `<p>${esc(L('Du bist mit dem Spiel verbunden. Änderungen siehst du beide sofort.', 'You are connected to this game. Both of you see every change right away.'))}</p>`, { submit: 'OK', single: true }); return; }
-  if (!SH) {
-    let people = []; try { people = await db.rpc('mg_people'); } catch (_) {}
-    const v = await modal(L('Mit Gegner verbinden', 'Connect opponent'), `<p>${esc(L('Dein Gegner sieht und bedient dann dasselbe Spiel auf seinem Handy – Punkte, Karten und Uhr bleiben bei beiden gleich.', 'Your opponent then sees and uses the same game on their phone – score, cards and clock stay the same for both.'))}</p>
-      <label>${esc(L('Gegner mit Konto (optional)', 'Opponent with an account (optional)'))}<select name="guest"><option value="">${esc(L('– nur per QR-Code / Link –', '– QR code / link only –'))}</option>${people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label>
-      <p class="mute small">${esc(L('Mit Konto bekommt er die Einladung unter Apps. Ohne Konto reicht der QR-Code.', 'With an account the invite shows up under Apps. Without one, the QR code is enough.'))}</p>`, { submit: L('Verbindung starten', 'Start connection') });
-    if (!v) return;
-    try { const token = await db.rpc('mg_create', { p_state: shared(M), p_guest: v.guest || null });
-      SH = { token, side: 'a', guest: false, version: 1, base: J(shared(M)) }; M.share = token; store(M); startPoll(); TX = undefined;
-    } catch (e) { toast(e.message, true); return; }
-  }
+  if (!SH) { await resume(); if (!SH) { toast(L('Keine Verbindung zum Server – das Spiel läuft gerade nur auf diesem Gerät.', 'No connection to the server – the game currently runs on this device only.'), true); return; } }
+  if (!M.linked) { M.linked = true; save(); }
+  let people = []; try { people = await db.rpc('mg_people'); } catch (_) {}
   const url = shareUrl(SH.token); let svg = '';
   try { const q = qrcode(0, 'M'); q.addData(url); q.make(); svg = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (_) {}
   const r = await modal(L('Gegner verbinden', 'Connect opponent'), `<div class="ms2-qr">${svg}</div><p class="ms2-qr-t">${esc(L('Gegner scannt den Code mit der Handykamera – oder Link schicken:', 'Your opponent scans the code with their phone camera – or send the link:'))}</p>
     <div class="ms2-qr-l"><input readonly value="${esc(url)}" onclick="this.select()"><button type="button" class="btn ghost sm" data-copylink>${esc(L('Kopieren', 'Copy'))}</button></div>
-    <p class="mute small">${esc(SH.names && SH.names.b ? L(`Eingeladen: ${SH.names.b}`, `Invited: ${SH.names.b}`) : '')}</p>`, { submit: L('Verbindung trennen', 'Disconnect'), danger: true,
-    onOpen: f => { const b = f.querySelector('[data-copylink]'); if (b) b.onclick = async () => { try { await navigator.clipboard.writeText(url); toast(L('Link kopiert', 'Link copied')); } catch (_) { toast(L('Bitte Link markieren und kopieren.', 'Please select and copy the link.'), true); } }; } });
-  if (r) { try { await db.rpc('mg_end', { p_token: SH.token }); } catch (_) {} stopShare(); delete M.share; store(M); toast(L('Verbindung getrennt', 'Disconnected')); missions(el); }
+    <label>${esc(L('Gegner mit Konto einladen (optional)', 'Invite an opponent with an account (optional)'))}<select data-guest><option value="">–</option>${people.map(p => `<option value="${esc(p.id)}"${SH.names && SH.names.b === p.name ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <p class="mute small">${esc(L('Mit Konto sieht er die Einladung unter Apps. „Verbindung trennen“ macht den Link ungültig – dein Spiel bleibt am Konto.', 'With an account the invite shows up under Apps. “Disconnect” makes the link invalid – your game stays on your account.'))}</p>`, { submit: L('Verbindung trennen', 'Disconnect'), danger: true,
+    onOpen: f => { const g = f.querySelector('[data-guest]'); if (g) g.onchange = async () => { try { await db.rpc('mg_invite', { p_token: SH.token, p_guest: g.value || null }); toast(g.value ? L('Eingeladen', 'Invited') : L('Einladung entfernt', 'Invite removed')); } catch (e) { toast(e.message, true); } };
+      const b = f.querySelector('[data-copylink]'); if (b) b.onclick = async () => { try { await navigator.clipboard.writeText(url); toast(L('Link kopiert', 'Link copied')); } catch (_) { toast(L('Bitte Link markieren und kopieren.', 'Please select and copy the link.'), true); } }; } });
+  if (r) { try { const nt = await db.rpc('mg_rotate', { p_token: SH.token }); SH.token = nt; M.share = nt; } catch (e) { toast(e.message, true); return; } M.linked = false; save(); toast(L('Verbindung getrennt – der alte Link gilt nicht mehr', 'Disconnected – the old link no longer works')); missions(el); }
   else if (SH && SH.later) { SH.later = false; rerender(); }
 }
 function bigClock() {

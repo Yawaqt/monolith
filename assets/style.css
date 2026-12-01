@@ -930,3 +930,4 @@ label.lb-o.lb-chk{align-items:flex-start}
 .mlog-score{border-left-color:var(--green)}.mlog-cp{border-left-color:var(--ink)}.mlog-round{border-left-color:var(--ink);background:var(--soft);font-weight:600}.mlog-edit{border-left-color:var(--amber)}.mlog-nav{border-left-color:var(--amber);color:var(--ink2)}.mlog-card{border-left-color:var(--line2)}
 .mlog-l li.late em,.mlog-l li em{font-style:normal;font-size:11px;font-weight:700;color:var(--amber);background:var(--amber-bg);border-radius:999px;padding:1px 7px}
 .mlog-l li.new{background:var(--amber-bg)}.mlog-new{font-size:10px;font-weight:700;color:#fff;background:var(--red);border-radius:999px;padding:2px 7px}
+.ms2-cloud{font-size:12px;color:var(--green-ink);font-weight:600;white-space:nowrap}.ms2-cloud.off{color:var(--mute);font-weight:500}
