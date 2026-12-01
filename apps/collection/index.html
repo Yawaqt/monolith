@@ -41,6 +41,7 @@ h1{font:700 clamp(26px,5vw,40px)/1.05 Archivo,sans-serif;margin:0 0 14px;text-wr
 main{padding:0 max(5vw,16px) 40px}
 .tabs-wrap{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
 .tabs{display:flex;gap:8px;overflow-x:auto;padding:14px 0 10px;scrollbar-width:none;scroll-behavior:smooth;overscroll-behavior-x:contain}.tabs::-webkit-scrollbar{display:none}
+@media(hover:hover) and (pointer:fine){.tabs{scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding-bottom:6px}.tabs::-webkit-scrollbar{display:block;height:6px}.tabs::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}}
 .tabs-arr{position:absolute;top:0;bottom:1px;width:52px;border:0;cursor:pointer;font-size:26px;line-height:1;color:var(--ink);display:none;z-index:1;padding:0}
 .tabs-arr.l{left:0;background:linear-gradient(90deg,var(--bg) 55%,transparent);text-align:left;padding-left:4px}.tabs-arr.r{right:0;background:linear-gradient(270deg,var(--bg) 55%,transparent);text-align:right;padding-right:4px}
 .tabs-wrap.can-l .tabs-arr.l,.tabs-wrap.can-r .tabs-arr.r{display:block}
