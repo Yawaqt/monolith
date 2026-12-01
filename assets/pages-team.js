@@ -1,11 +1,11 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202612012328';
-import { db, DEMO } from './db.js?v=202612012328';
-import { t } from './i18n.js?v=202612012328';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202612012328';
-import { resetHistory } from './pages-history.js?v=202612012328';
-import { showGameDetail } from './pages-missions.js?v=202612012328';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612012328';
+import { CONFIG } from './config.js?v=202612012333';
+import { db, DEMO } from './db.js?v=202612012333';
+import { t } from './i18n.js?v=202612012333';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202612012333';
+import { resetHistory } from './pages-history.js?v=202612012333';
+import { showGameDetail } from './pages-missions.js?v=202612012333';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612012333';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;

@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612012328';
-import { t, getLang } from './i18n.js?v=202612012328';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612012328';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612012328';
-import qrcode from './qr.js?v=202612012328';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612012328';
+import { db, DEMO } from './db.js?v=202612012333';
+import { t, getLang } from './i18n.js?v=202612012333';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612012333';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612012333';
+import qrcode from './qr.js?v=202612012333';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612012333';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -220,7 +220,10 @@ export function gameDetailHtml(state, meta) {
   try {
     const nmx = k => esc(M[k].name || (k === 'a' ? L('Spieler 1', 'Player 1') : L('Spieler 2', 'Player 2')));
     const dn = id => (DISPOSITIONS.find(d => d[0] === id) || [, '–'])[1];
-    const rows = k => [1, 2, 3, 4, 5].map(r => `<td class="num">${Math.min(P_ROUND, primRound(M[k], r))}<span class="mute">+</span>${Math.min(S_ROUND, secRound(M[k], r))}</td>`).join('');
+    const rows = k => [1, 2, 3, 4, 5].map(r => `<td class="num">${Math.min(P_ROUND, primRound(M[k], r))}<span class="mute">+</span>${Math.min(S_ROUND, secRound(M[k], r))}</td>`).join('') + `<td class="num">${sum(M[k].prim.filter(e => e.end))}</td><td class="num">${M[k].painted ? 10 : 0}</td>`;
+    const capped = k => { const pr = [1, 2, 3, 4, 5].reduce((a, r) => a + Math.min(P_ROUND, primRound(M[k], r)), 0) + sum(M[k].prim.filter(e => e.end)), se = [1, 2, 3, 4, 5].reduce((a, r) => a + Math.min(S_ROUND, secRound(M[k], r)), 0);
+      return [pr > P_MAX ? L(`Primär ${pr} → max. ${P_MAX}`, `primary ${pr} → max ${P_MAX}`) : '', se > S_MAX ? L(`Sekundär ${se} → max. ${S_MAX}`, `secondary ${se} → max ${S_MAX}`) : ''].filter(Boolean).map(x => `${nmx(k)}: ${x}`); };
+    const caps = [...capped('a'), ...capped('b')];
     const secs = k => M[k].sec.slice().sort((x, y) => x.r - y.r).map(e => `<li><span class="mute">R${e.r}</span> ${esc((secById(e.card) || {}).name || e.card)} <b>+${e.vp}</b></li>`).join('');
     const prims = k => M[k].prim.slice().sort((x, y) => x.r - y.r).map(e => { const o = (PRIMARY[primaryOf(k)] || [])[e.i]; return `<li><span class="mute">R${e.r}</span> ${esc(o ? lab(o) : '?')} <b>+${e.vp}</b></li>`; }).join('');
     const log = (M.log || []).slice().reverse().map(e => `<li class="mlog-${e.k}${e.late ? ' late' : ''}"><span class="mlog-tm num">${new Date(e.t).toLocaleTimeString(getLang() === 'de' ? 'de-AT' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}</span><span class="mlog-r">R${e.r}</span><span class="mlog-m">${esc(e.m)}${e.late ? ` <em>${esc(L('nachträglich', 'later change'))}</em>` : ''}</span></li>`).join('');
@@ -228,8 +231,8 @@ export function gameDetailHtml(state, meta) {
       ${M[k].prim.length ? `<ul class="gd-l">${prims(k)}</ul>` : ''}${M[k].sec.length ? `<ul class="gd-l">${secs(k)}</ul>` : ''}</div>`;
     return `<div class="gd">${meta && meta.kind ? `<p class="gd-meta">${esc(metaLine(meta))}</p>` : ''}
       <div class="gd-score"><span>${nmx('a')}</span><b class="num">${total(M.a)} : ${total(M.b)}</b><span>${nmx('b')}</span></div>
-      <div class="scroll"><table class="compact-stat gd-t"><thead><tr><th></th>${[1, 2, 3, 4, 5].map(n => `<th>R${n}</th>`).join('')}<th>Σ</th></tr></thead><tbody>
-        <tr><td><b>${nmx('a')}</b></td>${rows('a')}<td class="num"><b>${total(M.a)}</b></td></tr><tr><td><b>${nmx('b')}</b></td>${rows('b')}<td class="num"><b>${total(M.b)}</b></td></tr></tbody></table></div>
+      <div class="scroll"><table class="compact-stat gd-t"><thead><tr><th></th>${[1, 2, 3, 4, 5].map(n => `<th>R${n}</th>`).join('')}<th title="${esc(L('End of game scoring', 'End of game scoring'))}">${esc(L('Ende', 'End'))}</th><th>${esc(L('Bemalt', 'Painted'))}</th><th>Σ</th></tr></thead><tbody>
+        <tr><td><b>${nmx('a')}</b></td>${rows('a')}<td class="num"><b>${total(M.a)}</b></td></tr><tr><td><b>${nmx('b')}</b></td>${rows('b')}<td class="num"><b>${total(M.b)}</b></td></tr></tbody></table></div>${caps.length ? `<p class="mute small">${esc(caps.join(' · '))}</p>` : ''}
       <div class="gd-sides">${side('a')}${side('b')}</div>
       ${M.layout ? `<p class="small">${esc(L('Terrain', 'Terrain'))}: Layout ${M.layout}</p>` : ''}
       <h4>${esc(L('Spiel-Log', 'Game log'))} <small class="mute">${(M.log || []).length}</small></h4>${log ? `<ol class="mlog-l">${log}</ol>` : `<p class="mute small">${esc(L('Kein Log (Spiel vor dem Log gestartet).', 'No log (game started before the log existed).'))}</p>`}</div>`;
