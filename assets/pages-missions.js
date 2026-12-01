@@ -1,14 +1,14 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011228';
-import { t, getLang } from './i18n.js?v=202612011228';
-import { state, esc, opts, toast, modal } from './core.js?v=202612011228';
-import { FACTIONS } from './data.js?v=202612011228';
-import { DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011228';
+import { db, DEMO } from './db.js?v=202612011239';
+import { t, getLang } from './i18n.js?v=202612011239';
+import { state, esc, opts, toast, modal } from './core.js?v=202612011239';
+import { FACTIONS } from './data.js?v=202612011239';
+import { DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011239';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
-const lab = o => L(o[0], o[1]);
+const lab = o => o[1]; // mission and card texts always in English, like the printed cards
 const KEY = 'monolith.missions.v1';
 const store = v => { try { if (v === undefined) return JSON.parse(localStorage.getItem(KEY) || 'null'); localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { return null; } };
 const side = name => ({ name, army: '', disp: '', mode: 'tactical', fixed: [], cp: 0, painted: false, used: 0, prim: [], sec: [], deck: SECONDARIES.map(s => s.id), active: [], done: [], swapUsed: false });

@@ -1,7 +1,7 @@
 // News: public blog pages and the editor for members (Team role and above).
-import { db } from './db.js?v=202612011228';
-import { t, getLang } from './i18n.js?v=202612011228';
-import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById } from './core.js?v=202612011228';
+import { db } from './db.js?v=202612011239';
+import { t, getLang } from './i18n.js?v=202612011239';
+import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById } from './core.js?v=202612011239';
 
 const D = () => state.data;
 const PUBN = () => (state.pub && state.pub.news) || [];
