@@ -47,11 +47,12 @@ export const allowed = (when, round) => when === 'any' ? round <= 5 : when === '
   : when === 'r2-3' ? round === 2 || round === 3 : when === 'r2-4' ? round >= 2 && round <= 4 : when === 'r4+' ? round >= 4 && round <= 5 : when === 'r5' ? round === 5 : false;
 
 // Secondary Mission cards. opts: [label DE, label EN, tactical VP, fixed VP (or null), per?]; max = VP cap per scoring
-// redraw: 'r1-must' (Defend Stronghold), 'r1-may', 'target' (no fitting enemy), 'plunder' (Cleanse while Plunder is active)
+// redraw (free, per the WHEN DRAWN text): 'r1-must' (Defend Stronghold), 'r1-may' and 'plunder'/'cleanse' (the other card is active)
+// put the card back into the deck (shuffle back); 'target' (no fitting enemy) discards it.
 export const SECONDARIES = [
   { id: 'noprisoners', name: 'No Prisoners', max: 5, opts: [['Je feindliche Einheit vernichtet', 'Per enemy unit destroyed', 2, null, true]] },
   { id: 'overwhelming', name: 'Overwhelming Force', max: 5, opts: [['Je Feind vernichtet, der auf einem Objective begann', 'Per enemy destroyed that started on an objective', 3, null, true]] },
-  { id: 'plunder', name: 'Plunder', max: 5, opts: [['Geländebereich geplündert', 'Terrain area plundered', 5, null]] },
+  { id: 'plunder', name: 'Plunder', max: 5, redraw: 'cleanse', opts: [['Geländebereich geplündert', 'Terrain area plundered', 5, null]] },
   { id: 'display', name: 'Display of Might', max: 5, opts: [['Mehr Einheiten im Niemandsland (eigener Zug)', 'More units in No Man\'s Land (your turn)', 2, null], ['Mehr Einheiten im Niemandsland (Zug des Gegners)', 'More units in No Man\'s Land (opponent\'s turn)', 5, null]] },
   { id: 'outflank', name: 'Outflank', max: 5, opts: [['Einheit an einer Kante außerhalb des eigenen Gebiets', 'Unit at an edge outside your territory', 3, null], ['Zwei Einheiten an gegenüberliegenden Kanten', 'Two units at opposite edges', 5, null]] },
   { id: 'beacon', name: 'Beacon', max: 5, note: ['Beim Ziehen eine Beacon-Einheit wählen.', 'When drawn, choose a beacon unit.'], opts: [['Beacon außerhalb der eigenen Aufstellungszone', 'Beacon outside your deployment zone', 3, null], ['Beacon außerhalb des eigenen Gebiets', 'Beacon outside your territory', 5, null]] },
@@ -69,3 +70,20 @@ export const SECONDARIES = [
   { id: 'burden', name: 'Burden of Trust', max: 5, note: ['Beim Ziehen bzw. zu Zugbeginn je eine Einheit pro Objective als Wache bestimmen.', 'When drawn or at the start of your turn, assign a guard unit to each objective.'], opts: [['Je bewachtes Objective', 'Per guarded objective', 2, null, true]] },
 ];
 export const secById = id => SECONDARIES.find(s => s.id === id);
+
+// Terrain layouts (GDM 2026, layouts by Battlemaster): three per Force Disposition matchup, as images with and without measurements.
+// key = both dispositions sorted; value = [image name, number of the portrait layout]
+const LAYOUT_GROUPS = {
+  'hold|hold': ['take-and-hold-mirror', 2], 'hold|purge': ['take-and-hold-vs-purge-the-foe', 1], 'hold|recon': ['take-and-hold-vs-reconnaissance', 2],
+  'assets|hold': ['take-and-hold-vs-priority-assets', 3], 'disrupt|hold': ['take-and-hold-vs-disruption', 1], 'purge|purge': ['purge-the-foe-mirror', 3],
+  'purge|recon': ['purge-the-foe-vs-reconnaissance', 2], 'assets|purge': ['purge-the-foe-vs-priority-assets', 1], 'disrupt|purge': ['disruption-vs-purge-the-foe', 3],
+  'recon|recon': ['reconnaissance-mirror', 1], 'assets|recon': ['priority-assets-vs-reconnaissance', 3], 'disrupt|recon': ['disruption-vs-reconnaissance', 2],
+  'assets|assets': ['priority-assets-mirror', 1], 'assets|disrupt': ['disruption-vs-priority-assets', 1], 'disrupt|disrupt': ['disruption-mirror', 3],
+};
+export const LAYOUT_SRC = 'https://gdmissions.app/11th/layouts';
+export function layouts(d1, d2) {
+  if (!d1 || !d2) return [];
+  const g = LAYOUT_GROUPS[[d1, d2].sort().join('|')]; if (!g) return [];
+  const base = 'https://gdmissions.app/assets/11th/layouts/';
+  return [1, 2, 3].map(n => { const f = `${g[0]}-${n}${n === g[1] ? '-portrait' : ''}.png`; return { n, portrait: n === g[1], img: base + 'no-measurements/' + f, meas: base + 'with-measurements/' + f }; });
+}

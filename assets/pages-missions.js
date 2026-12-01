@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011502';
-import { t, getLang } from './i18n.js?v=202612011502';
-import { state, esc, opts, toast, modal } from './core.js?v=202612011502';
-import { FACTIONS } from './data.js?v=202612011502';
-import qrcode from './qr.js?v=202612011502';
-import { DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011502';
+import { db, DEMO } from './db.js?v=202612011520';
+import { t, getLang } from './i18n.js?v=202612011520';
+import { state, esc, opts, toast, modal } from './core.js?v=202612011520';
+import { FACTIONS } from './data.js?v=202612011520';
+import qrcode from './qr.js?v=202612011520';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011520';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -161,7 +161,19 @@ function drawCards(s, msgs, n = 1) {
     s.active.push(id);
   }
 }
-const canRedraw = (s, c) => (c.redraw === 'r1-may' && M.round === 1) || c.redraw === 'target' || (c.redraw === 'plunder' && s.active.includes('plunder'));
+const canRedraw = (s, c) => ((c.redraw === 'r1-may' || c.redraw === 'r1-must') && M.round === 1) || c.redraw === 'target' || (c.redraw === 'plunder' && s.active.includes('plunder')) || (c.redraw === 'cleanse' && s.active.includes('cleanse'));
+const redrawDiscards = c => c.redraw === 'target'; // otherwise the card is shuffled back into the deck
+// pick cards by hand (players who draw the physical cards): returns the chosen ids
+async function pickCards(s, title, max) {
+  const list = s.deck.map(secById).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+  if (!list.length) { toast(L('Der Stapel ist leer.', 'The deck is empty.'), true); return []; }
+  const v = await modal(title, `<p class="mute small">${esc(max === 1 ? L('Wähle die Karte, die du gezogen hast.', 'Choose the card you drew.') : L('Wähle die Karten, die du gezogen hast.', 'Choose the cards you drew.'))}</p>
+    <div class="ms2-pick">${list.map(c => `<label class="ms2-pk"><input type="checkbox" name="c_${c.id}"><span>${esc(c.name)}</span></label>`).join('')}</div>`, { submit: L('Übernehmen', 'Take'),
+    onOpen: f => { if (max === 1) f.addEventListener('change', e => { if (e.target.checked) for (const x of f.querySelectorAll('.ms2-pk input')) if (x !== e.target) x.checked = false; }); } });
+  if (!v) return [];
+  return Object.entries(v).filter(([k, on]) => on && k.startsWith('c_')).map(([k]) => k.slice(2));
+}
+function takeCards(s, ids) { for (const id of ids) { s.deck = s.deck.filter(x => x !== id); if (!s.active.includes(id)) s.active.push(id); } }
 
 const bar = (v, max) => `<span class="ms2-bar"><i style="width:${Math.min(100, Math.round(v / max * 100))}%"></i></span>`;
 export async function missions(el, opts) {
@@ -198,10 +210,15 @@ export async function missions(el, opts) {
       <span class="ms2-l">${esc(L('Secondary Missions', 'Secondary missions'))}</span>
       <div class="seg ms2-mode" role="group"><button type="button" data-mode="${k}|tactical" aria-pressed="${s.mode === 'tactical'}">${esc(L('Taktisch', 'Tactical'))}</button><button type="button" data-mode="${k}|fixed" aria-pressed="${s.mode === 'fixed'}">${esc(L('Fest', 'Fixed'))}</button></div>
       <label class="ms2-paint"><input type="checkbox" data-f="painted"${s.painted ? ' checked' : ''}><span>${esc(L('Armee bemalt', 'Army painted'))} <b>+10</b></span></label></section>`; };
+  // terrain layouts for the matchup (three per matchup; pick one, then set up with the measurement view)
+  const terrain = () => { const ls = layouts(M.a.disp, M.b.disp); if (!ls.length) return '';
+    return `<section class="ms2-card ms2-terr"><div class="ms2-terr-h"><span class="ms2-l">${esc(L('Terrain-Layout', 'Terrain layout'))}</span><a href="${LAYOUT_SRC}" target="_blank" rel="noopener">GDM 2026 · Battlemaster ↗</a></div>
+      <div class="ms2-lays">${ls.map(l => `<button type="button" class="ms2-lay${M.layout === l.n ? ' on' : ''}" data-layout="${l.n}" aria-pressed="${M.layout === l.n}"><span class="ms2-lay-i"><img src="${l.img}" alt="Layout ${l.n}" loading="lazy"></span><span>Layout ${l.n}${l.portrait ? ` · ${esc(L('hochkant', 'portrait'))}` : ''}</span></button>`).join('')}</div>
+      ${M.layout ? `<button type="button" class="btn primary ms2-terr-b" data-terrain>📐 ${esc(L('Aufbau mit Maßen anzeigen', 'Show set-up with measurements'))}</button>` : `<p class="mute small">${esc(L('Layout wählen – danach mit allen Maßen aufbauen.', 'Choose a layout – then set it up with all measurements.'))}</p>`}</section>`; };
   const setupView = () => { const ready = M.a.disp && M.b.disp;
     const pmRow = k => `<div class="ms2-sv-pm"><span>${esc(M[k].name || '–')}</span><b>${esc(primaryOf(k) || '–')} ${primaryOf(k) ? info('pm', primaryOf(k)) : ''}</b></div>`;
     return `<div class="ms2 ms2-sv"><header class="ms2-sv-h"><div><span class="ms2-kick">${esc(L('Spiel vorbereiten', 'Game setup'))}</span><h2>${esc(M.started ? L('Setup bearbeiten', 'Edit setup') : L('Neues Spiel', 'New game'))}</h2></div>${linkChip()}</header>
-      <div class="ms2-sv-grid">${player('a')}${player('b')}</div>
+      <div class="ms2-sv-grid">${player('a')}${player('b')}</div>${terrain()}
       <section class="ms2-card ms2-sv-go"><span class="ms2-l">Primary Missions</span>${ready ? pmRow('a') + pmRow('b') : `<p class="ms2-empty">${esc(L('Beide Spieler wählen ihre Force Disposition – dann stehen die Primary Missions fest.', 'Both players choose their Force Disposition – then the Primary Missions are set.'))}</p>`}
         <label class="ms2-sv-min"><span>${esc(L('Minuten pro Spieler', 'Minutes per player'))}</span><input type="number" min="5" max="300" step="5" value="${M.minutes}" data-min></label>
         <button type="button" class="btn primary ms2-start" data-start${ready ? '' : ' disabled'}>${esc(M.started ? L('Zurück zum Spiel', 'Back to the game') : L('Spiel starten', 'Start game'))}</button></section></div>`; };
@@ -227,7 +244,7 @@ export async function missions(el, opts) {
         : `<button type="button" class="ms2-row light" data-sec="${k}|${id}|${i}|one"><span class="ms2-row-t">${esc(lab(o))}</span>${vpPill(vp)}</button>`; };
     return `<article class="ms2-sc${fixed ? ' fixed' : ''}"><div class="ms2-sc-h"><span class="ms2-sc-ico" aria-hidden="true">${fixed ? '📌' : '🎴'}</span><b>${esc(c.name)}</b>${info('sm', c.name)}${fixed ? `<span class="ms2-sc-cap num">${fixedSum(s, id)}/${FIXED_MAX}</span>` : ''}</div>
       ${c.note ? `<p class="ms2-note">${esc(lab(c.note))}</p>` : ''}<div class="ms2-rows">${c.opts.map(opt).join('')}</div>
-      ${fixed ? '' : `<div class="ms2-sc-a"><button type="button" data-discard="${k}|${id}">${esc(L('Abwerfen · +1 CP', 'Discard · +1 CP'))}</button><button type="button" data-swap="${k}|${id}"${s.swapUsed || s.cp < 1 ? ' disabled' : ''}>${esc(L('Tauschen · 1 CP', 'Swap · 1 CP'))}</button>${canRedraw(s, c) ? `<button type="button" data-redraw="${k}|${id}">${esc(L('Neu ziehen', 'Redraw'))}</button>` : ''}</div>`}</article>`; };
+      ${fixed ? '' : `<div class="ms2-sc-a"><button type="button" data-discard="${k}|${id}">${esc(L('Abwerfen · +1 CP', 'Discard · +1 CP'))}</button><button type="button" data-swap="${k}|${id}"${s.swapUsed || s.cp < 1 ? ' disabled' : ''}>${esc(L('Tauschen · 1 CP', 'Swap · 1 CP'))}</button>${canRedraw(s, c) ? `<button type="button" data-redraw="${k}|${id}">${esc(redrawDiscards(c) ? L('Abwerfen & neu ziehen · gratis', 'Discard & draw new · free') : c.redraw === 'r1-must' ? L('Zurückmischen & neu ziehen · Pflicht in Runde 1', 'Shuffle back & draw new · required in round 1') : L('Zurückmischen & neu ziehen · gratis', 'Shuffle back & draw new · free'))}</button>` : ''}</div>`}</article>`; };
   const secondary = k => { const s = M[k]; const got = s.sec.filter(e => e.r === r);
     let body;
     if (s.mode === 'fixed') {
@@ -236,7 +253,9 @@ export async function missions(el, opts) {
         + s.fixed.filter(Boolean).map(id => card(k, id, true)).join('');
     } else {
       const left = Math.max(0, 2 - drawnIn(s, r)); const can = left > 0 && s.deck.length;
-      body = s.active.map(id => card(k, id, false)).join('') + (can ? `<button type="button" class="ms2-draw" data-draw="${k}"><span aria-hidden="true">🎴</span><b>${esc(left === 2 ? L(`2 Karten ziehen · Runde ${r}`, `Draw 2 cards · round ${r}`) : L(`Zweite Karte ziehen · Runde ${r}`, `Draw second card · round ${r}`))}</b><small>${esc(L(`${s.deck.length} im Stapel`, `${s.deck.length} in deck`))}</small></button>` : '');
+      const how = `<div class="seg ms2-how" role="group"><button type="button" data-how="${k}|rnd" aria-pressed="${!s.manual}">🎴 ${esc(L('Zufällig ziehen', 'Random draw'))}</button><button type="button" data-how="${k}|man" aria-pressed="${!!s.manual}">✋ ${esc(L('Karten selbst wählen', 'Pick cards'))}</button></div>`;
+      const pick = s.manual && s.deck.length ? `<button type="button" class="ms2-draw man" data-pick="${k}"><span aria-hidden="true">✋</span><b>${esc(L('Gezogene Karten wählen', 'Choose drawn cards'))}</b><small>${esc(can ? L(`Runde ${r}: noch ${left} von 2`, `Round ${r}: ${left} of 2 left`) : L(`${s.deck.length} im Stapel`, `${s.deck.length} in deck`))}</small></button>` : '';
+      body = how + s.active.map(id => card(k, id, false)).join('') + (s.manual ? pick : can ? `<button type="button" class="ms2-draw" data-draw="${k}"><span aria-hidden="true">🎴</span><b>${esc(left === 2 ? L(`2 Karten ziehen · Runde ${r}`, `Draw 2 cards · round ${r}`) : L(`Zweite Karte ziehen · Runde ${r}`, `Draw second card · round ${r}`))}</b><small>${esc(L(`${s.deck.length} im Stapel`, `${s.deck.length} in deck`))}</small></button>` : '');
     }
     return `<section class="ms2-card"><header class="ms2-h sec"><div><span class="ms2-kick">${esc(s.mode === 'fixed' ? L('Secondary · Fest', 'Secondary · fixed') : L('Secondary · Taktisch', 'Secondary · tactical'))}</span><h3>${esc(s.mode === 'fixed' ? L('Feste Missionen', 'Fixed missions') : L(`${s.done.length} erledigt`, `${s.done.length} done`))}</h3></div>
       <div class="ms2-score"><b class="num">${Math.min(S_ROUND, secRound(s, r))}</b><small>/${S_ROUND} R${r}</small></div></header>
@@ -254,7 +273,7 @@ export async function missions(el, opts) {
   else el.innerHTML = `${eyebrow}
     <div class="ms2">
     <div class="ms2-top"><div class="ms2-clocks">${clock('a')}<div class="ms2-mid"><button type="button" class="ms2-ctl" data-pause aria-label="Pause">${M.active ? '❚❚' : '▶'}</button><button type="button" class="ms2-ctl" data-big aria-label="${esc(L('Große Schachuhr', 'Big chess clock'))}">${BIG}</button></div>${clock('b')}</div>
-      <div class="ms2-nav">${linkChip()}<button type="button" class="ms2-logb" data-log>${esc(L('Log', 'Log'))}${unseen() ? `<i>${unseen()}</i>` : ''}</button><div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
+      <div class="ms2-nav">${linkChip()}${M.layout && layouts(M.a.disp, M.b.disp).length ? `<button type="button" class="ms2-logb" data-terrain>📐 Terrain</button>` : ''}<button type="button" class="ms2-logb" data-log>${esc(L('Log', 'Log'))}${unseen() ? `<i>${unseen()}</i>` : ''}</button><div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
         <div class="ms2-round"><button type="button" data-rstep="-1" aria-label="${esc(L('Vorige Runde', 'Previous round'))}"${r <= 1 ? ' disabled' : ''}>‹</button><b>${esc(L('Runde', 'Round'))} ${r}</b><button type="button" data-rstep="1" aria-label="${esc(L('Nächste Runde', 'Next round'))}"${r >= 5 ? ' disabled' : ''}>›</button></div></div></div>
     <div class="ms2-panels">${panel('a')}${panel('b')}</div>
     <section class="ms2-card ms2-game"><div class="scroll"><table class="compact-stat"><thead><tr><th></th>${[1, 2, 3, 4, 5].map(n => `<th class="r${r === n ? ' cur' : ''}">R${n}</th>`).join('')}<th class="r">${esc(L('Ende', 'End'))}</th><th class="r">Σ</th></tr></thead><tbody>${trow(M.a)}${trow(M.b)}</tbody></table></div>
@@ -279,6 +298,8 @@ export async function missions(el, opts) {
     const inf = q('[data-info]'); if (inf) { const [k, ...n] = inf.dataset.info.split('|'); return showCard(k, n.join('|')); }
     if (q('[data-share]')) return shareDialog(el);
     if (q('[data-log]')) { await logDialog(); return keepY(); }
+    const ly = q('[data-layout]'); if (ly) { M.layout = M.layout === +ly.dataset.layout ? null : +ly.dataset.layout; save(); return keepY(); }
+    if (q('[data-terrain]')) return terrainDialog();
     if (q('[data-pause]')) { setActive(M.active ? null : (M.last || 'a')); return keepY(); }
     if (q('[data-big]')) { M.big = true; save(); enterFull(); keepAwake(true); return missions(el); }
     if (q('[data-small]')) { M.big = false; save(); exitFull(); if (!M.active) keepAwake(false); return missions(el); }
@@ -302,8 +323,19 @@ export async function missions(el, opts) {
       if (!fixed) { s.active = s.active.filter(x => x !== id); s.done.push(id); }
       if (navigator.vibrate) navigator.vibrate(15); save(); toast(`${cd.name}: +${vp} VP`); return keepY(); }
     const dc = q('[data-discard]'); if (dc) { const [k, id] = dc.dataset.discard.split('|'); const s = M[k]; s.active = s.active.filter(x => x !== id); s.done.push(id); s.cp += 1; addLog('cp', L(`${nm(k)}: ${secById(id).name} abgeworfen · CP +1 → ${s.cp}`, `${nm(k)}: ${secById(id).name} discarded · CP +1 → ${s.cp}`), k); save(); return keepY(); }
-    const sw = q('[data-swap]'); if (sw) { const [k, id] = sw.dataset.swap.split('|'); const s = M[k]; if (s.swapUsed || s.cp < 1) return; s.active = s.active.filter(x => x !== id); s.done.push(id); s.cp -= 1; s.swapUsed = true; const m = []; drawCards(s, m); addLog('cp', L(`${nm(k)}: ${secById(id).name} getauscht gegen ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'} · CP −1 → ${s.cp}`, `${nm(k)}: ${secById(id).name} swapped for ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'} · CP −1 → ${s.cp}`), k); save(); m.forEach(x => toast(x)); return keepY(); }
-    const rw = q('[data-redraw]'); if (rw) { const [k, id] = rw.dataset.redraw.split('|'); const s = M[k]; s.active = s.active.filter(x => x !== id); const m = []; drawCards(s, m); s.deck.push(id); addLog('card', L(`${nm(k)}: ${secById(id).name} neu gezogen → ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'}`, `${nm(k)}: ${secById(id).name} redrawn → ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'}`), k); save(); m.forEach(x => toast(x)); return keepY(); }
+    const sw = q('[data-swap]'); if (sw && M[sw.dataset.swap.split('|')[0]].manual) { const [k, id] = sw.dataset.swap.split('|'); const s = M[k]; if (s.swapUsed || s.cp < 1) return;
+      const ids = await pickCards(s, L(`${secById(id).name} tauschen (1 CP)`, `Swap ${secById(id).name} (1 CP)`), 1); if (!ids.length) return;
+      s.active = s.active.filter(x => x !== id); s.done.push(id); s.cp -= 1; s.swapUsed = true; takeCards(s, ids);
+      addLog('cp', L(`${nm(k)}: ${secById(id).name} getauscht gegen ${secById(ids[0]).name} · CP −1 → ${s.cp}`, `${nm(k)}: ${secById(id).name} swapped for ${secById(ids[0]).name} · CP −1 → ${s.cp}`), k); save(); return keepY(); }
+    if (sw) { const [k, id] = sw.dataset.swap.split('|'); const s = M[k]; if (s.swapUsed || s.cp < 1) return; s.active = s.active.filter(x => x !== id); s.done.push(id); s.cp -= 1; s.swapUsed = true; const m = []; drawCards(s, m); addLog('cp', L(`${nm(k)}: ${secById(id).name} getauscht gegen ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'} · CP −1 → ${s.cp}`, `${nm(k)}: ${secById(id).name} swapped for ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'} · CP −1 → ${s.cp}`), k); save(); m.forEach(x => toast(x)); return keepY(); }
+    const hw = q('[data-how]'); if (hw) { const [k, h] = hw.dataset.how.split('|'); M[k].manual = h === 'man'; save(); return keepY(); }
+    const pk = q('[data-pick]'); if (pk) { const k = pk.dataset.pick, s = M[k]; const ids = await pickCards(s, L('Gezogene Karten', 'Drawn cards'), 0); if (!ids.length) return;
+      takeCards(s, ids); s.drawn = { ...(s.drawn || {}), [M.round]: drawnIn(s, M.round) + ids.length }; addLog('card', L(`${nm(k)}: gewählt – ${ids.map(x => secById(x).name).join(', ')}`, `${nm(k)}: picked – ${ids.map(x => secById(x).name).join(', ')}`), k); save(); return keepY(); }
+    const rw = q('[data-redraw]'); if (rw && M[rw.dataset.redraw.split('|')[0]].manual) { const [k, id] = rw.dataset.redraw.split('|'); const s = M[k]; const c = secById(id);
+      const ids = await pickCards({ ...s, deck: s.deck.filter(x => x !== id) }, L(`${c.name} ersetzen`, `Replace ${c.name}`), 1); if (!ids.length) return;
+      s.active = s.active.filter(x => x !== id); if (redrawDiscards(c)) s.done.push(id); takeCards(s, ids); if (!redrawDiscards(c)) s.deck.push(id);
+      addLog('card', L(`${nm(k)}: ${c.name} ${redrawDiscards(c) ? 'abgeworfen' : 'zurückgemischt'} → ${secById(ids[0]).name} (gratis)`, `${nm(k)}: ${c.name} ${redrawDiscards(c) ? 'discarded' : 'shuffled back'} → ${secById(ids[0]).name} (free)`), k); save(); return keepY(); }
+    if (rw) { const [k, id] = rw.dataset.redraw.split('|'); const s = M[k]; const c0 = secById(id); s.active = s.active.filter(x => x !== id); const m = []; drawCards(s, m); if (redrawDiscards(c0)) s.done.push(id); else s.deck.push(id); addLog('card', L(`${nm(k)}: ${secById(id).name} ${redrawDiscards(c0) ? 'abgeworfen' : 'zurückgemischt'}, neu gezogen → ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'}`, `${nm(k)}: ${secById(id).name} redrawn → ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'}`), k); save(); m.forEach(x => toast(x)); return keepY(); }
     const dr = q('[data-draw]'); if (dr) { const s = M[dr.dataset.draw]; const m = []; const left = Math.max(0, 2 - drawnIn(s, M.round)); const before = s.active.length; drawCards(s, m, left); s.drawn = { ...(s.drawn || {}), [M.round]: drawnIn(s, M.round) + (s.active.length - before) }; const dk = dr.dataset.draw; if (s.active.length > before) addLog('card', L(`${nm(dk)}: gezogen – ${s.active.slice(before).map(x => secById(x).name).join(', ')}`, `${nm(dk)}: drew – ${s.active.slice(before).map(x => secById(x).name).join(', ')}`), dk); save(); m.forEach(x => toast(x)); if (navigator.vibrate) navigator.vibrate(20); return keepY(); }
     const md = q('[data-mode]'); if (md) { const [k, mode] = md.dataset.mode.split('|'); const s = M[k]; if (s.mode === mode) return;
       if (s.sec.length && !(await modal(L('Modus wechseln', 'Switch mode'), `<p>${esc(L('Bisher gewertete Sekundärpunkte bleiben, die Karten werden zurückgesetzt.', 'Secondary VP scored so far stay, the cards are reset.'))}</p>`, { submit: L('Wechseln', 'Switch') }))) return;
@@ -341,6 +373,14 @@ async function shareDialog(el) {
       const b = f.querySelector('[data-copylink]'); if (b) b.onclick = async () => { try { await navigator.clipboard.writeText(url); toast(L('Link kopiert', 'Link copied')); } catch (_) { toast(L('Bitte Link markieren und kopieren.', 'Please select and copy the link.'), true); } }; } });
   if (r) { try { const nt = await db.rpc('mg_rotate', { p_token: SH.token }); SH.token = nt; M.share = nt; } catch (e) { toast(e.message, true); return; } M.linked = false; save(); toast(L('Verbindung getrennt – der alte Link gilt nicht mehr', 'Disconnected – the old link no longer works')); missions(el); }
   else if (SH && SH.later) { SH.later = false; rerender(); }
+}
+async function terrainDialog() {
+  const l = layouts(M.a.disp, M.b.disp).find(x => x.n === M.layout); if (!l) return;
+  await modal(`${L('Terrain', 'Terrain')} · Layout ${l.n}`, `<div class="ms2-tv"><label class="ms2-tv-t"><input type="checkbox" data-meas checked><span>${esc(L('Maße anzeigen', 'Show measurements'))}</span></label>
+    <a class="ms2-tv-img" href="${l.meas}" target="_blank" rel="noopener" data-full><img src="${l.meas}" alt="Layout ${l.n}"></a>
+    <p class="mute small">${esc(L('Antippen öffnet das Bild in voller Größe zum Zoomen.', 'Tap to open the image full size for zooming.'))} ${esc(`${M.a.name}: ${(DISPOSITIONS.find(d => d[0] === M.a.disp) || [, ''])[1]} · ${M.b.name}: ${(DISPOSITIONS.find(d => d[0] === M.b.disp) || [, ''])[1]}`)}<br>Layouts: <a href="${LAYOUT_SRC}" target="_blank" rel="noopener">GDM 2026</a> · Battlemaster</p></div>`,
+    { submit: L('Schließen', 'Close'), single: true, wide: true,
+      onOpen: f => { const cb = f.querySelector('[data-meas]'), a = f.querySelector('[data-full]'), im = a.querySelector('img'); cb.onchange = () => { const u = cb.checked ? l.meas : l.img; im.src = u; a.href = u; }; } });
 }
 function bigClock() {
   const half = k => { const s = M[k]; const run = M.active === k;
