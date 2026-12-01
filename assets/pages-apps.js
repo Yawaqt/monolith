@@ -1,10 +1,10 @@
 // Community apps: paint recipes (everyone), score tracker + chess clock and MathHammer (signed-in guests and up), pairing trainer (admins while in test).
-import { db, DEMO } from './db.js?v=202611301626';
-import { t, getLang } from './i18n.js?v=202611301626';
-import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202611301626';
-import { FACTIONS } from './data.js?v=202611301626';
-import { lightbox } from './pages-news.js?v=202611301626';
-import { MH0, simulate } from './mh-core.js?v=202611301626';
+import { db, DEMO } from './db.js?v=202612010900';
+import { t, getLang } from './i18n.js?v=202612010900';
+import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202612010900';
+import { FACTIONS } from './data.js?v=202612010900';
+import { lightbox } from './pages-news.js?v=202612010900';
+import { MH0, simulate } from './mh-core.js?v=202612010900';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const head = (title, intro, actions = '') => `<div class="page-head"><div><p class="eyebrow"><a href="#/apps">${esc(t('p_apps'))}</a></p><h1>${esc(title)}</h1>${intro ? `<p class="intro">${esc(intro)}</p>` : ''}</div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</div>`;
@@ -32,7 +32,7 @@ function drawRecipes(el) {
   if (!me) rcTab = 'shared';
   const pool = rcList.filter(r => rcTab === 'mine' ? r.user_id === me : r.shared);
   const q = rcQuery.trim().toLowerCase();
-  const list = pool.filter(r => (!rcFaction || r.faction === rcFaction) && (!q || [r.title, r.faction, r.part, r.author_name, ...(r.steps || []).map(s => s.paint)].join(' ').toLowerCase().includes(q)));
+  const list = pool.filter(r => (!rcFaction || r.faction === rcFaction) && (!q || [r.title, r.faction, r.part, r.author_name, ...(r.steps || []).map(s => s.paint), ...(r.steps || []).map(s => s.brand)].join(' ').toLowerCase().includes(q)));
   const facs = [...new Set(pool.map(r => r.faction).filter(Boolean))].sort();
   el.innerHTML = head(L('Farbschemata', 'Paint schemes'), L('Geteilte Bemalschemata der Community. Eigene Schemata legst du im Collection Tracker bei der jeweiligen Armee an.', 'Paint schemes shared by the community. Add your own in the collection tracker under each army.'),
       `<a class="btn primary" href="apps/collection/">${esc(L('Eigene Schemata im Collection Tracker', 'Own schemes in the collection tracker'))}</a>`) +
@@ -58,7 +58,7 @@ async function showRecipe(el, r) {
   const mine = r.user_id === uid(), mod = can('admin');
   const body = `${(r.photos || []).length ? `<div class="rc-photos">${r.photos.map((p, i) => safeImg(p) ? `<button type="button" data-ph="${i}"><img src="${esc(safeImg(p))}" alt="" loading="lazy"></button>` : '').join('')}</div>` : ''}
     <p class="mute">${esc([r.faction, r.part].filter(Boolean).join(' · '))}${r.author_name ? ` · ${esc(L('von', 'by'))} ${esc(r.author_name)}` : ''} · ${esc(fmtDate(r.updated_at.slice(0, 10)))}</p>
-    <ol class="rc-steps">${(r.steps || []).map(s => `<li><b>${esc(s.paint || '')}</b>${s.tech ? ` <span class="tag">${esc(techLabel(s.tech))}</span>` : ''}${s.note ? `<br><small class="mute">${esc(s.note)}</small>` : ''}</li>`).join('')}</ol>
+    <ol class="rc-steps">${(r.steps || []).map(s => `<li>${s.brand ? `<span class="rc-brand">${esc(s.brand)}</span> ` : ''}<b>${esc(s.paint || '')}</b>${s.tech ? ` <span class="tag">${esc(techLabel(s.tech))}</span>` : ''}${s.note ? `<br><small class="mute">${esc(s.note)}</small>` : ''}</li>`).join('')}</ol>
     ${r.notes ? `<p class="rc-notes">${esc(r.notes)}</p>` : ''}
     ${mine || mod ? `<div class="row-actions">${mine ? `<button type="button" class="btn ghost sm" data-edit>${esc(t('edit'))}</button>` : ''}<button type="button" class="btn ghost sm" data-del>${esc(t('delete'))}</button></div>` : ''}`;
   const p = modal(r.title, body, { submit: t('close'), wide: true, onOpen: f => {
@@ -72,8 +72,9 @@ async function showRecipe(el, r) {
   await p;
 }
 
+const BRANDS = ['Citadel', 'Vallejo', 'The Army Painter', 'Two Thin Coats', 'AK Interactive', 'Scale75', 'Pro Acryl', 'Kimera', 'Green Stuff World', 'Monument Hobbies', 'Reaper', 'P3'];
 function stepRow(s = {}) {
-  return `<div class="rc-step"><span class="handle num"></span><input name="paint" maxlength="60" placeholder="${esc(L('Farbe, z. B. Mephiston Red', 'Paint, e.g. Mephiston Red'))}" value="${esc(s.paint || '')}">
+  return `<div class="rc-step"><span class="handle num"></span><input name="brand" list="paintBrands" maxlength="40" placeholder="${esc(L('Marke', 'Brand'))}" aria-label="${esc(L('Marke', 'Brand'))}" value="${esc(s.brand || '')}"><input name="paint" maxlength="60" placeholder="${esc(L('Farbe, z. B. Mephiston Red', 'Paint, e.g. Mephiston Red'))}" value="${esc(s.paint || '')}">
     <select name="tech" aria-label="${esc(L('Technik', 'Technique'))}">${opts([['', L('Technik', 'Technique')], ...TECHS.map(x => [x[0], L(x[1], x[2])])], s.tech || '')}</select>
     <input name="note" maxlength="120" placeholder="${esc(L('Hinweis (optional)', 'Note (optional)'))}" value="${esc(s.note || '')}">
     <span class="rc-step-btns"><button type="button" class="icon xs" data-up aria-label="${esc(L('Nach oben', 'Move up'))}">↑</button><button type="button" class="icon xs" data-rm aria-label="${esc(t('delete'))}">✕</button></span></div>`;
@@ -84,7 +85,7 @@ async function editRecipe(el, r) {
   const photoHtml = () => `${photos.map((p, i) => `<span class="rc-thumb"><img src="${esc(safeImg(p))}" alt=""><button type="button" class="icon xs" data-rmph="${i}" aria-label="${esc(t('delete'))}">✕</button></span>`).join('')}${photos.length < 6 ? `<label class="btn ghost sm rc-add-ph">${esc(L('+ Foto', '+ Photo'))}<input type="file" accept="image/*" multiple hidden data-ph></label>` : ''}`;
   const body = `${factionList()}<label>${esc(L('Titel', 'Title'))}<input name="title" required maxlength="80" value="${esc(r?.title || '')}" placeholder="${esc(L('z. B. Blood Angels Rüstung', 'e.g. Blood Angels armour'))}"></label>
     <div class="grid2"><label>${esc(t('faction'))}<input name="faction" list="factions" maxlength="60" value="${esc(r?.faction || '')}"></label><label>${esc(L('Bereich', 'Part'))}<input name="part" maxlength="60" value="${esc(r?.part || '')}" placeholder="${esc(L('Rüstung, Haut, Base …', 'Armour, skin, base …'))}"></label></div>
-    <fieldset class="rc-steps-edit"><legend>${esc(L('Schritte', 'Steps'))}</legend><div id="rcsteps">${(r?.steps?.length ? r.steps : [{}, {}, {}]).map(stepRow).join('')}</div>
+    <fieldset class="rc-steps-edit"><legend>${esc(L('Schritte', 'Steps'))}</legend><datalist id="paintBrands">${BRANDS.map(b => `<option value="${esc(b)}">`).join('')}</datalist><div id="rcsteps">${(r?.steps?.length ? r.steps : [{}, {}, {}]).map(stepRow).join('')}</div>
       <button type="button" class="btn ghost sm" data-addstep>${esc(L('+ Schritt', '+ Step'))}</button></fieldset>
     <fieldset><legend>${esc(L('Fotos (max. 6)', 'Photos (max 6)'))}</legend><div class="rc-photo-edit" id="rcph">${photoHtml()}</div></fieldset>
     <label>${esc(L('Notizen', 'Notes'))}<textarea name="notes" rows="3" maxlength="2000">${esc(r?.notes || '')}</textarea></label>
@@ -104,7 +105,7 @@ async function editRecipe(el, r) {
       for (const file of files) { try { const blob = await resizeImage(file, 1400); const url = DEMO ? await db.upload('x', blob) : await db.upload(`recipes/${me}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`, blob); photos.push(url); } catch (err) { toast(t('error') + ': ' + err.message, true); } }
       holder.innerHTML = photoHtml();
     });
-    f.addEventListener('submit', () => { stepsOut = $$('.rc-step', box).map(row => ({ paint: row.querySelector('[name=paint]').value.trim(), tech: row.querySelector('[name=tech]').value, note: row.querySelector('[name=note]').value.trim() })).filter(s => s.paint || s.note); }, true);
+    f.addEventListener('submit', () => { stepsOut = $$('.rc-step', box).map(row => ({ brand: row.querySelector('[name=brand]').value.trim(), paint: row.querySelector('[name=paint]').value.trim(), tech: row.querySelector('[name=tech]').value, note: row.querySelector('[name=note]').value.trim() })).filter(s => s.paint || s.note); }, true);
   } });
   if (!res) return;
   const row = { title: res.title.trim(), faction: (res.faction || '').trim() || null, part: (res.part || '').trim() || null, notes: (res.notes || '').trim() || null, steps: stepsOut || [], photos, shared: !!res.shared };

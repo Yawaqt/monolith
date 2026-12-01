@@ -455,10 +455,10 @@ ul.pop{list-style:none;margin:0;padding:0}ul.pop li{display:grid;grid-template-c
 .rc-body{display:flex;flex-direction:column;gap:2px;padding:12px 14px 14px}.rc-body b{font-size:16px;line-height:1.3}
 .rc-photos{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px}.rc-photos button{border:0;padding:0;background:none;cursor:zoom-in;flex:none}.rc-photos img{height:140px;border-radius:10px;display:block}
 .rc-steps{padding-left:22px;margin:12px 0}.rc-steps li{padding:5px 0;border-bottom:1px solid var(--line)}.rc-notes{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:10px 12px}
-.rc-step{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:6px;align-items:center;margin-bottom:6px;counter-increment:rc}
+.rc-step{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:6px;align-items:center;margin-bottom:6px;counter-increment:rc}
 .rc-step .handle{display:none}#rcsteps{counter-reset:rc}
 .rc-step-btns{display:flex;gap:4px}
-@media(max-width:640px){.rc-step{grid-template-columns:minmax(0,1fr) auto;padding:8px;border:1px solid var(--line);border-radius:10px}.rc-step select,.rc-step [name=note]{grid-column:1}.rc-step-btns{grid-row:1;grid-column:2}}
+@media(max-width:640px){.rc-step{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;padding:8px;border:1px solid var(--line);border-radius:10px}.rc-step [name=brand]{grid-area:1/1/2/3}.rc-step [name=paint]{grid-area:2/1/3/4}.rc-step-btns{grid-area:1/3}.rc-step select{grid-area:3/1}.rc-step [name=note]{grid-area:3/2/4/4}}
 .rc-photo-edit{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.rc-thumb{position:relative}.rc-thumb img{width:84px;height:84px;object-fit:cover;border-radius:10px;display:block}
 .rc-thumb button{position:absolute;top:4px;right:4px;background:#fff}
 /* ---- Apps: score tracker */
@@ -689,3 +689,4 @@ textarea{padding:10px 12px;line-height:1.45}
 .ag-tools .icon.on{background:var(--amber-bg);color:#8a5a00}
 .hubtabs{scrollbar-width:none}.hubtabs::-webkit-scrollbar{display:none}.hubtabs a{flex:none}
 @media(max-width:600px){.ag-hidden-tag{margin-left:0!important}}
+.rc-brand{font-size:12px;font-weight:600;color:var(--mute);background:var(--soft);border-radius:6px;padding:1px 6px}
