@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011633';
-import { t, getLang } from './i18n.js?v=202612011633';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011633';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011633';
-import qrcode from './qr.js?v=202612011633';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011633';
+import { db, DEMO } from './db.js?v=202612011637';
+import { t, getLang } from './i18n.js?v=202612011637';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011637';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011637';
+import qrcode from './qr.js?v=202612011637';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011637';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -611,10 +611,10 @@ async function shareDialog(el) {
 async function terrainDialog() {
   const l = lays().find(x => x.n === M.layout); if (!l) return;
   await modal(`${L('Terrain', 'Terrain')} · Layout ${l.n}`, `<div class="ms2-tv"><label class="ms2-tv-t"><input type="checkbox" data-meas checked><span>${esc(L('Maße anzeigen', 'Show measurements'))}</span></label>
-    <a class="ms2-tv-img" href="${l.meas}" target="_blank" rel="noopener" data-full><img src="${l.meas}" alt="Layout ${l.n}"></a>
-    <p class="mute small">${esc(L('Antippen öffnet das Bild in voller Größe zum Zoomen.', 'Tap to open the image full size for zooming.'))} ${esc(`${M.a.name}: ${(DISPOSITIONS.find(d => d[0] === M.a.disp) || [, ''])[1]} · ${M.b.name}: ${(DISPOSITIONS.find(d => d[0] === M.b.disp) || [, ''])[1]}`)}<br>Layouts: <a href="${LAYOUT_SRC}" target="_blank" rel="noopener">GDM 2026</a> · Battlemaster</p></div>`,
+    <div class="ms2-tv-img"><img src="${l.meas}" alt="Layout ${l.n}"></div>
+    <p class="mute small">${esc(`${M.a.name}: ${(DISPOSITIONS.find(d => d[0] === M.a.disp) || [, ''])[1]} · ${M.b.name}: ${(DISPOSITIONS.find(d => d[0] === M.b.disp) || [, ''])[1]}`)}<br>Layouts: <a href="${LAYOUT_SRC}" target="_blank" rel="noopener">GDM 2026</a> · Battlemaster</p></div>`,
     { submit: L('Schließen', 'Close'), single: true, wide: true,
-      onOpen: f => { const cb = f.querySelector('[data-meas]'), a = f.querySelector('[data-full]'), im = a.querySelector('img'); cb.onchange = () => { const u = cb.checked ? l.meas : l.img; im.src = u; a.href = u; }; } });
+      onOpen: f => { const cb = f.querySelector('[data-meas]'), im = f.querySelector('.ms2-tv-img img'); cb.onchange = () => { im.src = cb.checked ? l.meas : l.img; }; } });
 }
 function bigClock() {
   const half = k => { const s = M[k]; const run = M.active === k;
