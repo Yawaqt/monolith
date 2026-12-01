@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011615';
-import { t, getLang } from './i18n.js?v=202612011615';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011615';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011615';
-import qrcode from './qr.js?v=202612011615';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011615';
+import { db, DEMO } from './db.js?v=202612011617';
+import { t, getLang } from './i18n.js?v=202612011617';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011617';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011617';
+import qrcode from './qr.js?v=202612011617';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011617';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -152,9 +152,9 @@ async function newGameDialog() {
 function listView() {
   if (GAMES === null) { loadGames().then(() => rerender()).catch(() => { GAMES = []; rerender(); }); return `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`; }
   const sum = g => { const st = g.state || {}; const a = st.a || {}, b = st.b || {}; const tot = x => { try { return total({ prim: [], sec: [], ...x }); } catch (_) { return 0; } };
-    return `<button type="button" class="ms2-gl${g.token === (M && M.share) && !g.done ? ' cur' : ''}" data-game="${esc(g.token)}"><span class="ms2-gl-k">${esc(metaLine(g.meta) || kindName('Casual'))}</span>
+    return `<div class="ms2-glw">${!g.done ? `<button type="button" class="ms2-gl-del" data-gdel="${esc(g.token)}" aria-label="${esc(L('Spiel löschen', 'Delete game'))}">🗑</button>` : ''}<button type="button" class="ms2-gl${g.token === (M && M.share) && !g.done ? ' cur' : ''}" data-game="${esc(g.token)}"><span class="ms2-gl-k">${esc(metaLine(g.meta) || kindName('Casual'))}</span>
       <b>${esc(a.name || '–')} <span class="mute">${esc(a.army || '')}</span> <span class="num">${tot(a)} : ${tot(b)}</span> ${esc(b.name || '–')} <span class="mute">${esc(b.army || '')}</span></b>
-      <small>${esc(g.done ? L(`abgeschlossen ${fmtDate(String(g.done_at).slice(0, 10))}`, `finished ${fmtDate(String(g.done_at).slice(0, 10))}`) : L(`Runde ${st.round || 1} · zuletzt ${fmtDate(String(g.updated_at).slice(0, 10))}`, `round ${st.round || 1} · last ${fmtDate(String(g.updated_at).slice(0, 10))}`))}${g.history_id ? ' · ' + esc(L('in der Match History', 'in match history')) : ''}</small></button>`; };
+      <small>${esc(g.done ? L(`abgeschlossen ${fmtDate(String(g.done_at).slice(0, 10))}`, `finished ${fmtDate(String(g.done_at).slice(0, 10))}`) : L(`Runde ${st.round || 1} · zuletzt ${fmtDate(String(g.updated_at).slice(0, 10))}`, `round ${st.round || 1} · last ${fmtDate(String(g.updated_at).slice(0, 10))}`))}${g.history_id ? ' · ' + esc(L('in der Match History', 'in match history')) : ''}</small></button></div>`; };
   const open = GAMES.filter(g => !g.done), done = GAMES.filter(g => g.done);
   return `<div class="ms2 ms2-glv"><header class="ms2-sv-h"><div><span class="ms2-kick">${esc(t('app_missions'))}</span><h2>${esc(L('Meine Spiele', 'My games'))}</h2></div><button type="button" class="btn primary" data-newgame>+ ${esc(L('Neues Spiel', 'New game'))}</button></header>
     <section class="ms2-card ms2-gls"><span class="ms2-l">${esc(L('Offen', 'Open'))} · ${open.length}</span>${open.map(sum).join('') || `<p class="mute">${esc(L('Kein offenes Spiel.', 'No open game.'))}</p>`}</section>
@@ -570,6 +570,9 @@ export async function missions(el, opts) {
     if (q('[data-finish]')) return finishGame();
     if (q('[data-games]')) { LIST = true; GAMES = null; setActive(null); missions(el); return scrollTo(0, 0); }
     if (q('[data-showdone]')) { SHOW_DONE = !SHOW_DONE; return keepY(); }
+    const gd = q('[data-gdel]'); if (gd) { const g = (GAMES || []).find(x => x.token === gd.dataset.gdel); if (!g) return; const st = g.state || {}, a = st.a || {}, b = st.b || {};
+      if (!(await modal(L('Spiel löschen', 'Delete game'), `<p>${esc(metaLine(g.meta) || kindName('Casual'))}<br><b>${esc(a.name || '–')} ${esc(a.army || '')}</b> vs <b>${esc(b.name || '–')} ${esc(b.army || '')}</b></p><p class="mute small">${esc(L('Das Spiel mit Punkten, Karten und Log wird gelöscht. Ein verbundener Gegner verliert den Zugang.', 'The game with score, cards and log is deleted. A connected opponent loses access.'))}</p>`, { submit: L('Löschen', 'Delete'), danger: true }))) return;
+      try { await db.rpc('mg_delete', { p_token: g.token }); if (M && M.share === g.token) { stopShare(); delete M.share; store(M); } await loadGames(); toast(L('Spiel gelöscht', 'Game deleted')); } catch (e) { toast(e.message, true); } return keepY(); }
     const gm = q('[data-game]'); if (gm) { const g = (GAMES || []).find(x => x.token === gm.dataset.game); if (!g) return;
       if (!g.done) return openGame(g.token, g);
       const re = await modal(L('Abgeschlossenes Spiel', 'Finished game'), gameDetailHtml(g.state || {}, g.meta), { submit: L('Wieder öffnen', 'Reopen'), wide: true });
