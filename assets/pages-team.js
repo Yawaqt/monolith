@@ -1,10 +1,11 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202612011726';
-import { db, DEMO } from './db.js?v=202612011726';
-import { t } from './i18n.js?v=202612011726';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202612011726';
-import { resetHistory } from './pages-history.js?v=202612011726';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612011726';
+import { CONFIG } from './config.js?v=202612012328';
+import { db, DEMO } from './db.js?v=202612012328';
+import { t } from './i18n.js?v=202612012328';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202612012328';
+import { resetHistory } from './pages-history.js?v=202612012328';
+import { showGameDetail } from './pages-missions.js?v=202612012328';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612012328';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -327,11 +328,14 @@ function gamesTable(list) {
     <td>${esc(m.opp_faction)}${m.opp_player_id ? ` <span class="tag">${esc(t('internal'))}: ${esc(pname(m.opp_player_id))}</span>` : m.opp_name ? ` <small class="mute">(${esc(m.opp_name)})</small>` : ''}<br><small class="mute">${esc(m.opp_disposition || '')}</small></td>
     <td class="r nowrap">${resultHtml(m)}</td>
     <td>${esc(typeLabel(m.type, t))}${m.tournament ? `<br><small class="mute">${esc(m.tournament)}</small>` : ''}</td><td><small>${esc(m.notes || '')}</small></td>
-    <td class="r nowrap">${canEditMatch(m) ? `<button class="icon" data-medit="${m.id}" aria-label="${esc(t('edit'))}">✎</button><button class="icon" data-mdel="${m.id}" aria-label="${esc(t('delete'))}">🗑</button>` : ''}</td></tr>`; }).join('')}
+    <td class="r nowrap">${m.mission_game_id ? `<button class="icon" data-mdet="${m.mission_game_id}" aria-label="${esc(t('h_details'))}" title="${esc(t('h_details'))}">📋</button>` : ''}${canEditMatch(m) ? `<button class="icon" data-medit="${m.id}" aria-label="${esc(t('edit'))}">✎</button><button class="icon" data-mdel="${m.id}" aria-label="${esc(t('delete'))}">🗑</button>` : ''}</td></tr>`; }).join('')}
   </tbody></table></div>`;
 }
 async function gamesClick(e) {
   {
+    const dt = e.target.closest('[data-mdet]');
+    if (dt) { const m = (D().matches || []).find(x => +x.mission_game_id === +dt.dataset.mdet);
+      return showGameDetail(+dt.dataset.mdet, m ? `${pname(m.player_id)} · ${m.army} vs ${m.opp_faction} · ${fmtDate(m.played_on)}` : ''); }
     const ed = e.target.closest('[data-medit]'), del = e.target.closest('[data-mdel]');
     if (ed) { const m = D().matches.find(x => x.id === +ed.dataset.medit);
       const own = m.player_id != null && m.player_id === myPlayer(); // only your own games can become casual (they move into your own match history)

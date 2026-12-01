@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011726';
-import { t, getLang } from './i18n.js?v=202612011726';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011726';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011726';
-import qrcode from './qr.js?v=202612011726';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011726';
+import { db, DEMO } from './db.js?v=202612012328';
+import { t, getLang } from './i18n.js?v=202612012328';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612012328';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612012328';
+import qrcode from './qr.js?v=202612012328';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612012328';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -191,7 +191,8 @@ async function finishGame() {
     if (v.log && toLog) {
       const dn = id => { const x = DISPOSITIONS.find(y => y[0] === id); if (!x) return null; return TEAM_DISP.find(n => n.toLowerCase() === x[1].toLowerCase()) || x[1]; };
       await db.insert('matches', { type: kind === 'Tournament' ? 'Tournament' : 'Practice', tournament: kind === 'Tournament' ? meta.title || null : null, played_on: today, player_id: +myPlayer(), army: a.army, disposition: dn(a.disp), opp_faction: b.army, opp_disposition: dn(b.disp),
-        opp_player_id: v.opp_pid ? +v.opp_pid : null, opp_name: v.opp_pid ? null : (b.name && b.name !== L('Gegner', 'Opponent') ? b.name : null), our_score: total(a), opp_score: total(b), notes });
+        opp_player_id: v.opp_pid ? +v.opp_pid : null, opp_name: v.opp_pid ? null : (b.name && b.name !== L('Gegner', 'Opponent') ? b.name : null), our_score: total(a), opp_score: total(b), notes, mission_game_id: M.gid || null });
+      loadData(['matches']).catch(() => {});
     }
     if (v.pair && toPair) {
       const rd = (await db.list('tevent_rounds')).find(x => +x.id === +meta.tround_id);
