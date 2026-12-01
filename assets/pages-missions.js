@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011520';
-import { t, getLang } from './i18n.js?v=202612011520';
-import { state, esc, opts, toast, modal } from './core.js?v=202612011520';
-import { FACTIONS } from './data.js?v=202612011520';
-import qrcode from './qr.js?v=202612011520';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011520';
+import { db, DEMO } from './db.js?v=202612011526';
+import { t, getLang } from './i18n.js?v=202612011526';
+import { state, esc, opts, toast, modal } from './core.js?v=202612011526';
+import { FACTIONS } from './data.js?v=202612011526';
+import qrcode from './qr.js?v=202612011526';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011526';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -88,7 +88,7 @@ function linkChip() {
 const keyName = s => String(s || '').toUpperCase().replace(/[’`]/g, "'").replace(/[^A-Z0-9']+/g, ' ').trim();
 async function texts() {
   if (TX !== undefined) return TX;
-  try { TX = await db.rpc('mission_texts', { p_token: SH ? SH.token : null }); if (Array.isArray(TX) && !TX.length) TX = null; } catch (e) { TX = null; }
+  try { TX = await db.rpc('mission_texts', { p_token: SH ? SH.token : null }); if (Array.isArray(TX)) TX = TX[0] || null; } catch (e) { TX = null; }
   return TX;
 }
 function cardHtml(c) {
@@ -162,6 +162,7 @@ function drawCards(s, msgs, n = 1) {
   }
 }
 const canRedraw = (s, c) => ((c.redraw === 'r1-may' || c.redraw === 'r1-must') && M.round === 1) || c.redraw === 'target' || (c.redraw === 'plunder' && s.active.includes('plunder')) || (c.redraw === 'cleanse' && s.active.includes('cleanse'));
+const lays = () => layouts(M.a.disp, M.b.disp, TX && TX.layouts);
 const redrawDiscards = c => c.redraw === 'target'; // otherwise the card is shuffled back into the deck
 // pick cards by hand (players who draw the physical cards): returns the chosen ids
 async function pickCards(s, title, max) {
@@ -190,6 +191,7 @@ export async function missions(el, opts) {
     }
   } else if (SH && SH.guest && !location.hash.startsWith('#/game/')) stopShare();
   curEl = el;
+  if (TX === undefined && !texts.busy) { texts.busy = true; texts().then(x => { texts.busy = false; if (x && x.layouts) rerender(); }); }
   M = store() || fresh(); clearInterval(tick);
   if (!SH && !opts) resume();
   if (!M.view) M.view = 'a';
@@ -211,7 +213,7 @@ export async function missions(el, opts) {
       <div class="seg ms2-mode" role="group"><button type="button" data-mode="${k}|tactical" aria-pressed="${s.mode === 'tactical'}">${esc(L('Taktisch', 'Tactical'))}</button><button type="button" data-mode="${k}|fixed" aria-pressed="${s.mode === 'fixed'}">${esc(L('Fest', 'Fixed'))}</button></div>
       <label class="ms2-paint"><input type="checkbox" data-f="painted"${s.painted ? ' checked' : ''}><span>${esc(L('Armee bemalt', 'Army painted'))} <b>+10</b></span></label></section>`; };
   // terrain layouts for the matchup (three per matchup; pick one, then set up with the measurement view)
-  const terrain = () => { const ls = layouts(M.a.disp, M.b.disp); if (!ls.length) return '';
+  const terrain = () => { const ls = lays(); if (!ls.length) return '';
     return `<section class="ms2-card ms2-terr"><div class="ms2-terr-h"><span class="ms2-l">${esc(L('Terrain-Layout', 'Terrain layout'))}</span><a href="${LAYOUT_SRC}" target="_blank" rel="noopener">GDM 2026 · Battlemaster ↗</a></div>
       <div class="ms2-lays">${ls.map(l => `<button type="button" class="ms2-lay${M.layout === l.n ? ' on' : ''}" data-layout="${l.n}" aria-pressed="${M.layout === l.n}"><span class="ms2-lay-i"><img src="${l.img}" alt="Layout ${l.n}" loading="lazy"></span><span>Layout ${l.n}${l.portrait ? ` · ${esc(L('hochkant', 'portrait'))}` : ''}</span></button>`).join('')}</div>
       ${M.layout ? `<button type="button" class="btn primary ms2-terr-b" data-terrain>📐 ${esc(L('Aufbau mit Maßen anzeigen', 'Show set-up with measurements'))}</button>` : `<p class="mute small">${esc(L('Layout wählen – danach mit allen Maßen aufbauen.', 'Choose a layout – then set it up with all measurements.'))}</p>`}</section>`; };
@@ -273,7 +275,7 @@ export async function missions(el, opts) {
   else el.innerHTML = `${eyebrow}
     <div class="ms2">
     <div class="ms2-top"><div class="ms2-clocks">${clock('a')}<div class="ms2-mid"><button type="button" class="ms2-ctl" data-pause aria-label="Pause">${M.active ? '❚❚' : '▶'}</button><button type="button" class="ms2-ctl" data-big aria-label="${esc(L('Große Schachuhr', 'Big chess clock'))}">${BIG}</button></div>${clock('b')}</div>
-      <div class="ms2-nav">${linkChip()}${M.layout && layouts(M.a.disp, M.b.disp).length ? `<button type="button" class="ms2-logb" data-terrain>📐 Terrain</button>` : ''}<button type="button" class="ms2-logb" data-log>${esc(L('Log', 'Log'))}${unseen() ? `<i>${unseen()}</i>` : ''}</button><div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
+      <div class="ms2-nav">${linkChip()}${M.layout && lays().length ? `<button type="button" class="ms2-logb" data-terrain>📐 Terrain</button>` : ''}<button type="button" class="ms2-logb" data-log>${esc(L('Log', 'Log'))}${unseen() ? `<i>${unseen()}</i>` : ''}</button><div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
         <div class="ms2-round"><button type="button" data-rstep="-1" aria-label="${esc(L('Vorige Runde', 'Previous round'))}"${r <= 1 ? ' disabled' : ''}>‹</button><b>${esc(L('Runde', 'Round'))} ${r}</b><button type="button" data-rstep="1" aria-label="${esc(L('Nächste Runde', 'Next round'))}"${r >= 5 ? ' disabled' : ''}>›</button></div></div></div>
     <div class="ms2-panels">${panel('a')}${panel('b')}</div>
     <section class="ms2-card ms2-game"><div class="scroll"><table class="compact-stat"><thead><tr><th></th>${[1, 2, 3, 4, 5].map(n => `<th class="r${r === n ? ' cur' : ''}">R${n}</th>`).join('')}<th class="r">${esc(L('Ende', 'End'))}</th><th class="r">Σ</th></tr></thead><tbody>${trow(M.a)}${trow(M.b)}</tbody></table></div>
@@ -375,7 +377,7 @@ async function shareDialog(el) {
   else if (SH && SH.later) { SH.later = false; rerender(); }
 }
 async function terrainDialog() {
-  const l = layouts(M.a.disp, M.b.disp).find(x => x.n === M.layout); if (!l) return;
+  const l = lays().find(x => x.n === M.layout); if (!l) return;
   await modal(`${L('Terrain', 'Terrain')} · Layout ${l.n}`, `<div class="ms2-tv"><label class="ms2-tv-t"><input type="checkbox" data-meas checked><span>${esc(L('Maße anzeigen', 'Show measurements'))}</span></label>
     <a class="ms2-tv-img" href="${l.meas}" target="_blank" rel="noopener" data-full><img src="${l.meas}" alt="Layout ${l.n}"></a>
     <p class="mute small">${esc(L('Antippen öffnet das Bild in voller Größe zum Zoomen.', 'Tap to open the image full size for zooming.'))} ${esc(`${M.a.name}: ${(DISPOSITIONS.find(d => d[0] === M.a.disp) || [, ''])[1]} · ${M.b.name}: ${(DISPOSITIONS.find(d => d[0] === M.b.disp) || [, ''])[1]}`)}<br>Layouts: <a href="${LAYOUT_SRC}" target="_blank" rel="noopener">GDM 2026</a> · Battlemaster</p></div>`,

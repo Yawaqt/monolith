@@ -1,5 +1,6 @@
 // Monolith 40k – list builder data sync (admins only).
-// POST { source: "wahapedia" | "mfm" | "missions" | "all" } with an admin's sign-in token.
+// POST { source: "wahapedia" | "mfm" | "missions" | "layouts" | "all" } with an admin's sign-in token,
+// or with the x-sync-key header (weekly pg_cron job; the key lives in public.lb_settings, readable only by the service role).
 // Wahapedia: the public CSV data export (datasheets, wargear, options, detachments, enhancements) – "powered by Wahapedia".
 // MFM: the online Munitorum Field Manual (points, requisition thresholds, Detachment Points, enhancement costs).
 // Results are stored per faction in public.lb_data (readable by admins only).
@@ -118,12 +119,40 @@ async function syncMissions() {
   return { primary: np, secondary: ns };
 }
 
+// ---------- Terrain layouts (GDM 2026, layouts by Battlemaster): image addresses per Force Disposition matchup
+const GDM = "https://gdmissions.app";
+const FD: [string, string][] = [["hold", "take-and-hold"], ["purge", "purge-the-foe"], ["recon", "reconnaissance"], ["assets", "priority-assets"], ["disrupt", "disruption"]];
+async function syncLayouts() {
+  const pairs: Record<string, { n: number; img: string; meas: string; portrait: boolean; group: string }[]> = {}; const errors: string[] = [];
+  const jobs: [string, string, string, string][] = [];
+  for (let i = 0; i < FD.length; i++) for (let j = i; j < FD.length; j++) jobs.push([FD[i][0], FD[j][0], FD[i][1], FD[j][1]]);
+  await Promise.all(jobs.map(async ([a, b, sa, sb]) => {
+    try {
+      const html = await text(`${GDM}/11th/layouts/${sa}/${sb}`);
+      const grp = (html.match(/name\\*":\\*"([^"\\]+)\\*",\\*"layouts/) || [])[1] || "";
+      const re = /number\\*":(\d+),\\*"name\\*":\\*"[^"\\]*\\*",\\*"image\\*":\\*"([^"\\]+)\\*",\\*"measurementsImage\\*":\\*"([^"\\]+)/g;
+      const seen = new Map<number, { n: number; img: string; meas: string; portrait: boolean; group: string }>(); let m;
+      while ((m = re.exec(html))) { const n = +m[1]; if (!seen.has(n)) seen.set(n, { n, img: GDM + m[2], meas: GDM + m[3], portrait: /portrait/.test(m[3]), group: grp }); }
+      const list = [...seen.values()].sort((x, y) => x.n - y.n);
+      if (!list.length) { errors.push(`${sa}/${sb}: keine Layouts`); return; }
+      pairs[[a, b].sort().join("|")] = list;
+    } catch (e) { errors.push(`${sa}/${sb}: ${(e as Error).message}`); }
+  }));
+  if (Object.keys(pairs).length < 10) throw new Error("Layouts: " + errors.join("; "));
+  await store([{ key: "layouts", data: { pairs, synced_at: new Date().toISOString(), src: GDM + "/11th/layouts", errors } }]);
+  return { matchups: Object.keys(pairs).length, errors };
+}
+async function syncKey(): Promise<string | null> {
+  const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/lb_settings?key=eq.sync_key&select=value`, { headers: { apikey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` } });
+  if (!r.ok) return null; const rows = await r.json(); return rows[0]?.value || null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   // admins only (checked with the database's own role function), or the scheduled job with the sync key
-  const key = Deno.env.get("LB_SYNC_KEY");
-  const viaKey = !!key && req.headers.get("x-sync-key") === key;
+  const sent = req.headers.get("x-sync-key");
+  const viaKey = !!sent && sent.length >= 32 && sent === await syncKey();
   if (!viaKey) {
     const chk = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/has_role`, { method: "POST", headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: req.headers.get("authorization") || "", "Content-Type": "application/json" }, body: JSON.stringify({ min_role: "admin" }) });
     if (!chk.ok || (await chk.json()) !== true) return json({ error: "Nur für Admins." }, 403);
@@ -134,6 +163,7 @@ Deno.serve(async (req) => {
     if (source === "wahapedia" || source === "all") res.wahapedia = await syncWahapedia();
     if (source === "mfm" || source === "all") res.mfm = await syncMfm();
     if (source === "missions" || source === "all") res.missions = await syncMissions();
+    if (source === "layouts" || source === "all") res.layouts = await syncLayouts();
     return json({ ok: true, ...res });
   } catch (e) { return json({ error: (e as Error).message }, 500); }
 });

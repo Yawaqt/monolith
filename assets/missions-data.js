@@ -81,8 +81,11 @@ const LAYOUT_GROUPS = {
   'assets|assets': ['priority-assets-mirror', 1], 'assets|disrupt': ['disruption-vs-priority-assets', 1], 'disrupt|disrupt': ['disruption-mirror', 3],
 };
 export const LAYOUT_SRC = 'https://gdmissions.app/11th/layouts';
-export function layouts(d1, d2) {
+// `synced` = the layouts stored by the weekly sync (current image addresses from GDM); the table above is the fallback
+export function layouts(d1, d2, synced) {
   if (!d1 || !d2) return [];
+  const live = synced && synced.pairs && synced.pairs[[d1, d2].sort().join('|')];
+  if (live && live.length) return live.map(l => ({ n: l.n, portrait: !!l.portrait, img: l.img, meas: l.meas }));
   const g = LAYOUT_GROUPS[[d1, d2].sort().join('|')]; if (!g) return [];
   const base = 'https://gdmissions.app/assets/11th/layouts/';
   return [1, 2, 3].map(n => { const f = `${g[0]}-${n}${n === g[1] ? '-portrait' : ''}.png`; return { n, portrait: n === g[1], img: base + 'no-measurements/' + f, meas: base + 'with-measurements/' + f }; });

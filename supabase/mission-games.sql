@@ -109,3 +109,11 @@ begin
 end $$;
 revoke all on function public.mg_current(), public.mg_rotate(text) from public;
 grant execute on function public.mg_current(), public.mg_rotate(text) to authenticated;
+
+-- card texts + terrain layouts for the tracker (admins, or anyone holding a game link)
+create or replace function public.mission_texts(p_token text default null) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce((select data from public.lb_data where key = 'missions'), '{}'::jsonb)
+         || jsonb_build_object('layouts', (select data from public.lb_data where key = 'layouts'))
+  where public.has_role('admin') or exists (select 1 from public.mission_games where token = p_token and not ended);
+$$;

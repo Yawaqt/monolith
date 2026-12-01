@@ -1,10 +1,10 @@
 // List builder (admins, in test): build army lists from Wahapedia datasheets and Munitorum Field Manual points.
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { db, DEMO } from './db.js?v=202612011520';
-import { getLang } from './i18n.js?v=202612011520';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612011520';
-import { SIZES, DISPOSITIONS, factionList, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612011520';
+import { db, DEMO } from './db.js?v=202612011526';
+import { getLang } from './i18n.js?v=202612011526';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612011526';
+import { SIZES, DISPOSITIONS, factionList, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612011526';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -20,8 +20,8 @@ const eyebrow = extra => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${
 export async function listbuilder(el, id) {
   if (id) return editor(el, id);
   el.innerHTML = eyebrow() + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
-  let lists = [], whMeta = null, mfmMeta = null, msMeta = null;
-  try { [lists, whMeta, mfmMeta, msMeta] = await Promise.all([db.list('lb_lists', ['updated_at', 'desc']), get('wh:meta'), get('mfm:meta'), get('missions')]); } catch (e) { el.innerHTML = eyebrow() + `<p class="err">${esc(e.message)}</p>`; return; }
+  let lists = [], whMeta = null, mfmMeta = null, msMeta = null, lyMeta = null;
+  try { [lists, whMeta, mfmMeta, msMeta, lyMeta] = await Promise.all([db.list('lb_lists', ['updated_at', 'desc']), get('wh:meta'), get('mfm:meta'), get('missions'), get('layouts')]); } catch (e) { el.innerHTML = eyebrow() + `<p class="err">${esc(e.message)}</p>`; return; }
   const facs = factionList(whMeta, mfmMeta); const fName = k => (facs.find(f => f.key === k) || {}).name || k;
   const ready = !!whMeta;
   el.innerHTML = eyebrow() + `<div class="lb-ov">
@@ -40,14 +40,18 @@ export async function listbuilder(el, id) {
         <div class="lb-src"><b>Mission Deck 2026-27</b><span>${esc(L('Kartentexte für den Missions-Tracker', 'Card texts for the mission tracker'))}</span>
           <small>${msMeta ? esc(L(`${Object.keys(msMeta.pm || {}).length} Primary · ${Object.keys(msMeta.sm || {}).length} Secondary · geladen ${fmtDate(msMeta.synced_at)}`, `${Object.keys(msMeta.pm || {}).length} primary · ${Object.keys(msMeta.sm || {}).length} secondary · loaded ${fmtDate(msMeta.synced_at)}`)) : esc(L('noch nicht geladen', 'not loaded yet'))}</small>
           <button type="button" class="btn ghost sm" data-sync="missions">${esc(L('Aktualisieren', 'Update'))}</button></div>
+        <div class="lb-src"><b>${esc(L('Terrain-Layouts', 'Terrain layouts'))}</b><span>GDM 2026 · Battlemaster</span>
+          <small>${lyMeta ? esc(L(`${Object.keys(lyMeta.pairs || {}).length} Matchups · geladen ${fmtDate(lyMeta.synced_at)}`, `${Object.keys(lyMeta.pairs || {}).length} matchups · loaded ${fmtDate(lyMeta.synced_at)}`)) : esc(L('noch nicht geladen', 'not loaded yet'))}</small>
+          <button type="button" class="btn ghost sm" data-sync="layouts">${esc(L('Aktualisieren', 'Update'))}</button></div>
       </div>
+      <p class="small">${esc(L('Alles wird außerdem automatisch jeden Montag in der Früh aktualisiert.', 'Everything is also updated automatically every Monday morning.'))}</p>
       <p class="mute small">Powered by Wahapedia · Munitorum Field Manual © Games Workshop. ${esc(L('Nur für den internen Gebrauch.', 'Internal use only.'))}</p></section></div>`;
   el.onclick = async e => {
     const s = e.target.closest('[data-sync]');
     if (s) { if (DEMO) return toast(L('In der Demo nicht verfügbar.', 'Not available in the demo.'), true);
       s.disabled = true; const old = s.textContent; s.textContent = L('Lädt … (bis zu 1 Min.)', 'Loading … (up to 1 min)');
       try { const r = await db.fn('lb-sync', { source: s.dataset.sync }); cache.clear();
-        toast(s.dataset.sync === 'missions' ? L(`Mission Deck: ${r.missions.primary} Primary, ${r.missions.secondary} Secondary`, `Mission deck: ${r.missions.primary} primary, ${r.missions.secondary} secondary`) : s.dataset.sync === 'mfm' ? L(`MFM: ${r.mfm.factions} Fraktionen aktualisiert`, `MFM: ${r.mfm.factions} factions updated`) : L(`Wahapedia: ${r.wahapedia.datasheets} Datenblätter aktualisiert`, `Wahapedia: ${r.wahapedia.datasheets} datasheets updated`));
+        toast(s.dataset.sync === 'layouts' ? L(`Layouts: ${r.layouts.matchups} Matchups aktualisiert`, `Layouts: ${r.layouts.matchups} matchups updated`) : s.dataset.sync === 'missions' ? L(`Mission Deck: ${r.missions.primary} Primary, ${r.missions.secondary} Secondary`, `Mission deck: ${r.missions.primary} primary, ${r.missions.secondary} secondary`) : s.dataset.sync === 'mfm' ? L(`MFM: ${r.mfm.factions} Fraktionen aktualisiert`, `MFM: ${r.mfm.factions} factions updated`) : L(`Wahapedia: ${r.wahapedia.datasheets} Datenblätter aktualisiert`, `Wahapedia: ${r.wahapedia.datasheets} datasheets updated`));
         return listbuilder(el); } catch (err) { toast(err.message, true); s.disabled = false; s.textContent = old; } return; }
     if (e.target.closest('[data-new]')) {
       const v = await modal(L('Neue Liste', 'New list'), `<label>${esc(L('Name', 'Name'))}<input name="name" required maxlength="80" value="${esc(L('Neue Liste', 'New list'))}"></label>
