@@ -131,6 +131,10 @@ body.gated #tabs,body.gated #view,body.gated #sheet,body.gated .actions,body.gat
 .sch .sw.txt{flex-direction:column;justify-content:center;gap:2px;padding:10px;background:#f1f2f1;font-size:13px;color:var(--ink)}.sch .sw.txt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sch .sw.txt span::before{content:'· ';color:var(--mute)}
 .sch .sw.none{align-items:center;justify-content:center;color:var(--mute);font-size:13px;background:#f1f2f1}
 .sch b{display:block;padding:8px 10px 0;font-size:15px;line-height:1.25}.sch small{display:block;padding:0 10px 10px;color:var(--mute);font-size:12.5px}
+.sch-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sch-top .mini-btn,.sch-ga .mini-btn{padding:0 12px;font-size:14px;min-height:36px;border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer;color:var(--ink)}
+.sch-group{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:10px 12px 8px;background:color-mix(in srgb,var(--card) 60%,transparent)}
+.sch-gh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.sch-gh h4{margin:0;font:700 16px Archivo,sans-serif}.sch-gh small{color:var(--mute);font-size:13px}.sch-ga{margin-left:auto}
+.sch-group .sch-list{padding-top:8px}.sch-group .sch.add{min-height:120px;flex-basis:150px}
 .sch.add{align-items:center;justify-content:center;min-height:150px;border-style:dashed;color:var(--mute);font-weight:600}
 .sd{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;z-index:40;padding:16px;overflow:auto}.sd.on{display:flex}
 .sd form{background:var(--bg);color:var(--ink);border-radius:14px;padding:18px;max-width:620px;width:100%;margin:auto 0}
@@ -283,10 +287,11 @@ const LD = {
   imp_all_ok:['Du hast alles für diese Liste.','You own everything for this list.'], imp_back:['Andere Liste','Another list'], close:['Schließen','Close'], imp_fac:['Fraktion','Faction'],
   pts_total:['Deine Sammlung: {a} → {b} Pkt','Your collection: {a} → {b} pts'], checked_at:['zuletzt geprüft {d}','last checked {d}'],
   schemes:['Farbschemata','Paint schemes'], add_scheme:['+ Schema','+ Scheme'], shared_schemes:['Geteilte Schemata ansehen →','Browse shared schemes →'], new_scheme:['Neues Farbschema','New paint scheme'], edit_scheme:['Farbschema bearbeiten','Edit paint scheme'],
-  s_title:['Titel','Title'], s_part:['Bereich','Part'], s_part_ph:['Rüstung, Haut, Base …','Armour, skin, base …'], s_steps:['Schritte','Steps'], s_paint_ph:['Farbe, z. B. Mephiston Red','Paint, e.g. Mephiston Red'], s_note_ph:['Hinweis (optional)','Note (optional)'],
+  s_title:['Schema','Scheme'], s_title_ph:['z. B. 1k Sons – Hauptschema','e.g. 1k Sons – main scheme'], s_nopart:['Ohne Bereich','No part'], s_parts_1:['1 Bereich','1 part'], s_parts_n:['{n} Bereiche','{n} parts'],
+  s_rename:['Umbenennen','Rename'], s_rename_q:['Neuer Name für das Schema (gilt für alle Bereiche):','New name for the scheme (applies to all parts):'], s_renamed:['Schema umbenannt','Scheme renamed'], s_add_part:['+ Bereich','+ Part'], s_new_group:['+ Neues Schema','+ New scheme'], s_part:['Bereich','Part'], s_part_ph:['Rüstung, Haut, Base …','Armour, skin, base …'], s_steps:['Schritte','Steps'], s_paint_ph:['Farbe, z. B. Mephiston Red','Paint, e.g. Mephiston Red'], s_note_ph:['Hinweis (optional)','Note (optional)'],
   s_tech:['Technik','Technique'], s_brand:['Marke','Brand'], s_add_step:['+ Schritt','+ Step'], s_photos:['Fotos (max. 6)','Photos (max 6)'], s_add_photo:['+ Foto','+ Photo'], s_notes:['Notizen','Notes'], s_share:['Für alle teilen (öffentlich, mit deinem Namen)','Share with everyone (public, with your name)'],
   s_save:['Speichern','Save'], s_cancel:['Abbrechen','Cancel'], s_delete:['Löschen','Delete'], s_del_q:['Dieses Farbschema löschen?','Delete this paint scheme?'], s_steps_n:['{n} Schritte','{n} steps'], s_step_1:['1 Schritt','1 step'], s_shared:['geteilt','shared'], s_saved:['Farbschema gespeichert','Scheme saved'], s_none:['Noch kein Schema','No scheme yet'],
-  s_hint:['Lege für diese Armee ein oder mehrere Farbschemata an.','Add one or more paint schemes for this army.'],
+  s_hint:['Lege für diese Armee ein Farbschema an. Ein Schema besteht aus Bereichen wie Rüstung, Haut oder Base – so bleiben verschiedene Schemata getrennt.','Add a paint scheme for this army. A scheme consists of parts such as armour, skin or base – so different schemes stay apart.'],
   foot:['Punkte folgen dem offiziellen Munitorum Field Manual. Wenn das MFM ab der 3. Kopie einer Einheit mehr verlangt, werden spätere Kopien mit dem höheren Wert gerechnet. Wunschliste zählt nicht zum Besitz. Punktedaten: 40kdc-data, das jede MFM-Version spiegelt; der Tracker prüft täglich auf Updates.','Points follow the official Munitorum Field Manual. Where the MFM charges more for your 3rd+ copy of a unit, later copies use the higher tier. Wishlist units don’t count as owned. Points data: 40kdc-data, which mirrors each MFM release; the tracker checks daily for updates.'],
 };
 const L = (k, v) => { let s = (LD[k] || [k, k])[LANG === 'en' ? 1 : 0]; if (v) for (const x in v) s = s.replace('{' + x + '}', v[x]); return s; };
@@ -420,11 +425,18 @@ async function loadSchemes(){
 function schemesHtml(fname){
   if (schemes === null) { setTimeout(loadSchemes, 0); return ''; }
   const list = schemes.filter(r => r.faction === fname);
+  // one scheme = all parts with the same name (e.g. "1k Sons": Base, Body, Trim …)
+  const groups = new Map(); for (const r of list) { const k = r.title || '–'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const names = [...groups.keys()].sort((x, y) => x.localeCompare(y));
   const card = r => { const img = okImg((r.photos || [])[0]); const paints = (r.steps || []).map(s => s.paint).filter(Boolean).slice(0, 6);
     return `<button type="button" class="sch" data-sch="${esc(r.id)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : paints.length ? `<span class="sw txt">${paints.slice(0, 4).map(p => `<span>${esc(p)}</span>`).join('')}</span>` : `<span class="sw none">${esc(L('s_none'))}</span>`}
-      <b>${esc(r.title)}</b><small>${esc([r.part, L((r.steps || []).length === 1 ? 's_step_1' : 's_steps_n', {n: (r.steps || []).length}), r.shared ? L('s_shared') : ''].filter(Boolean).join(' · '))}</small></button>`; };
-  return `<div class="schemes"><div class="schemes-h"><h3>${esc(L('schemes'))}</h3><a href="../../#/recipes">${esc(L('shared_schemes'))}</a></div>
-    <div class="sch-list">${list.map(card).join('')}<button type="button" class="sch add" data-sch-new>${esc(L('add_scheme'))}</button></div>${list.length ? '' : `<div class="fsum">${esc(L('s_hint'))}</div>`}</div>`;
+      <b>${esc(r.part || L('s_nopart'))}</b><small>${esc([L((r.steps || []).length === 1 ? 's_step_1' : 's_steps_n', {n: (r.steps || []).length}), r.shared ? L('s_shared') : ''].filter(Boolean).join(' · '))}</small></button>`; };
+  const group = n => { const parts = groups.get(n).slice().sort((x, y) => String(x.part || '').localeCompare(String(y.part || '')));
+    return `<section class="sch-group"><div class="sch-gh"><h4>${esc(n)}</h4><small>${esc(L(parts.length === 1 ? 's_parts_1' : 's_parts_n', {n: parts.length}))}</small>
+      <span class="sch-ga"><button type="button" class="mini-btn" data-sch-ren="${esc(n)}">${esc(L('s_rename'))}</button></span></div>
+      <div class="sch-list">${parts.map(card).join('')}<button type="button" class="sch add" data-sch-new="${esc(n)}">${esc(L('s_add_part'))}</button></div></section>`; };
+  return `<div class="schemes"><div class="schemes-h"><h3>${esc(L('schemes'))}</h3><span class="sch-top"><button type="button" class="mini-btn" data-sch-new="">${esc(L('s_new_group'))}</button><a href="../../#/recipes">${esc(L('shared_schemes'))}</a></span></div>
+    ${names.map(group).join('') || `<div class="fsum" style="margin-top:8px">${esc(L('s_hint'))}</div>`}</div>`;
 }
 const BRANDS = ['Citadel', 'Vallejo', 'The Army Painter', 'Two Thin Coats', 'AK Interactive', 'Scale75', 'Pro Acryl', 'Kimera', 'Green Stuff World', 'Monument Hobbies', 'Reaper', 'P3'];
 const brandList = () => `<datalist id="paintBrands">${BRANDS.map(b => `<option value="${esc(b)}">`).join('')}</datalist>`;
@@ -441,17 +453,18 @@ async function uploadPhoto(blob){
     return sb.storage.from('media').getPublicUrl(path).data.publicUrl; }
   return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
 }
-function openScheme(r, fname){
+function openScheme(r, fname, group){
   const d = $('sd'); let photos = [...(r && r.photos || [])];
+  const groupNames = [...new Set(schemes.filter(x => x.faction === fname).map(x => x.title).filter(Boolean))].sort();
   const phHtml = () => photos.map((p, i) => `<span class="ph"><img src="${esc(okImg(p))}" alt=""><button type="button" data-rmph="${i}" aria-label="${esc(L('s_delete'))}">✕</button></span>`).join('') + (photos.length < 6 ? `<label class="mini-btn" style="display:inline-flex;align-items:center;padding:0 12px;flex-direction:row;color:var(--ink);font-size:14px;margin:0;cursor:pointer">${esc(L('s_add_photo'))}<input type="file" accept="image/*" multiple hidden data-addph></label>` : '');
   d.innerHTML = `<form novalidate><h3>${esc(r ? L('edit_scheme') : L('new_scheme'))} · ${esc(fname)}</h3>
-    <div class="g2"><label>${esc(L('s_title'))}<input name="title" required maxlength="80" value="${esc(r ? r.title : '')}"></label><label>${esc(L('s_part'))}<input name="part" maxlength="60" placeholder="${esc(L('s_part_ph'))}" value="${esc(r && r.part || '')}"></label></div>
+    <div class="g2"><label>${esc(L('s_title'))}<input name="title" required maxlength="80" list="schemeNames" placeholder="${esc(L('s_title_ph'))}" value="${esc(r ? r.title : group || '')}"><datalist id="schemeNames">${groupNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label><label>${esc(L('s_part'))}<input name="part" maxlength="60" placeholder="${esc(L('s_part_ph'))}" value="${esc(r && r.part || '')}"></label></div>
     <label>${esc(L('s_steps'))}</label>${brandList()}<div id="sdSteps">${((r && r.steps && r.steps.length) ? r.steps : [{}, {}, {}]).map(stepRow).join('')}</div><button type="button" class="mini-btn" data-sadd style="padding:0 14px;margin-bottom:12px">${esc(L('s_add_step'))}</button>
     <label>${esc(L('s_photos'))}</label><div class="phs" id="sdPh">${phHtml()}</div>
     <label>${esc(L('s_notes'))}<textarea name="notes" rows="3" maxlength="2000">${esc(r && r.notes || '')}</textarea></label>
     ${sb && uid ? `<label class="chk"><input type="checkbox" name="shared"${r && r.shared ? ' checked' : ''}> ${esc(L('s_share'))}</label>` : ''}
     <div class="row"><div>${r ? `<button type="button" class="danger" data-sdel>${esc(L('s_delete'))}</button>` : ''}</div><div><button type="button" data-sx>${esc(L('s_cancel'))}</button><button class="pri">${esc(L('s_save'))}</button></div></div></form>`;
-  d.classList.add('on'); const f = d.querySelector('form'); const box = $('sdSteps'); f.title.focus();
+  d.classList.add('on'); const f = d.querySelector('form'); const box = $('sdSteps'); (group && !r ? f.part : f.title).focus();
   const close = () => { d.classList.remove('on'); d.innerHTML = ''; };
   d.onclick = async e => {
     if (e.target === d || e.target.closest('[data-sx]')) return close();
@@ -488,7 +501,12 @@ function openScheme(r, fname){
   };
 }
 document.addEventListener('click', e => {
-  const n = e.target.closest('[data-sch-new]'); if (n && facById(ui.f)) return openScheme(null, facById(ui.f).name);
+  const n = e.target.closest('[data-sch-new]'); if (n && facById(ui.f)) return openScheme(null, facById(ui.f).name, n.dataset.schNew || '');
+  const rn = e.target.closest('[data-sch-ren]'); if (rn && facById(ui.f) && schemes) { const fname = facById(ui.f).name, old = rn.dataset.schRen;
+    const nn = (prompt(L('s_rename_q'), old) || '').trim(); if (!nn || nn === old) return;
+    (async () => { try { const rows = schemes.filter(x => x.faction === fname && x.title === old);
+      if (sb && uid) { const { error } = await sb.from('paint_recipes').update({title: nn}).eq('user_id', uid).eq('faction', fname).eq('title', old); if (error) throw error; }
+      rows.forEach(x => { x.title = nn; }); if (!(sb && uid)) ls.set('wh40k.schemes', schemes); render(); toast(L('s_renamed'), null); } catch (err) { alert(err.message); } })(); return; }
   const c = e.target.closest('[data-sch]'); if (c && schemes) { const r = schemes.find(x => String(x.id) === c.dataset.sch); if (r) openScheme(r, r.faction); }
 });
 
