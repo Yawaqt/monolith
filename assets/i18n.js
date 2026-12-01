@@ -101,7 +101,7 @@ const S = {
   nav_tools: ['Tools', 'Tools'], nav_history: ['Match History', 'Match history'], nav_data: ['Daten', 'Data'],
   history_intro: ['Deine persönliche Spielhistorie. Spiel eintragen – die Statistik rechnet sich von selbst.', 'Your personal game history. Log a game – the stats work themselves out.'],
   history_desc: ['Deine eigenen Spiele mit Statistik: Siegquote, Form, beste und schwierigste Matchups. Für alle mit Konto.', 'Your own games with stats: win rate, form, best and toughest matchups. For everyone with an account.'],
-  h_add: ['Spiel eintragen', 'Log a game'], h_casual: ['Freundschaftsspiel', 'Casual'], h_tournament: ['Turnier', 'Tournament'], h_my_army: ['Meine Armee', 'My army'], h_my_points: ['Meine Punkte', 'My points'],
+  h_add: ['Spiel eintragen', 'Log a game'], h_casual: ['Freundschaftsspiel', 'Casual'], h_training: ['Training', 'Training'], h_team_tournament: ['Teamturnier', 'Team tournament'], h_details: ['Details & Log', 'Details & log'], h_tournament: ['Turnier', 'Tournament'], h_my_army: ['Meine Armee', 'My army'], h_my_points: ['Meine Punkte', 'My points'],
   h_record: ['Bilanz (S-U-N)', 'Record (W-D-L)'], h_avg_points: ['Ø Punkte', 'Avg points'], h_avg_sub: ['ich : Gegner', 'me : opponent'], h_streak: ['Aktuelle Serie', 'Current streak'],
   h_form: ['Form', 'Form'], h_form_sub: ['letzte 10 Spiele, neuestes rechts', 'last 10 games, newest right'], h_best: ['Am besten gegen {f}:', 'Best against {f}:'], h_worst: ['Am schwierigsten gegen {f}:', 'Toughest against {f}:'],
   h_by_army: ['Nach meiner Armee', 'By my army'], h_vs: ['Gegen Fraktionen', 'Against factions'], h_games: ['Alle Spiele', 'All games'],

@@ -1,5 +1,5 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202612011538';
+import { CONFIG } from './config.js?v=202612011601';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news', 'training_seats'];
@@ -164,9 +164,14 @@ const demo = {
     if (name.startsWith('mg_') || name === 'mission_texts') {
       const MK = 'monolith.demo.mg'; const all = (() => { try { return JSON.parse(localStorage.getItem(MK) || '{}'); } catch (e) { return {}; } })(); const keep = () => localStorage.setItem(MK, JSON.stringify(all));
       const g = all[args.p_token]; const now = Date.now();
-      if (name === 'mg_create') { const tk = Math.random().toString(36).slice(2, 12); all[tk] = { state: args.p_state, version: 1, guest: args.p_guest, ended: false, own: true }; keep(); return tk; }
+      if (name === 'mg_create') { const tk = Math.random().toString(36).slice(2, 12); all[tk] = { id: Object.keys(all).length + 1, state: args.p_state, meta: args.p_meta || {}, version: 1, guest: args.p_guest, ended: false, own: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }; keep(); return tk; }
       if (name === 'mg_pull') { if (!g) return { missing: true }; if (args.p_side) g['seen_' + args.p_side] = now; keep(); return { version: g.version, ended: g.ended, state: g.version > (args.p_since || 0) ? g.state : null, online_a: now - (g.seen_a || 0) < 12000, online_b: now - (g.seen_b || 0) < 12000, owner_name: 'Miki', guest_name: g.guest ? 'David' : null, is_owner: args.p_side === 'a' }; }
-      if (name === 'mg_push') { if (!g) return { ok: false, missing: true }; if (g.version !== args.p_base || g.ended) return { ok: false, version: g.version, state: g.state, ended: g.ended }; g.state = args.p_state; g.version++; keep(); return { ok: true, version: g.version }; }
+      if (name === 'mg_push') { if (!g) return { ok: false, missing: true }; if (g.version !== args.p_base || g.ended) return { ok: false, version: g.version, state: g.state, ended: g.ended }; g.state = args.p_state; g.version++; g.updated_at = new Date().toISOString(); keep(); return { ok: true, version: g.version }; }
+      if (name === 'mg_list') { let i = 0; return Object.entries(all).filter(([, x]) => x.own && !x.ended).map(([token, x]) => ({ id: x.id || ++i, token, state: x.state, meta: x.meta || {}, done: !!x.done, done_at: x.done_at || null, history_id: x.history_id || null, created_at: x.created_at || new Date().toISOString(), updated_at: x.updated_at || new Date().toISOString() })).sort((a, b) => (a.done - b.done) || b.updated_at.localeCompare(a.updated_at)); }
+      if (name === 'mg_view') { const e = Object.values(all).find(x => x.id === args.p_id); return e ? { id: e.id, state: e.state, meta: e.meta || {}, done: !!e.done, done_at: e.done_at } : null; }
+      if (name === 'mg_finish') { if (g) { g.done = args.p_done; g.done_at = args.p_done ? new Date().toISOString() : null; if (args.p_history) g.history_id = args.p_history; g.updated_at = new Date().toISOString(); keep(); return g.id; } return null; }
+      if (name === 'mg_set_meta') { if (g) { g.meta = args.p_meta; keep(); } return null; }
+      if (name === 'mg_delete') { if (g) { g.ended = true; keep(); } return null; }
       if (name === 'mg_current') { const e = Object.entries(all).filter(([, x]) => x.own && !x.ended).pop(); return e ? e[0] : null; }
       if (name === 'mg_rotate') { if (!g) throw new Error('Spiel nicht gefunden'); const tk = Math.random().toString(36).slice(2, 12); all[tk] = { ...g, guest: null }; delete all[args.p_token]; keep(); return tk; }
       if (name === 'mg_invite') { if (g) { g.guest = args.p_guest; keep(); } return null; }
