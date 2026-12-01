@@ -54,8 +54,11 @@
   function layout(ctx, parts, colW, k, th, techLabel, cols) {
     const hs = parts.map(p => partBlock(ctx, p, 0, 0, colW, k, th, techLabel, false)); const gap = 28 * k;
     if (cols === 1) return { cols: [parts.map((p, i) => i)], height: hs.reduce((a, h) => a + h + gap, -gap) };
-    const c = [[], []], ch = [0, 0]; parts.forEach((p, i) => { const j = ch[0] <= ch[1] ? 0 : 1; c[j].push(i); ch[j] += hs[i] + gap; });
-    return { cols: c, height: Math.max(ch[0], ch[1]) - gap, hs };
+    // keep the chosen order: parts run down the left column, then the right one; split where both columns are most even
+    let best = null;
+    for (let cut = 1; cut < parts.length; cut++) { const a = hs.slice(0, cut).reduce((x, h) => x + h + gap, -gap), b = hs.slice(cut).reduce((x, h) => x + h + gap, -gap);
+      if (!best || Math.max(a, b) < best.h) best = { cut, h: Math.max(a, b) }; }
+    return { cols: [parts.map((p, i) => i).slice(0, best.cut), parts.map((p, i) => i).slice(best.cut)], height: best.h, hs };
   }
   async function render(canvas, o) {
     const th = THEMES[o.theme] || THEMES.dark; const ctx = canvas.getContext('2d');
