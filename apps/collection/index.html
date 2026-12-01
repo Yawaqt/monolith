@@ -135,13 +135,15 @@ body.gated #tabs,body.gated #view,body.gated #sheet,body.gated .actions,body.gat
 .sch-group{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:10px 12px 8px;background:color-mix(in srgb,var(--card) 60%,transparent)}
 .sch-gh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.sch-gh h4{margin:0;font:700 16px Archivo,sans-serif}.sch-gh small{color:var(--mute);font-size:13px}.sch-ga{margin-left:auto}
 .sch-group .sch-list{padding-top:8px}.sch-group .xp{max-width:980px!important}.xp-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
-.xp-prev{position:sticky;top:0}.xp-prev canvas{width:100%;height:auto;display:block;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.22);background:#ddd;aspect-ratio:1654/2339}
+.xp-prev{position:sticky;top:0}.xp-prev canvas{width:100%;height:auto;display:block;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.22);background:#ddd;}
 .xp-l{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:12px 0 6px}.xp-opts>.xp-l:first-child{margin-top:0}
 .xseg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card)}.xseg label{position:relative;margin:0;display:block;cursor:pointer}
 .xseg input{position:absolute;opacity:0;inset:0;margin:0;width:100%;height:100%;cursor:pointer}.xseg span{display:block;padding:9px 14px;font-size:14px;font-weight:600;color:var(--mute)}.xseg input:checked+span{background:var(--ink);color:var(--bg)}
 .xp-photos{display:flex;flex-wrap:wrap;gap:8px}.xp-ph{position:relative;margin:0;cursor:pointer;width:76px;height:76px;border-radius:10px;overflow:hidden;border:2px solid transparent}
 .xp-ph input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.xp-ph img{width:100%;height:100%;object-fit:cover;display:block}.xp-ph.none{display:grid;place-items:center;background:var(--card);border:2px dashed var(--line);font-size:12px;text-align:center;color:var(--mute);padding:4px}
 .xp-ph:has(input:checked){border-color:var(--green);box-shadow:0 0 0 2px var(--green)}.xp-ph.none:has(input:checked){border-style:solid;color:var(--ink)}
+.xp-zoom{display:flex;align-items:center;gap:8px}.xp-zoom input{flex:1;accent-color:var(--green);min-height:0;padding:0;border:0;background:none}.xp-zoom span{color:var(--mute);font-weight:700;width:12px;text-align:center}.xp-zoom .mini-btn{border:1px solid var(--line);background:var(--card);border-radius:8px;min-height:36px;padding:0 10px;cursor:pointer;font-size:13px}
+.xp-prev canvas{touch-action:none;cursor:grab}.xp-prev canvas:active{cursor:grabbing}
 .xp-parts{display:flex;flex-direction:column;gap:4px}.xp-part{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:0 6px 0 10px;background:var(--card)}.xp-part .chk{flex:1;min-height:44px}
 .xp-mv{display:flex;gap:4px}.xp-mv button{width:36px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-size:16px}.xp-mv button:disabled{opacity:.3;cursor:default}.xp-hint{text-transform:none;letter-spacing:0;font-weight:500}.xp-parts small{color:var(--mute)}
 @media(max-width:700px){.xp-grid{grid-template-columns:minmax(0,1fr)}.xp-prev{position:static;max-width:300px;margin:0 auto}}
@@ -236,7 +238,7 @@ body.selecting .bulk{display:flex}body.selecting main{padding-bottom:150px}body.
 <div class="sd" id="sd" role="dialog" aria-modal="true"></div>
 <div class="bulk" id="bulk" role="toolbar"></div>
 <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button type="button" id="toastBtn" data-i="undo">Undo</button></div>
-<script src="export.js?v=202612010935"></script>
+<script src="export.js?v=202612011020"></script>
 <script>
 // Shared by the page (runtime update) and the build step (baseline points.json).
 // Turns the 40kdc RAW_DATA into a compact points table grouped by faction.
@@ -306,7 +308,7 @@ const LD = {
   schemes:['Farbschemata','Paint schemes'], add_scheme:['+ Schema','+ Scheme'], shared_schemes:['Geteilte Schemata ansehen →','Browse shared schemes →'], new_scheme:['Neues Farbschema','New paint scheme'], edit_scheme:['Farbschema bearbeiten','Edit paint scheme'],
   s_title:['Schema','Scheme'], s_title_ph:['z. B. 1k Sons – Hauptschema','e.g. 1k Sons – main scheme'], s_nopart:['Ohne Bereich','No part'], s_parts_1:['1 Bereich','1 part'], s_parts_n:['{n} Bereiche','{n} parts'],
   s_rename:['Umbenennen','Rename'], x_export:['Exportieren','Export'], s_photos_added:['{n} Foto(s) hinzugefügt','{n} photo(s) added'], s_photo_del_q:['Dieses Foto entfernen?','Remove this photo?'], s_photos_full:['Kein Platz mehr für Fotos (max. 6 pro Bereich).','No room for more photos (max 6 per part).'], x_title:['Schema exportieren','Export scheme'], x_format:['Format','Format'], x_design:['Design','Design'], x_dark:['Dunkel','Dark'], x_light:['Hell','Light'],
-  x_photo:['Foto','Photo'], x_nophoto:['Ohne Foto','No photo'], x_parts:['Bereiche','Parts'], x_order_hint:['Reihenfolge mit ↑ ↓ – wird gespeichert','Order with ↑ ↓ – saved'], x_up:['Nach oben','Move up'], x_down:['Nach unten','Move down'], x_download:['Herunterladen','Download'], x_share:['Teilen','Share'], x_scheme:['Farbschema','Paint scheme'], x_busy:['Wird erstellt …','Creating…'],
+  x_photo:['Foto','Photo'], x_nophoto:['Ohne Foto','No photo'], x_parts:['Bereiche','Parts'], x_size:['Größe','Size'], x_square:['Quadrat','Square'], x_crop:['Ausschnitt','Crop'], x_crop_hint:['Foto in der Vorschau ziehen','drag the photo in the preview'], x_zoom:['Zoom','Zoom'], x_reset:['Zurücksetzen','Reset'], x_order_hint:['Reihenfolge mit ↑ ↓ – wird gespeichert','Order with ↑ ↓ – saved'], x_up:['Nach oben','Move up'], x_down:['Nach unten','Move down'], x_download:['Herunterladen','Download'], x_share:['Teilen','Share'], x_scheme:['Farbschema','Paint scheme'], x_busy:['Wird erstellt …','Creating…'],
   x_cors:['Das Foto konnte nicht eingebettet werden. Wähle ein anderes Foto oder exportiere ohne Foto.','The photo could not be embedded. Pick another photo or export without photo.'], x_none_sel:['Wähle mindestens einen Bereich oder ein Foto.','Choose at least one part or a photo.'], s_rename_q:['Neuer Name für das Schema (gilt für alle Bereiche):','New name for the scheme (applies to all parts):'], s_renamed:['Schema umbenannt','Scheme renamed'], s_add_part:['+ Bereich','+ Part'], s_new_group:['+ Neues Schema','+ New scheme'], s_part:['Bereich','Part'], s_part_ph:['Rüstung, Haut, Base …','Armour, skin, base …'], s_steps:['Schritte','Steps'], s_paint_ph:['Farbe, z. B. Mephiston Red','Paint, e.g. Mephiston Red'], s_note_ph:['Hinweis (optional)','Note (optional)'],
   s_tech:['Technik','Technique'], s_brand:['Marke','Brand'], s_add_step:['+ Schritt','+ Step'], s_photos:['Fotos (max. 6 – erscheinen oben beim Schema)','Photos (max 6 – shown at the top of the scheme)'], s_add_photo:['+ Foto','+ Photo'], s_notes:['Notizen','Notes'], s_share:['Für alle teilen (öffentlich, mit deinem Namen)','Share with everyone (public, with your name)'],
   s_save:['Speichern','Save'], s_cancel:['Abbrechen','Cancel'], s_delete:['Löschen','Delete'], s_del_q:['Dieses Farbschema löschen?','Delete this paint scheme?'], s_steps_n:['{n} Schritte','{n} steps'], s_step_1:['1 Schritt','1 step'], s_shared:['geteilt','shared'], s_saved:['Farbschema gespeichert','Scheme saved'], s_none:['Noch kein Schema','No scheme yet'],
@@ -484,7 +486,7 @@ async function addGroupPhotos(group, fname, files){
   const parts = schemes.filter(x => x.faction === fname && x.title === group).sort(byPos);
   if (!parts.length) return []; const added = [], touched = new Set();
   for (const file of files) { const r = parts.find(x => (x.photos || []).length < 6); if (!r) break;
-    const url = await uploadPhoto(await resize(file)); r.photos = [...(r.photos || []), url]; touched.add(r); added.push(url); }
+    const url = await uploadPhoto(await resize(file, 2200)); /* big enough for an A4 export */ r.photos = [...(r.photos || []), url]; touched.add(r); added.push(url); }
   await saveParts([...touched]); return added;
 }
 document.addEventListener('change', async e => {
@@ -501,14 +503,16 @@ document.addEventListener('click', async e => {
 function openExport(group, fname, pick){
   const d = $('sd'); const parts = schemes.filter(x => x.faction === fname && x.title === group).sort(byPos);
   const photos = [...new Set(parts.flatMap(x => x.photos || []).map(okImg).filter(Boolean))];
-  const o = {fmt: ls.get('wh40k.expFmt') || 'png', theme: ls.get('wh40k.expTheme') || 'dark', photo: (pick && photos.includes(pick) ? pick : photos[0]) || '', sel: new Set(parts.map(x => String(x.id)))};
+  const o = {fmt: ls.get('wh40k.expFmt') || 'png', size: ls.get('wh40k.expSize') || 'a4', theme: ls.get('wh40k.expTheme') || 'dark', crop: {}, photo: (pick && photos.includes(pick) ? pick : photos[0]) || '', sel: new Set(parts.map(x => String(x.id)))};
   const seg = (name, list, cur) => `<div class="xseg" role="radiogroup">${list.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}"${cur === v ? ' checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>`;
   d.innerHTML = `<form class="xp" novalidate><h3>${esc(L('x_title'))} · ${esc(group)}</h3>
-    <div class="xp-grid"><div class="xp-prev"><canvas id="xpCanvas" aria-label="${esc(L('x_title'))}"></canvas></div>
+    <div class="xp-grid"><div class="xp-prev"><canvas id="xpCanvas" aria-label="${esc(L('x_title'))}" style="aspect-ratio:${SchemeExport.FORMATS[o.size].w}/${SchemeExport.FORMATS[o.size].h}"></canvas></div>
     <div class="xp-opts">
-      <div class="xp-l">${esc(L('x_format'))}</div>${seg('fmt', [['pdf', 'PDF (A4)'], ['png', 'PNG'], ['jpg', 'JPEG']], o.fmt)}
+      <div class="xp-l">${esc(L('x_size'))}</div>${seg('size', [['a4', 'A4'], ['square', L('x_square')], ['story', 'Story']], o.size)}
+      <div class="xp-l">${esc(L('x_format'))}</div>${seg('fmt', [['png', 'PNG'], ['jpg', 'JPEG'], ['pdf', 'PDF']], o.fmt)}
       <div class="xp-l">${esc(L('x_design'))}</div>${seg('theme', [['dark', L('x_dark')], ['light', L('x_light')]], o.theme)}
       <div class="xp-l">${esc(L('x_photo'))}</div><div class="xp-photos">${photos.map((p, i) => `<label class="xp-ph"><input type="radio" name="photo" value="${i}"${p === o.photo ? ' checked' : ''}><img src="${esc(p)}" alt=""></label>`).join('')}<label class="xp-ph none"><input type="radio" name="photo" value="-1"${photos.length ? '' : ' checked'}><span>${esc(L('x_nophoto'))}</span></label><label class="xp-ph up"><input type="file" accept="image/*" hidden data-xup><span>${esc(L('s_add_photo'))}</span></label></div>
+      <div id="xpCrop"></div>
       <div class="xp-l">${esc(L('x_parts'))} <small class="xp-hint">${esc(L('x_order_hint'))}</small></div><div class="xp-parts" id="xpParts"></div>
     </div></div>
     <p class="fsum" id="xpMsg" role="status"></p>
@@ -520,28 +524,45 @@ function openExport(group, fname, pick){
   let saveT; const saveOrder = () => { clearTimeout(saveT); saveT = setTimeout(async () => { const changed = parts.filter((x, i) => (x.position || 0) !== i); changed.forEach(x => { x.position = parts.indexOf(x); });
     try { if (sb && uid) { for (const x of changed) { const { error } = await sb.from('paint_recipes').update({position: x.position}).eq('id', x.id); if (error) throw error; } } else ls.set('wh40k.schemes', schemes); render(); } catch (err) { msg.textContent = err.message; } }, 400); };
   const close = () => { d.classList.remove('on'); d.innerHTML = ''; d.onchange = null; };
-  const opts = () => ({ theme: o.theme, photo: o.photo, title: group, faction: fname,
+  const crop = () => o.crop[o.photo + '|' + o.size] || (o.crop[o.photo + '|' + o.size] = {fx: 0.5, fy: 0.4, zoom: 1});
+  const drawCrop = () => { const c = crop(); $('xpCrop').innerHTML = o.photo ? `<div class="xp-l">${esc(L('x_crop'))} <small class="xp-hint">${esc(L('x_crop_hint'))}</small></div>
+    <div class="xp-zoom"><span aria-hidden="true">−</span><input type="range" name="zoom" min="1" max="3" step="0.05" value="${c.zoom}" aria-label="${esc(L('x_zoom'))}"><span aria-hidden="true">+</span><button type="button" class="mini-btn" data-xreset>${esc(L('x_reset'))}</button></div>` : ''; };
+  drawCrop();
+  const opts = () => ({ theme: o.theme, photo: o.photo, title: group, faction: fname, format: o.size, ...(o.photo ? crop() : {}),
     parts: parts.filter(x => o.sel.has(String(x.id))).map(x => ({name: x.part || L('s_nopart'), steps: (x.steps || []).filter(s => s.paint || s.note)})),
     labels: {scheme: L('x_scheme'), site: 'monolith40k.at'}, techLabel: k => { const t = TECHS.find(x => x[0] === k); return t ? (LANG === 'en' ? t[2] : t[1]) : ''; } });
-  let rTok = 0; const draw = async () => { const tok = ++rTok; msg.textContent = ''; await SchemeExport.render(cv, opts()); if (tok !== rTok) return; };
+  let meta = null, busy = false, again = false;
+  const draw = async () => { if (busy) { again = true; return; } busy = true; msg.textContent = ''; meta = await SchemeExport.render(cv, opts()); busy = false; if (again) { again = false; draw(); } };
+  // drag the photo in the preview to choose the visible part
+  let drag = null;
+  cv.onpointerdown = e => { if (!meta || !meta.photo) return; const k = cv.width / cv.clientWidth, r = cv.getBoundingClientRect(); const x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k; const P = meta.photo;
+    if (x < P.x || x > P.x + P.w || y < P.y || y > P.y + P.h) return; drag = {x: e.clientX, y: e.clientY, c: {...crop()}}; cv.setPointerCapture(e.pointerId); e.preventDefault(); };
+  cv.onpointermove = e => { if (!drag || !meta || !meta.photo) return; const k = cv.width / cv.clientWidth, P = meta.photo, c = crop();
+    const dx = (e.clientX - drag.x) * k * (P.sw / P.w), dy = (e.clientY - drag.y) * k * (P.sh / P.h);
+    if (P.iw > P.sw) c.fx = Math.max(0, Math.min(1, drag.c.fx - dx / (P.iw - P.sw))); if (P.ih > P.sh) c.fy = Math.max(0, Math.min(1, drag.c.fy - dy / (P.ih - P.sh))); draw(); };
+  cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+  d.oninput = e => { if (e.target.name === 'zoom') { crop().zoom = +e.target.value; draw(); } };
   d.onchange = async e => { const t = e.target;
     if (t.matches('[data-xup]')) { const files = [...t.files]; if (!files.length) return; msg.textContent = L('x_busy');
       try { const added = await addGroupPhotos(group, fname, files); if (!added.length) { msg.textContent = L('s_photos_full'); return; } render(); openExport(group, fname, added[0]); } catch (err) { msg.textContent = err.message; } return; }
     if (t.name === 'fmt') { o.fmt = t.value; ls.set('wh40k.expFmt', o.fmt); return; }
+    if (t.name === 'size') { o.size = t.value; ls.set('wh40k.expSize', o.size); cv.style.aspectRatio = SchemeExport.FORMATS[o.size].w + '/' + SchemeExport.FORMATS[o.size].h; drawCrop(); }
+    if (t.name === 'zoom') { crop().zoom = +t.value; draw(); return; }
     if (t.name === 'theme') { o.theme = t.value; ls.set('wh40k.expTheme', o.theme); }
-    if (t.name === 'photo') o.photo = +t.value >= 0 ? photos[+t.value] : '';
+    if (t.name === 'photo') { o.photo = +t.value >= 0 ? photos[+t.value] : ''; drawCrop(); }
     if (t.name === 'part') t.checked ? o.sel.add(t.value) : o.sel.delete(t.value);
     draw(); };
   const make = async () => {
     if (!o.sel.size && !o.photo) { msg.textContent = L('x_none_sel'); return null; }
     msg.textContent = L('x_busy'); await draw();
     try { const blob = o.fmt === 'pdf' ? await SchemeExport.toPdf(cv) : await SchemeExport.toBlob(cv, o.fmt === 'jpg' ? 'image/jpeg' : 'image/png', 0.93);
-      msg.textContent = ''; const name = (group + ' ' + fname).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() + '.' + o.fmt;
+      msg.textContent = ''; const name = (group + ' ' + fname).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() + (o.size === 'a4' ? '' : '-' + o.size) + '.' + o.fmt;
       return new File([blob], name, {type: blob.type}); }
     catch (err) { msg.textContent = /secur|taint/i.test(String(err && (err.name + err.message))) ? L('x_cors') : (err.message || 'Error'); return null; }
   };
   d.onclick = async e => {
     if (e.target === d || e.target.closest('[data-sx]')) return close();
+    if (e.target.closest('[data-xreset]')) { o.crop[o.photo + '|' + o.size] = {fx: 0.5, fy: 0.4, zoom: 1}; drawCrop(); draw(); return; }
     const mv = e.target.closest('[data-xmv]'); if (mv) { const [i, dir] = mv.dataset.xmv.split('|').map(Number); const j = i + dir; if (j < 0 || j >= parts.length) return;
       [parts[i], parts[j]] = [parts[j], parts[i]]; drawParts(); draw(); saveOrder(); return; }
     if (e.target.closest('[data-xshare]')) { const file = await make(); if (!file) return;
