@@ -1,10 +1,10 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202612011318';
-import { db } from './db.js?v=202612011318';
-import { t } from './i18n.js?v=202612011318';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202612011318';
-import { resetHistory } from './pages-history.js?v=202612011318';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612011318';
+import { CONFIG } from './config.js?v=202612011331';
+import { db, DEMO } from './db.js?v=202612011331';
+import { t } from './i18n.js?v=202612011331';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast } from './core.js?v=202612011331';
+import { resetHistory } from './pages-history.js?v=202612011331';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612011331';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -86,8 +86,15 @@ async function setRsvp(eid, pid, status) {
   if (!pid) return;
   await act(() => db.upsert('rsvps', { event_id: eid, player_id: pid, status, updated_at: new Date().toISOString() }), ['rsvps'], false);
 }
+// invitations to shared mission tracker games (opponent was picked by account)
+async function fillInvites() {
+  const box = document.getElementById('mg-invites'); if (!box || !state.session || DEMO) return;
+  try { const list = await db.rpc('mg_mine'); if (!list.length) return;
+    box.innerHTML = list.map(g => `<a class="mg-inv" href="#/game/${encodeURIComponent(g.token)}"><span>🎲</span><div><b>${esc(t('mg_invite', { n: g.owner_name || '?' }))}</b><small>${esc(t('mg_invite_sub'))}</small></div><span class="btn primary sm">${esc(t('open_app'))}</span></a>`).join(''); } catch (_) {}
+}
 export function appsCards() {
-  return `<div class="apps">
+  setTimeout(fillInvites, 0);
+  return `<div id="mg-invites"></div><div class="apps">
     <a class="app-card" href="apps/collection/"><div class="app-ico" aria-hidden="true">${ICON_LIST}</div><div><h3>${esc(t('nav_collection'))}</h3><p>${esc(t('collection_desc'))}</p><span class="btn primary sm">${esc(t('open_app'))}</span></div></a>
     <a class="app-card" href="#/history"><div class="app-ico" aria-hidden="true">${ICON_CHART}</div><div><h3>${esc(t('nav_history'))}</h3><p>${esc(t('history_desc'))}</p><span class="btn primary sm">${esc(t('open_app'))}</span></div></a>
     ${[['score', 'app_score', 'score_desc', 'guest'], ['mathhammer', 'app_mathhammer', 'mathhammer_desc', 'guest'], ['missions', 'app_missions', 'missions_desc', 'admin'], ['pairtrain', 'app_pairtrain', 'pairtrain_desc', 'admin'], ['listbuilder', 'app_listbuilder', 'listbuilder_desc', 'admin']].filter(x => x[3] === 'guest' || can(x[3])).map(([r, n, d, min]) => `<a class="app-card" href="#/${r}"><div class="app-ico" aria-hidden="true">${ICON_LAB}</div><div><h3>${esc(t(n))}${min === 'admin' ? ` <span class="tag">${esc(t('admin_test'))}</span>` : ''}</h3><p>${esc(t(d))}</p><span class="btn primary sm">${esc(t('open_app'))}</span></div></a>`).join('')}

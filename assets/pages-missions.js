@@ -1,20 +1,99 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011318';
-import { t, getLang } from './i18n.js?v=202612011318';
-import { state, esc, opts, toast, modal } from './core.js?v=202612011318';
-import { FACTIONS } from './data.js?v=202612011318';
-import { DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011318';
+import { db, DEMO } from './db.js?v=202612011331';
+import { t, getLang } from './i18n.js?v=202612011331';
+import { state, esc, opts, toast, modal } from './core.js?v=202612011331';
+import { FACTIONS } from './data.js?v=202612011331';
+import qrcode from './qr.js?v=202612011331';
+import { DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011331';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
 const KEY = 'monolith.missions.v1';
-const store = v => { try { if (v === undefined) return JSON.parse(localStorage.getItem(KEY) || 'null'); localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { return null; } };
+const KEY_G = 'monolith.missions.guest';
+const store = v => { const k = SH && SH.guest ? KEY_G : KEY; try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
 const side = name => ({ name, army: '', disp: '', mode: 'tactical', fixed: [], cp: 0, painted: false, used: 0, prim: [], sec: [], deck: SECONDARIES.map(s => s.id), active: [], done: [], swapUsed: false });
 const fresh = (min = 90) => ({ round: 1, minutes: min, a: side(L('Ich', 'Me')), b: side(L('Gegner', 'Opponent')), active: null, since: null, big: false });
 let M = null, tick = null, wake = null;
-const save = () => store(M);
+let SH = null, pollT = null, pushT = null, curEl = null, TX; // SH: shared game { token, side, guest, version, base, online, names }
+const save = () => { store(M); if (SH) { clearTimeout(pushT); pushT = setTimeout(push, 250); } };
+
+// ---------- shared game: both players see the same state (polling + optimistic writes with a 3-way merge)
+const LOCAL = ['view', 'big', 'setup', 'share'];
+const shared = m => { const o = {}; for (const k of Object.keys(m)) if (!LOCAL.includes(k)) o[k] = m[k]; return o; };
+const J = v => JSON.stringify(v);
+function merge3(base, mine, theirs) {
+  const pick = (b, m, t) => J(m) !== J(b) ? m : t; const out = {};
+  for (const k of new Set([...Object.keys(mine || {}), ...Object.keys(theirs || {})])) {
+    if ((k === 'a' || k === 'b') && mine[k] && theirs[k]) { const o = {}; const bk = (base || {})[k] || {}; for (const kk of new Set([...Object.keys(mine[k]), ...Object.keys(theirs[k])])) o[kk] = pick(bk[kk], mine[k][kk], theirs[k][kk]); out[k] = o; }
+    else out[k] = pick((base || {})[k], mine[k], theirs[k]);
+  }
+  return out;
+}
+const withLocal = st => { const o = { ...st }; for (const k of LOCAL) if (M && M[k] !== undefined) o[k] = M[k]; return o; };
+async function push(tries = 0) {
+  if (!SH || SH.ended) return; const st = shared(M); const js = J(st); if (js === SH.base) return;
+  try {
+    const r = await db.rpc('mg_push', { p_token: SH.token, p_state: st, p_base: SH.version });
+    if (r.ok) { SH.version = r.version; SH.base = js; return; }
+    if (r.missing || r.ended) { SH.ended = true; return rerender(); }
+    const merged = merge3(JSON.parse(SH.base || '{}'), st, r.state); SH.version = r.version; SH.base = J(r.state);
+    M = withLocal(merged); store(M); if (tries < 3) await push(tries + 1); rerender();
+  } catch (e) { SH.err = true; }
+}
+async function poll() {
+  if (!SH) return;
+  try {
+    const r = await db.rpc('mg_pull', { p_token: SH.token, p_since: SH.version, p_side: SH.side });
+    SH.err = false;
+    if (r.missing) { SH.ended = true; return rerender(); }
+    const was = J([SH.online, SH.ended, SH.names]);
+    SH.online = { a: !!r.online_a, b: !!r.online_b }; SH.names = { a: r.owner_name, b: r.guest_name }; SH.ended = !!r.ended;
+    if (r.state) { const mine = shared(M); const dirty = SH.base != null && J(mine) !== SH.base;
+      M = withLocal(dirty ? merge3(JSON.parse(SH.base || '{}'), mine, r.state) : r.state); SH.version = r.version; SH.base = J(r.state); store(M);
+      if (dirty) push(); return rerender(); }
+    if (was !== J([SH.online, SH.ended, SH.names])) rerender(true);
+  } catch (e) { if (SH) SH.err = true; }
+}
+function stopPollIfGone() { if (SH && SH.guest && !location.hash.startsWith('#/game/')) stopShare(); else if (SH && !SH.guest && location.hash !== '#/missions' && !location.hash.startsWith('#/game/')) { clearInterval(pollT); pollT = null; } }
+function startPoll() { clearInterval(pollT); pollT = setInterval(poll, 2000); poll(); }
+function stopShare() { clearInterval(pollT); clearTimeout(pushT); SH = null; }
+// re-draw after a remote change, but not while someone is typing or a dialog is open
+function rerender(statusOnly) {
+  if (!curEl || !document.body.contains(curEl)) return;
+  const a = document.activeElement; if ((a && curEl.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) || document.querySelector('#modal.on')) { SH && (SH.later = true); return; }
+  if (statusOnly) { const c = curEl.querySelector('.ms2-link'); if (c) c.outerHTML = linkChip(); return; }
+  const y = scrollY; missions(curEl); scrollTo(0, y);
+}
+const shareUrl = t => location.origin + location.pathname + '#/game/' + t;
+function linkChip() {
+  if (!SH) return `<button type="button" class="ms2-link" data-share>🔗 ${esc(L('Mit Gegner verbinden', 'Connect opponent'))}</button>`;
+  const other = SH.side === 'a' ? 'b' : 'a'; const on = SH.online && SH.online[other];
+  return `<button type="button" class="ms2-link on${on ? '' : ' wait'}${SH.ended ? ' end' : ''}" data-share><i></i>${esc(SH.ended ? L('Verbindung beendet', 'Connection ended') : on ? L('Live verbunden', 'Live connected') : L('Verbunden · Gegner offline', 'Connected · opponent offline'))}</button>`;
+}
+// ---------- mission card texts (Wahapedia Mission Deck, synced in the list builder)
+const keyName = s => String(s || '').toUpperCase().replace(/[’`]/g, "'").replace(/[^A-Z0-9']+/g, ' ').trim();
+async function texts() {
+  if (TX !== undefined) return TX;
+  try { TX = await db.rpc('mission_texts', { p_token: SH ? SH.token : null }); if (Array.isArray(TX) && !TX.length) TX = null; } catch (e) { TX = null; }
+  return TX;
+}
+function cardHtml(c) {
+  const vp = v => (v || []).map(([x, l]) => `<span class="mx-vp"><b>${esc(x)}</b>${l ? `<small>${esc(l)}</small>` : ''}</span>`).join('');
+  return `${c.lg ? `<p class="mx-lg">${esc(c.lg)}</p>` : ''}<div class="mx-b">${c.b.map(([k, t, v]) => k === 'h' ? `<h4>${esc(t)}</h4>` : k === 'w' ? `<p class="mx-w"><b>WHEN:</b> ${esc(t)}</p>`
+    : k === 's' ? `<div class="mx-s"><span>${esc(t)}</span><span class="mx-vps">${vp(v)}</span></div>` : k === 'i' ? `<p class="mx-i">${esc(t)}</p>` : k === 'n' ? `<p class="mx-n">${esc(t)}</p>`
+    : k === 'a' ? `<div class="mx-a"><b>${esc(t)}</b><p>${esc(((v && v[0] && v[0][0]) || '').replace(/\s*\b(STARTS|UNITS|USE LIMIT|COMPLETES|EFFECT|RESTRICTIONS):/g, '\n$1:').trim())}</p></div>` : `<p>${esc(t)}</p>`).join('')}</div>`;
+}
+async function showCard(kind, name) {
+  const tx = await texts(); const c = tx && tx[kind] && (tx[kind][keyName(name)] || Object.values(tx[kind]).find(x => keyName(x.n) === keyName(name)));
+  let body;
+  if (c) body = cardHtml(c) + `<p class="mute small">${esc(tx.src || 'Mission Deck')} · Wahapedia</p>`;
+  else if (kind === 'pm') body = `<div class="mx-b">${(PRIMARY[name] || []).map(o => `<div class="mx-s"><span>${esc(lab(o))}</span><span class="mx-vps"><span class="mx-vp"><b>${o[4] ? '' : ''}${o[2]}VP</b>${o[4] ? `<small>${esc(L('je', 'each'))}</small>` : ''}</span></span></div>`).join('')}</div><p class="mute small">${esc(L('Kurzfassung – der volle Kartentext fehlt noch (im List Builder „Mission Deck“ aktualisieren).', 'Summary – the full card text is missing (update “Mission Deck” in the list builder).'))}</p>`;
+  else { const sc = SECONDARIES.find(x => keyName(x.name) === keyName(name)); body = sc ? `<div class="mx-b">${sc.note ? `<p class="mx-i">${esc(lab(sc.note))}</p>` : ''}${sc.opts.map(o => `<div class="mx-s"><span>${esc(lab(o))}</span><span class="mx-vps"><span class="mx-vp"><b>${o[2]}VP</b><small>${esc(L('Taktisch', 'Tactical'))}</small></span>${o[3] != null ? `<span class="mx-vp"><b>${o[3]}VP</b><small>${esc(L('Fest', 'Fixed'))}</small></span>` : ''}</span></div>`).join('')}</div><p class="mute small">${esc(L('Kurzfassung – der volle Kartentext fehlt noch.', 'Summary – the full card text is missing.'))}</p>` : ''; }
+  await modal(c ? c.n : name, `<div class="mx">${body}</div>`, { submit: L('Schließen', 'Close'), single: true });
+}
+const info = (kind, name) => `<button type="button" class="ms2-info" data-info="${kind}|${esc(name)}" aria-label="${esc(L('Kartentext lesen', 'Read card text'))}">i</button>`;
 const other = k => k === 'a' ? 'b' : 'a';
 const primaryOf = k => { const s = M[k], o = M[other(k)]; return s.disp && o.disp ? MATRIX[s.disp][o.disp] : null; };
 
@@ -51,8 +130,22 @@ function drawCards(s, msgs) {
 const canRedraw = (s, c) => (c.redraw === 'r1-may' && M.round === 1) || c.redraw === 'target' || (c.redraw === 'plunder' && s.active.includes('plunder'));
 
 const bar = (v, max) => `<span class="ms2-bar"><i style="width:${Math.min(100, Math.round(v / max * 100))}%"></i></span>`;
-export function missions(el) {
+export async function missions(el, opts) {
+  if (opts && opts.token) { // opponent (or owner) opened a shared game link
+    if (!SH || SH.token !== opts.token) {
+      stopShare(); SH = { token: opts.token, side: 'b', guest: true, version: 0, base: null }; TX = undefined;
+      el.innerHTML = `<p class="mute">${esc(L('Verbinde …', 'Connecting …'))}</p>`;
+      try { const r = await db.rpc('mg_pull', { p_token: opts.token, p_since: 0, p_side: null });
+        if (r.missing || r.ended) { stopShare(); el.innerHTML = `<div class="empty">${esc(L('Dieses Spiel gibt es nicht mehr.', 'This game no longer exists.'))}</div>`; return; }
+        if (r.is_owner) { SH.side = 'a'; SH.guest = false; const own = store() || fresh(); M = { ...own, ...r.state, share: opts.token }; }
+        else { const loc = store(); M = { ...(loc || {}), ...r.state, view: loc && loc.view || 'b' }; }
+        SH.version = r.version; SH.base = J(r.state); store(M); startPoll();
+      } catch (e) { stopShare(); el.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    }
+  } else if (SH && SH.guest && !location.hash.startsWith('#/game/')) stopShare();
+  curEl = el;
   M = store() || fresh(); clearInterval(tick);
+  if (!SH && M.share && !opts) { SH = { token: M.share, side: 'a', guest: false, version: 0, base: null }; startPoll(); }
   if (!M.view) M.view = 'a';
   if (M.started === undefined) M.started = !!(M.a.disp && M.b.disp); // games saved before the setup screen existed
   const r = M.round;
@@ -72,8 +165,8 @@ export function missions(el) {
       <div class="seg ms2-mode" role="group"><button type="button" data-mode="${k}|tactical" aria-pressed="${s.mode === 'tactical'}">${esc(L('Taktisch', 'Tactical'))}</button><button type="button" data-mode="${k}|fixed" aria-pressed="${s.mode === 'fixed'}">${esc(L('Fest', 'Fixed'))}</button></div>
       <label class="ms2-paint"><input type="checkbox" data-f="painted"${s.painted ? ' checked' : ''}><span>${esc(L('Armee bemalt', 'Army painted'))} <b>+10</b></span></label></section>`; };
   const setupView = () => { const ready = M.a.disp && M.b.disp;
-    const pmRow = k => `<div class="ms2-sv-pm"><span>${esc(M[k].name || '–')}</span><b>${esc(primaryOf(k) || '–')}</b></div>`;
-    return `<div class="ms2 ms2-sv"><header class="ms2-sv-h"><span class="ms2-kick">${esc(L('Spiel vorbereiten', 'Game setup'))}</span><h2>${esc(M.started ? L('Setup bearbeiten', 'Edit setup') : L('Neues Spiel', 'New game'))}</h2></header>
+    const pmRow = k => `<div class="ms2-sv-pm"><span>${esc(M[k].name || '–')}</span><b>${esc(primaryOf(k) || '–')} ${primaryOf(k) ? info('pm', primaryOf(k)) : ''}</b></div>`;
+    return `<div class="ms2 ms2-sv"><header class="ms2-sv-h"><div><span class="ms2-kick">${esc(L('Spiel vorbereiten', 'Game setup'))}</span><h2>${esc(M.started ? L('Setup bearbeiten', 'Edit setup') : L('Neues Spiel', 'New game'))}</h2></div>${linkChip()}</header>
       <div class="ms2-sv-grid">${player('a')}${player('b')}</div>
       <section class="ms2-card ms2-sv-go"><span class="ms2-l">Primary Missions</span>${ready ? pmRow('a') + pmRow('b') : `<p class="ms2-empty">${esc(L('Beide Spieler wählen ihre Force Disposition – dann stehen die Primary Missions fest.', 'Both players choose their Force Disposition – then the Primary Missions are set.'))}</p>`}
         <label class="ms2-sv-min"><span>${esc(L('Minuten pro Spieler', 'Minutes per player'))}</span><input type="number" min="5" max="300" step="5" value="${M.minutes}" data-min></label>
@@ -88,7 +181,7 @@ export function missions(el) {
     const list = PRIMARY[pm].map((o, i) => [o, i]);
     const now = list.filter(([o]) => o[3] !== 'end' && allowed(o[3], r)), end = list.filter(([o]) => o[3] === 'end');
     const got = s.prim.filter(e => e.r === r);
-    return `<section class="ms2-card">${head(pm)}
+    return `<section class="ms2-card">${head(pm).replace('</h3>', ' ' + info('pm', pm) + '</h3>')}
       <div class="ms2-prog">${bar(primRound(s, r), P_ROUND)}<span>${esc(L('Gesamt', 'Total'))} <b class="num">${primTotal(s)}</b>/${P_MAX}${primRound(s, r) > P_ROUND ? ` · <em>${esc(L('Rundenlimit erreicht', 'round cap reached'))}</em>` : ''}</span></div>
       <div class="ms2-rows">${now.map(x => row(x, false)).join('') || `<p class="ms2-empty">${esc(L('In dieser Runde nichts zu werten.', 'Nothing to score this round.'))}</p>`}</div>
       ${r === 5 && end.length ? `<div class="ms2-sub">${esc(L('Am Spielende', 'End of battle'))}</div><div class="ms2-rows">${end.map(x => row(x, true)).join('')}</div>` : ''}
@@ -98,7 +191,7 @@ export function missions(el) {
     const opt = (o, i) => { const vp = fixed ? o[3] : o[2]; if (vp == null) return '';
       return o[4] ? `<div class="ms2-per"><span class="ms2-row-t">${esc(lab(o))} ${vpPill(vp, true)}</span><span class="ms2-cnt"><button type="button" data-cnt="${k}|${id}|${i}|-1" aria-label="−">−</button><b class="num" data-cv="${k}|${id}|${i}">1</b><button type="button" data-cnt="${k}|${id}|${i}|1" aria-label="+">+</button></span><button type="button" class="ms2-go" data-sec="${k}|${id}|${i}|per">${esc(L('Werten', 'Score'))}</button></div>`
         : `<button type="button" class="ms2-row light" data-sec="${k}|${id}|${i}|one"><span class="ms2-row-t">${esc(lab(o))}</span>${vpPill(vp)}</button>`; };
-    return `<article class="ms2-sc${fixed ? ' fixed' : ''}"><div class="ms2-sc-h"><span class="ms2-sc-ico" aria-hidden="true">${fixed ? '📌' : '🎴'}</span><b>${esc(c.name)}</b>${fixed ? `<span class="ms2-sc-cap num">${fixedSum(s, id)}/${FIXED_MAX}</span>` : ''}</div>
+    return `<article class="ms2-sc${fixed ? ' fixed' : ''}"><div class="ms2-sc-h"><span class="ms2-sc-ico" aria-hidden="true">${fixed ? '📌' : '🎴'}</span><b>${esc(c.name)}</b>${info('sm', c.name)}${fixed ? `<span class="ms2-sc-cap num">${fixedSum(s, id)}/${FIXED_MAX}</span>` : ''}</div>
       ${c.note ? `<p class="ms2-note">${esc(lab(c.note))}</p>` : ''}<div class="ms2-rows">${c.opts.map(opt).join('')}</div>
       ${fixed ? '' : `<div class="ms2-sc-a"><button type="button" data-discard="${k}|${id}">${esc(L('Abwerfen · +1 CP', 'Discard · +1 CP'))}</button><button type="button" data-swap="${k}|${id}"${s.swapUsed || s.cp < 1 ? ' disabled' : ''}>${esc(L('Tauschen · 1 CP', 'Swap · 1 CP'))}</button>${canRedraw(s, c) ? `<button type="button" data-redraw="${k}|${id}">${esc(L('Neu ziehen', 'Redraw'))}</button>` : ''}</div>`}</article>`; };
   const secondary = k => { const s = M[k]; const got = s.sec.filter(e => e.r === r);
@@ -122,22 +215,22 @@ export function missions(el) {
         ${s.painted ? `<span class="ms2-painted">${esc(L('Bemalt', 'Painted'))} <b>+10</b></span>` : ''}</section></div>`; };
   const trow = s => `<tr><td><b>${esc(s.name || '–')}</b></td>${[1, 2, 3, 4, 5].map(n => `<td class="r num${r === n ? ' cur' : ''}">${Math.min(P_ROUND, primRound(s, n))}<span class="mute">+</span>${Math.min(S_ROUND, secRound(s, n))}</td>`).join('')}<td class="r num">${sum(s.prim.filter(e => e.end))}</td><td class="r num"><b>${total(s)}</b></td></tr>`;
   const eyebrow = `<datalist id="factions">${FACTIONS.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
-    <p class="eyebrow ms2-eyebrow"><a href="#/apps">← ${esc(t('p_apps'))}</a> · ${esc(t('app_missions'))} <span class="tag">${esc(t('admin_test'))}</span></p>`;
+    <p class="eyebrow ms2-eyebrow">${SH && SH.guest ? `${esc(t('app_missions'))} · ${esc(L('Geteiltes Spiel', 'Shared game'))}${SH.names && SH.names.a ? ` ${esc(L('von', 'by'))} ${esc(SH.names.a)}` : ''}` : `<a href="#/apps">← ${esc(t('p_apps'))}</a> · ${esc(t('app_missions'))} <span class="tag">${esc(t('admin_test'))}</span>`}</p>`;
   if (!M.started || M.setup) { M.big = false; document.body.classList.remove('sc-big-on'); el.innerHTML = eyebrow + setupView(); }
   else el.innerHTML = `${eyebrow}
     <div class="ms2">
     <div class="ms2-top"><div class="ms2-clocks">${clock('a')}<div class="ms2-mid"><button type="button" class="ms2-ctl" data-pause aria-label="Pause">${M.active ? '❚❚' : '▶'}</button><button type="button" class="ms2-ctl" data-big aria-label="${esc(L('Große Schachuhr', 'Big chess clock'))}">${BIG}</button></div>${clock('b')}</div>
-      <div class="ms2-nav"><div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
+      <div class="ms2-nav">${linkChip()}<div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
         <div class="ms2-round"><button type="button" data-rstep="-1" aria-label="${esc(L('Vorige Runde', 'Previous round'))}"${r <= 1 ? ' disabled' : ''}>‹</button><b>${esc(L('Runde', 'Round'))} ${r}</b><button type="button" data-rstep="1" aria-label="${esc(L('Nächste Runde', 'Next round'))}"${r >= 5 ? ' disabled' : ''}>›</button></div></div></div>
     <div class="ms2-panels">${panel('a')}${panel('b')}</div>
     <section class="ms2-card ms2-game"><div class="scroll"><table class="compact-stat"><thead><tr><th></th>${[1, 2, 3, 4, 5].map(n => `<th class="r${r === n ? ' cur' : ''}">R${n}</th>`).join('')}<th class="r">${esc(L('Ende', 'End'))}</th><th class="r">Σ</th></tr></thead><tbody>${trow(M.a)}${trow(M.b)}</tbody></table></div>
       <p class="mute small">${esc(L('Primär + Sekundär pro Runde (je max. 15). Max. 45 Primär, 45 Sekundär (feste Karte max. 20), +10 bemalt. Missionen: Chapter Approved 2026-27.', 'Primary + secondary per round (max 15 each). Max 45 primary, 45 secondary (fixed card max 20), +10 painted. Missions: Chapter Approved 2026-27.'))}</p>
       <div class="ms2-end"><button type="button" class="btn ghost" data-setup>${esc(L('Setup', 'Setup'))}</button>
-        <button type="button" class="btn primary" data-save>${esc(L('In Match History speichern', 'Save to match history'))}</button><button type="button" class="btn ghost" data-newgame>${esc(L('Neues Spiel', 'New game'))}</button></div></section>
+        ${SH && SH.guest ? '' : `<button type="button" class="btn primary" data-save>${esc(L('In Match History speichern', 'Save to match history'))}</button><button type="button" class="btn ghost" data-newgame>${esc(L('Neues Spiel', 'New game'))}</button>`}</div></section>
     </div>${M.big ? bigClock() : ''}`;
   document.body.classList.toggle('sc-big-on', !!M.big && M.started && !M.setup);
   const top = el.querySelector('.ms2-top'), hdr = document.querySelector('.top'); if (top && hdr) top.style.top = hdr.offsetHeight + 'px'; // stay below the site header
-  const refresh = () => { if (!document.body.contains(el) || location.hash !== '#/missions') { document.body.classList.remove('sc-big-on'); return clearInterval(tick); } for (const k of ['a', 'b']) for (const n of el.querySelectorAll(`[data-time="${k}"]`)) { n.textContent = clockTxt(k); n.classList.toggle('over', M.minutes * 60000 - usedMs(k) < 0); } };
+  const refresh = () => { if (!document.body.contains(el) || (location.hash !== '#/missions' && !location.hash.startsWith('#/game/'))) { if (!document.body.contains(el)) stopPollIfGone(); document.body.classList.remove('sc-big-on'); return clearInterval(tick); } for (const k of ['a', 'b']) for (const n of el.querySelectorAll(`[data-time="${k}"]`)) { n.textContent = clockTxt(k); n.classList.toggle('over', M.minutes * 60000 - usedMs(k) < 0); } };
   tick = setInterval(refresh, 500); refresh(); if (M.active) keepAwake(true);
   const counts = {};
   const keepY = () => { const y = scrollY; missions(el); scrollTo(0, y); };
@@ -149,6 +242,8 @@ export function missions(el) {
       M.a.prim = []; M.b.prim = []; s.disp = id; save(); return keepY(); }
     if (q('[data-start]')) { if (!(M.a.disp && M.b.disp)) return; M.started = true; M.setup = false; M.view = M.view || 'a'; save(); missions(el); return scrollTo(0, 0); }
     if (q('[data-setup]')) { setActive(null); M.setup = true; save(); missions(el); return scrollTo(0, 0); }
+    const inf = q('[data-info]'); if (inf) { const [k, ...n] = inf.dataset.info.split('|'); return showCard(k, n.join('|')); }
+    if (q('[data-share]')) return shareDialog(el);
     if (q('[data-pause]')) { setActive(M.active ? null : (M.last || 'a')); return keepY(); }
     if (q('[data-big]')) { M.big = true; save(); enterFull(); keepAwake(true); return missions(el); }
     if (q('[data-small]')) { M.big = false; save(); exitFull(); if (!M.active) keepAwake(false); return missions(el); }
@@ -179,7 +274,7 @@ export function missions(el) {
       if (f === 'sec' && e2 && e2.from === 'active' && s.mode === 'tactical' && s.done.includes(e2.card) && s.active.length < 2) { s.done = s.done.filter(x => x !== e2.card); s.active.push(e2.card); }
       save(); return keepY(); }
     if (q('[data-newgame]')) { if (!(await modal(L('Neues Spiel', 'New game'), `<p>${esc(L('Punkte, Karten und Uhr zurücksetzen?', 'Reset points, cards and clock?'))}</p>`, { submit: L('Zurücksetzen', 'Reset'), danger: true }))) return;
-      setActive(null); const keep = [M.a.name, M.a.army, M.a.painted]; M = fresh(M.minutes); [M.a.name, M.a.army, M.a.painted] = keep; M.started = false; save(); missions(el); return scrollTo(0, 0); }
+      setActive(null); const keep = [M.a.name, M.a.army, M.a.painted]; const sh = M.share; M = fresh(M.minutes); [M.a.name, M.a.army, M.a.painted] = keep; M.started = false; if (sh) M.share = sh; save(); missions(el); return scrollTo(0, 0); }
     if (q('[data-save]')) return saveGame();
   };
   el.onchange = e => {
@@ -189,6 +284,28 @@ export function missions(el) {
     if (f === 'painted') s.painted = e.target.checked; else s[f] = e.target.value.trim();
     save(); if (f === 'painted') keepY();
   };
+}
+// ---------- connect the opponent: account invite and/or QR code with the game link
+async function shareDialog(el) {
+  if (SH && SH.guest) { await modal(L('Geteiltes Spiel', 'Shared game'), `<p>${esc(L('Du bist mit dem Spiel verbunden. Änderungen siehst du beide sofort.', 'You are connected to this game. Both of you see every change right away.'))}</p>`, { submit: 'OK', single: true }); return; }
+  if (!SH) {
+    let people = []; try { people = await db.rpc('mg_people'); } catch (_) {}
+    const v = await modal(L('Mit Gegner verbinden', 'Connect opponent'), `<p>${esc(L('Dein Gegner sieht und bedient dann dasselbe Spiel auf seinem Handy – Punkte, Karten und Uhr bleiben bei beiden gleich.', 'Your opponent then sees and uses the same game on their phone – score, cards and clock stay the same for both.'))}</p>
+      <label>${esc(L('Gegner mit Konto (optional)', 'Opponent with an account (optional)'))}<select name="guest"><option value="">${esc(L('– nur per QR-Code / Link –', '– QR code / link only –'))}</option>${people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label>
+      <p class="mute small">${esc(L('Mit Konto bekommt er die Einladung unter Apps. Ohne Konto reicht der QR-Code.', 'With an account the invite shows up under Apps. Without one, the QR code is enough.'))}</p>`, { submit: L('Verbindung starten', 'Start connection') });
+    if (!v) return;
+    try { const token = await db.rpc('mg_create', { p_state: shared(M), p_guest: v.guest || null });
+      SH = { token, side: 'a', guest: false, version: 1, base: J(shared(M)) }; M.share = token; store(M); startPoll(); TX = undefined;
+    } catch (e) { toast(e.message, true); return; }
+  }
+  const url = shareUrl(SH.token); let svg = '';
+  try { const q = qrcode(0, 'M'); q.addData(url); q.make(); svg = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (_) {}
+  const r = await modal(L('Gegner verbinden', 'Connect opponent'), `<div class="ms2-qr">${svg}</div><p class="ms2-qr-t">${esc(L('Gegner scannt den Code mit der Handykamera – oder Link schicken:', 'Your opponent scans the code with their phone camera – or send the link:'))}</p>
+    <div class="ms2-qr-l"><input readonly value="${esc(url)}" onclick="this.select()"><button type="button" class="btn ghost sm" data-copylink>${esc(L('Kopieren', 'Copy'))}</button></div>
+    <p class="mute small">${esc(SH.names && SH.names.b ? L(`Eingeladen: ${SH.names.b}`, `Invited: ${SH.names.b}`) : '')}</p>`, { submit: L('Verbindung trennen', 'Disconnect'), danger: true,
+    onOpen: f => { const b = f.querySelector('[data-copylink]'); if (b) b.onclick = async () => { try { await navigator.clipboard.writeText(url); toast(L('Link kopiert', 'Link copied')); } catch (_) { toast(L('Bitte Link markieren und kopieren.', 'Please select and copy the link.'), true); } }; } });
+  if (r) { try { await db.rpc('mg_end', { p_token: SH.token }); } catch (_) {} stopShare(); delete M.share; store(M); toast(L('Verbindung getrennt', 'Disconnected')); missions(el); }
+  else if (SH && SH.later) { SH.later = false; rerender(); }
 }
 function bigClock() {
   const half = k => { const s = M[k]; const run = M.active === k;

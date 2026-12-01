@@ -1,6 +1,6 @@
 // Shared state and UI helpers.
-import { db, TABLES } from './db.js?v=202612011318';
-import { t } from './i18n.js?v=202612011318';
+import { db, TABLES } from './db.js?v=202612011331';
+import { t } from './i18n.js?v=202612011331';
 
 export const state = { session: null, me: null, data: {}, loadedAt: 0, render: () => {} };
 const RANK = { anon: 0, guest: 1, team: 2, honorary: 2, captain: 3, admin: 4 };
@@ -48,11 +48,11 @@ export function toast(msg, bad) {
 }
 
 // Modal dialog with a form. Resolves with FormData-like object or null.
-export function modal(title, body, { submit = t('save'), danger = false, wide = false, onOpen } = {}) {
+export function modal(title, body, { submit = t('save'), danger = false, wide = false, onOpen, single = false } = {}) {
   return new Promise(resolve => {
     const wrap = $('#modal'); const prev = document.activeElement;
     wrap.innerHTML = `<form class="dialog${wide ? ' wide' : ''}" novalidate><header><h2>${esc(title)}</h2><button type="button" class="icon" data-x aria-label="${esc(t('close'))}">✕</button></header>
-      <div class="dialog-body">${body}</div><footer><button type="button" class="btn ghost" data-x>${esc(t('cancel'))}</button><button class="btn ${danger ? 'danger' : 'primary'}">${esc(submit)}</button></footer></form>`;
+      <div class="dialog-body">${body}</div><footer>${single ? '' : `<button type="button" class="btn ghost" data-x>${esc(t('cancel'))}</button>`}<button class="btn ${danger ? 'danger' : 'primary'}">${esc(submit)}</button></footer></form>`;
     wrap.classList.add('on');
     const form = $('form', wrap);
     const close = v => { wrap.classList.remove('on'); wrap.innerHTML = ''; if (prev) prev.focus(); resolve(v); };

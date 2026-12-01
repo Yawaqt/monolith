@@ -1,5 +1,5 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202612011318';
+import { CONFIG } from './config.js?v=202612011331';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news', 'training_seats'];
@@ -160,6 +160,18 @@ const demo = {
     if (name === 'public_events') return (T.events || []).filter(e => (e.ends_on || e.starts_on) >= today && (e.kind === 'Singles' || e.kind === 'Team Tournament')).sort((a, b) => a.starts_on.localeCompare(b.starts_on)).map(e => ({ starts_on: e.starts_on, ends_on: e.ends_on || e.starts_on, title: e.title, location: e.location, kind: e.kind, team_size: e.team_size, bcp_url: e.bcp_url || null }));
     if (name === 'owner_players') return [2, 4];
     if (name === 'agenda_owner') return load().role === 'admin';
+    // shared mission games: kept in their own key so two tabs of the demo see each other's changes
+    if (name.startsWith('mg_') || name === 'mission_texts') {
+      const MK = 'monolith.demo.mg'; const all = (() => { try { return JSON.parse(localStorage.getItem(MK) || '{}'); } catch (e) { return {}; } })(); const keep = () => localStorage.setItem(MK, JSON.stringify(all));
+      const g = all[args.p_token]; const now = Date.now();
+      if (name === 'mg_create') { const tk = Math.random().toString(36).slice(2, 12); all[tk] = { state: args.p_state, version: 1, guest: args.p_guest, ended: false }; keep(); return tk; }
+      if (name === 'mg_pull') { if (!g) return { missing: true }; if (args.p_side) g['seen_' + args.p_side] = now; keep(); return { version: g.version, ended: g.ended, state: g.version > (args.p_since || 0) ? g.state : null, online_a: now - (g.seen_a || 0) < 12000, online_b: now - (g.seen_b || 0) < 12000, owner_name: 'Miki', guest_name: g.guest ? 'David' : null, is_owner: false }; }
+      if (name === 'mg_push') { if (!g) return { ok: false, missing: true }; if (g.version !== args.p_base || g.ended) return { ok: false, version: g.version, state: g.state, ended: g.ended }; g.state = args.p_state; g.version++; keep(); return { ok: true, version: g.version }; }
+      if (name === 'mg_end') { if (g) { g.ended = true; keep(); } return null; }
+      if (name === 'mg_people') return load().profiles.filter(p => p.id !== 'demo-user').map(p => ({ id: p.id, name: p.display_name }));
+      if (name === 'mg_mine') return Object.entries(all).filter(([, x]) => x.guest && !x.ended).map(([token]) => ({ token, owner_name: 'Miki', updated_at: new Date().toISOString() }));
+      if (name === 'mission_texts') { const r = tbl('lb_data').find(x => x.key === 'missions'); return r ? r.data : null; }
+    }
     if (name === 'agenda_access') return ['team', 'captain', 'admin'].includes(load().role);
     if (name === 'agenda_people') return load().profiles.filter(p => ['team', 'honorary', 'captain', 'admin'].includes(p.role) || p.id === 'demo-user').map(p => ({ id: p.id, name: (P.find(x => x.id === p.player_id) || {}).name || p.display_name, role: p.id === 'demo-user' ? 'admin' : p.role, owner: [2, 4].includes(p.player_id) }));
     if (name === 'link_internal_game') { const m = tbl('matches').find(x => x.id === args.p_id); if (m && !m.opp_player_id) { m.opp_player_id = load().profiles.find(p => p.id === 'demo-user')?.player_id || null; persist(); } return null; }

@@ -1,9 +1,10 @@
 // Monolith 40k – list builder data sync (admins only).
-// POST { source: "wahapedia" | "mfm" | "all" } with an admin's sign-in token.
+// POST { source: "wahapedia" | "mfm" | "missions" | "all" } with an admin's sign-in token.
 // Wahapedia: the public CSV data export (datasheets, wargear, options, detachments, enhancements) – "powered by Wahapedia".
 // MFM: the online Munitorum Field Manual (points, requisition thresholds, Detachment Points, enhancement costs).
 // Results are stored per faction in public.lb_data (readable by admins only).
 import { flight, rows, tokens, parseMfm, tier } from "./mfm-parse.ts";
+import { parseDeck } from "./missions-parse.ts";
 
 const WH = "https://wahapedia.ru/wh40k11ed/";
 const MFM = "https://mfm.warhammer-community.com/en/";
@@ -107,6 +108,16 @@ async function syncMfm() {
   return { factions: index.length, errors };
 }
 
+// ---------- Mission Deck (Primary and Secondary Mission card texts for the mission tracker)
+async function syncMissions() {
+  const page = await text(WH + "the-rules/mission-deck-2026-27/");
+  const { pm, sm } = parseDeck(page);
+  const np = Object.keys(pm).length, ns = Object.keys(sm).length;
+  if (np < 10 || ns < 10) throw new Error(`Mission Deck: nur ${np} Primary / ${ns} Secondary gefunden`);
+  await store([{ key: "missions", data: { pm, sm, synced_at: new Date().toISOString(), src: "Chapter Approved 2026-27: Mission Deck" } }]);
+  return { primary: np, secondary: ns };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -122,6 +133,7 @@ Deno.serve(async (req) => {
     const res: Record<string, unknown> = {};
     if (source === "wahapedia" || source === "all") res.wahapedia = await syncWahapedia();
     if (source === "mfm" || source === "all") res.mfm = await syncMfm();
+    if (source === "missions" || source === "all") res.missions = await syncMissions();
     return json({ ok: true, ...res });
   } catch (e) { return json({ error: (e as Error).message }, 500); }
 });
