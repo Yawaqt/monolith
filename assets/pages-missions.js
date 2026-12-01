@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011447';
-import { t, getLang } from './i18n.js?v=202612011447';
-import { state, esc, opts, toast, modal } from './core.js?v=202612011447';
-import { FACTIONS } from './data.js?v=202612011447';
-import qrcode from './qr.js?v=202612011447';
-import { DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011447';
+import { db, DEMO } from './db.js?v=202612011457';
+import { t, getLang } from './i18n.js?v=202612011457';
+import { state, esc, opts, toast, modal } from './core.js?v=202612011457';
+import { FACTIONS } from './data.js?v=202612011457';
+import qrcode from './qr.js?v=202612011457';
+import { DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011457';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -20,12 +20,13 @@ let SH = null, pollT = null, pushT = null, curEl = null, TX; // SH: shared game 
 const save = () => { store(M); if (SH) { clearTimeout(pushT); pushT = setTimeout(push, 250); } };
 
 // ---------- shared game: both players see the same state (polling + optimistic writes with a 3-way merge)
-const LOCAL = ['view', 'big', 'setup', 'share'];
+const LOCAL = ['view', 'big', 'setup', 'share', 'logSeen'];
 const shared = m => { const o = {}; for (const k of Object.keys(m)) if (!LOCAL.includes(k)) o[k] = m[k]; return o; };
 const J = v => JSON.stringify(v);
 function merge3(base, mine, theirs) {
   const pick = (b, m, t) => J(m) !== J(b) ? m : t; const out = {};
   for (const k of new Set([...Object.keys(mine || {}), ...Object.keys(theirs || {})])) {
+    if (k === 'log') { const m = new Map(); for (const e of [...(theirs.log || []), ...(mine.log || [])]) m.set(e.id, e); out.log = [...m.values()].sort((x, y) => x.t - y.t).slice(-400); continue; }
     if ((k === 'a' || k === 'b') && mine[k] && theirs[k]) { const o = {}; const bk = (base || {})[k] || {}; for (const kk of new Set([...Object.keys(mine[k]), ...Object.keys(theirs[k])])) o[kk] = pick(bk[kk], mine[k][kk], theirs[k][kk]); out[k] = o; }
     else out[k] = pick((base || {})[k], mine[k], theirs[k]);
   }
@@ -116,6 +117,27 @@ function enterFull() { const d = document.documentElement; try { if (fsEl()) ret
 function exitFull() { try { if (!fsEl()) return; const f = document.exitFullscreen || document.webkitExitFullscreen; if (f) { const r = f.call(document); if (r && r.catch) r.catch(() => {}); } } catch (_) {} }
 const BIG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 const SMALL = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+
+// ---------- game log: CP, scoring, score per round and later changes – so both players can follow every change
+const nm = k => (M[k] && M[k].name) || (k === 'a' ? L('Spieler 1', 'Player 1') : L('Spieler 2', 'Player 2'));
+function addLog(kind, m, side) {
+  const late = kind !== 'round' && kind !== 'nav' && M.round < (M.maxRound || M.round);
+  (M.log ||= []).push({ id: Math.random().toString(36).slice(2, 10), t: Date.now(), r: M.round, by: SH ? SH.side : '', k: kind, m, ...(side ? { s: side } : {}), ...(late ? { late: true } : {}) });
+  if (M.log.length > 400) M.log = M.log.slice(-400);
+}
+const cumAfter = (s, r) => [1, 2, 3, 4, 5].filter(i => i <= r).reduce((a, i) => a + Math.min(P_ROUND, primRound(s, i)) + Math.min(S_ROUND, secRound(s, i)), 0);
+const unseen = () => (M.log || []).filter(e => SH && e.by && e.by !== SH.side && e.t > (M.logSeen || 0)).length;
+function logDialog() {
+  const fmtT = t => new Date(t).toLocaleTimeString(getLang() === 'de' ? 'de-AT' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const seen = M.logSeen || 0; const last = M.maxRound || M.round;
+  const table = `<table class="mlog-t"><thead><tr><th>${esc(L('Runde', 'Round'))}</th><th>${esc(nm('a'))}</th><th>${esc(nm('b'))}</th></tr></thead><tbody>${[1, 2, 3, 4, 5].filter(r => r <= last).map(r => `<tr${r === M.round ? ' class="cur"' : ''}><td>${r}</td><td class="num">${cumAfter(M.a, r)}</td><td class="num">${cumAfter(M.b, r)}</td></tr>`).join('')}
+    <tr class="tot"><td>${esc(L('Gesamt', 'Total'))}</td><td class="num">${total(M.a)}</td><td class="num">${total(M.b)}</td></tr></tbody></table>`;
+  const list = (M.log || []).slice().reverse();
+  const rows = list.map(e => { const other = SH && e.by && e.by !== SH.side; const fresh = other && e.t > seen;
+    return `<li class="mlog-${e.k}${e.late ? ' late' : ''}${fresh ? ' new' : ''}"><span class="mlog-tm num">${fmtT(e.t)}</span><span class="mlog-r">R${e.r}</span><span class="mlog-m">${esc(e.m)}${e.late ? ` <em>${esc(L('nachträglich', 'later change'))}</em>` : ''}${SH && e.by ? ` <small>· ${esc(L('am Gerät von', 'on the device of'))} ${esc(nm(e.by))}</small>` : ''}</span>${fresh ? `<b class="mlog-new">${esc(L('neu', 'new'))}</b>` : ''}</li>`; }).join('');
+  M.logSeen = Date.now(); store(M);
+  return modal(L('Spiel-Log', 'Game log'), `<div class="mlog"><h4>${esc(L('Punktestand nach jeder Runde', 'Score after each round'))}</h4>${table}<h4>${esc(L('Änderungen', 'Changes'))} <small class="mute">${list.length}</small></h4>${rows ? `<ol class="mlog-l">${rows}</ol>` : `<p class="mute">${esc(L('Noch keine Einträge.', 'No entries yet.'))}</p>`}</div>`, { submit: L('Schließen', 'Close'), single: true, wide: true });
+}
 
 // ---------- secondary deck: two new cards every round (no limit on how many are active); replacements draw one
 const rnd = list => list[Math.floor(Math.random() * list.length)];
@@ -221,7 +243,7 @@ export async function missions(el, opts) {
   else el.innerHTML = `${eyebrow}
     <div class="ms2">
     <div class="ms2-top"><div class="ms2-clocks">${clock('a')}<div class="ms2-mid"><button type="button" class="ms2-ctl" data-pause aria-label="Pause">${M.active ? '❚❚' : '▶'}</button><button type="button" class="ms2-ctl" data-big aria-label="${esc(L('Große Schachuhr', 'Big chess clock'))}">${BIG}</button></div>${clock('b')}</div>
-      <div class="ms2-nav">${linkChip()}<div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
+      <div class="ms2-nav">${linkChip()}<button type="button" class="ms2-logb" data-log>${esc(L('Log', 'Log'))}${unseen() ? `<i>${unseen()}</i>` : ''}</button><div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
         <div class="ms2-round"><button type="button" data-rstep="-1" aria-label="${esc(L('Vorige Runde', 'Previous round'))}"${r <= 1 ? ' disabled' : ''}>‹</button><b>${esc(L('Runde', 'Round'))} ${r}</b><button type="button" data-rstep="1" aria-label="${esc(L('Nächste Runde', 'Next round'))}"${r >= 5 ? ' disabled' : ''}>›</button></div></div></div>
     <div class="ms2-panels">${panel('a')}${panel('b')}</div>
     <section class="ms2-card ms2-game"><div class="scroll"><table class="compact-stat"><thead><tr><th></th>${[1, 2, 3, 4, 5].map(n => `<th class="r${r === n ? ' cur' : ''}">R${n}</th>`).join('')}<th class="r">${esc(L('Ende', 'End'))}</th><th class="r">Σ</th></tr></thead><tbody>${trow(M.a)}${trow(M.b)}</tbody></table></div>
@@ -240,38 +262,44 @@ export async function missions(el, opts) {
     const c = q('[data-clock]'); if (c) { const k = c.dataset.clock; const nk = M.active === k ? other(k) : k; setActive(nk); M.view = nk; save(); if (navigator.vibrate) navigator.vibrate(30); return keepY(); }
     const dp = q('[data-disp]'); if (dp) { const [k, id] = dp.dataset.disp.split('|'); const s = M[k]; if (s.disp === id) return;
       if ((M.a.prim.length || M.b.prim.length) && !(await modal(L('Disposition ändern', 'Change disposition'), `<p>${esc(L('Damit ändern sich die Primary Missions – bisher gewertete Primary-Punkte werden gelöscht.', 'This changes the Primary Missions – primary VP scored so far are cleared.'))}</p>`, { submit: L('Ändern', 'Change'), danger: true }))) return;
-      M.a.prim = []; M.b.prim = []; s.disp = id; save(); return keepY(); }
-    if (q('[data-start]')) { if (!(M.a.disp && M.b.disp)) return; M.started = true; M.setup = false; M.view = M.view || 'a'; save(); missions(el); return scrollTo(0, 0); }
+      const hadPrim = M.a.prim.length || M.b.prim.length; M.a.prim = []; M.b.prim = []; s.disp = id; if (M.started) addLog('edit', L(`${nm(k)}: Disposition → ${(DISPOSITIONS.find(d => d[0] === id) || [, id])[1]}${hadPrim ? ' · Primary-Punkte gelöscht' : ''}`, `${nm(k)}: disposition → ${(DISPOSITIONS.find(d => d[0] === id) || [, id])[1]}${hadPrim ? ' · primary VP cleared' : ''}`), k); save(); return keepY(); }
+    if (q('[data-start]')) { if (!(M.a.disp && M.b.disp)) return; if (!M.started) addLog('round', L(`Spiel gestartet – ${nm('a')}: ${primaryOf('a')} · ${nm('b')}: ${primaryOf('b')}`, `Game started – ${nm('a')}: ${primaryOf('a')} · ${nm('b')}: ${primaryOf('b')}`)); M.started = true; M.setup = false; M.view = M.view || 'a'; save(); missions(el); return scrollTo(0, 0); }
     if (q('[data-setup]')) { setActive(null); M.setup = true; save(); missions(el); return scrollTo(0, 0); }
     const inf = q('[data-info]'); if (inf) { const [k, ...n] = inf.dataset.info.split('|'); return showCard(k, n.join('|')); }
     if (q('[data-share]')) return shareDialog(el);
+    if (q('[data-log]')) { await logDialog(); return keepY(); }
     if (q('[data-pause]')) { setActive(M.active ? null : (M.last || 'a')); return keepY(); }
     if (q('[data-big]')) { M.big = true; save(); enterFull(); keepAwake(true); return missions(el); }
     if (q('[data-small]')) { M.big = false; save(); exitFull(); if (!M.active) keepAwake(false); return missions(el); }
     const vw = q('[data-view]'); if (vw) { M.view = vw.dataset.view; save(); return keepY(); }
-    const rs = q('[data-rstep]'); if (rs) { M.round = Math.max(1, Math.min(5, M.round + +rs.dataset.rstep)); save(); return keepY(); }
+    const rs = q('[data-rstep]'); if (rs) { const from = M.round; const to = Math.max(1, Math.min(5, from + +rs.dataset.rstep)); if (to === from) return;
+      if (to > from && to <= (M.maxRound || 1)) { M.round = to; addLog('nav', L(`Weiter zu Runde ${to} – Stand jetzt ${nm('a')} ${cumAfter(M.a, from)} : ${cumAfter(M.b, from)} ${nm('b')} nach Runde ${from}`, `On to round ${to} – score now ${nm('a')} ${cumAfter(M.a, from)} : ${cumAfter(M.b, from)} ${nm('b')} after round ${from}`)); }
+      else if (to > from) { addLog('round', L(`Ende Runde ${from} – Stand ${nm('a')} ${cumAfter(M.a, from)} : ${cumAfter(M.b, from)} ${nm('b')}`, `End of round ${from} – score ${nm('a')} ${cumAfter(M.a, from)} : ${cumAfter(M.b, from)} ${nm('b')}`)); M.round = to; M.maxRound = Math.max(M.maxRound || 1, to); }
+      else { M.round = to; addLog('nav', L(`Zurück zu Runde ${to} – Änderungen ab hier sind nachträglich`, `Back to round ${to} – changes from here are later changes`)); }
+      save(); return keepY(); }
     const p = q('[data-prim]'); if (p) { const [k, i, end] = p.dataset.prim.split('|'); const s = M[k]; const o = PRIMARY[primaryOf(k)][+i];
       const n = s.prim.filter(x => x.r === r && x.i === +i && !!x.end === !!+end).length;
-      if (!o[4] && n) s.prim = s.prim.filter(x => !(x.r === r && x.i === +i && !!x.end === !!+end)); // tap again = take back
-      else s.prim.push({ r, i: +i, vp: o[2], ...(+end ? { end: true } : {}) });
+      if (!o[4] && n) { s.prim = s.prim.filter(x => !(x.r === r && x.i === +i && !!x.end === !!+end)); addLog('edit', L(`${nm(k)}: Primary zurückgenommen −${o[2] * n} VP – ${lab(o)}`, `${nm(k)}: primary taken back −${o[2] * n} VP – ${lab(o)}`), k); } // tap again = take back
+      else { s.prim.push({ r, i: +i, vp: o[2], ...(+end ? { end: true } : {}) }); addLog('score', `${nm(k)}: Primary +${o[2]} VP – ${lab(o)}`, k); }
       if (navigator.vibrate) navigator.vibrate(15); save(); return keepY(); }
     const cn = q('[data-cnt]'); if (cn) { const [k, id, i, d] = cn.dataset.cnt.split('|'); const key = k + '|' + id + '|' + i; counts[key] = Math.max(1, Math.min(10, (counts[key] || 1) + +d)); const v = el.querySelector(`[data-cv="${key}"]`); if (v) v.textContent = counts[key]; return; }
     const sc = q('[data-sec]'); if (sc) { const [k, id, i, kind] = sc.dataset.sec.split('|'); const s = M[k], cd = secById(id), o = cd.opts[+i]; const fixed = s.mode === 'fixed';
       let vp = (fixed ? o[3] : o[2]) * (kind === 'per' ? (counts[k + '|' + id + '|' + i] || 1) : 1);
       vp = fixed ? Math.max(0, Math.min(vp, FIXED_MAX - fixedSum(s, id))) : Math.min(cd.max, vp);
       if (!vp) { toast(L('Diese feste Mission hat schon 20 VP.', 'This fixed mission already has 20 VP.'), true); return; }
-      s.sec.push({ r, card: id, vp, ...(fixed ? {} : { from: 'active' }) });
+      s.sec.push({ r, card: id, vp, ...(fixed ? {} : { from: 'active' }) }); addLog('score', `${nm(k)}: ${cd.name} +${vp} VP – ${lab(o)}`, k);
       if (!fixed) { s.active = s.active.filter(x => x !== id); s.done.push(id); }
       if (navigator.vibrate) navigator.vibrate(15); save(); toast(`${cd.name}: +${vp} VP`); return keepY(); }
-    const dc = q('[data-discard]'); if (dc) { const [k, id] = dc.dataset.discard.split('|'); const s = M[k]; s.active = s.active.filter(x => x !== id); s.done.push(id); s.cp += 1; save(); return keepY(); }
-    const sw = q('[data-swap]'); if (sw) { const [k, id] = sw.dataset.swap.split('|'); const s = M[k]; if (s.swapUsed || s.cp < 1) return; s.active = s.active.filter(x => x !== id); s.done.push(id); s.cp -= 1; s.swapUsed = true; const m = []; drawCards(s, m); save(); m.forEach(x => toast(x)); return keepY(); }
-    const rw = q('[data-redraw]'); if (rw) { const [k, id] = rw.dataset.redraw.split('|'); const s = M[k]; s.active = s.active.filter(x => x !== id); const m = []; drawCards(s, m); s.deck.push(id); save(); m.forEach(x => toast(x)); return keepY(); }
-    const dr = q('[data-draw]'); if (dr) { const s = M[dr.dataset.draw]; const m = []; const left = Math.max(0, 2 - drawnIn(s, M.round)); const before = s.active.length; drawCards(s, m, left); s.drawn = { ...(s.drawn || {}), [M.round]: drawnIn(s, M.round) + (s.active.length - before) }; save(); m.forEach(x => toast(x)); if (navigator.vibrate) navigator.vibrate(20); return keepY(); }
+    const dc = q('[data-discard]'); if (dc) { const [k, id] = dc.dataset.discard.split('|'); const s = M[k]; s.active = s.active.filter(x => x !== id); s.done.push(id); s.cp += 1; addLog('cp', L(`${nm(k)}: ${secById(id).name} abgeworfen · CP +1 → ${s.cp}`, `${nm(k)}: ${secById(id).name} discarded · CP +1 → ${s.cp}`), k); save(); return keepY(); }
+    const sw = q('[data-swap]'); if (sw) { const [k, id] = sw.dataset.swap.split('|'); const s = M[k]; if (s.swapUsed || s.cp < 1) return; s.active = s.active.filter(x => x !== id); s.done.push(id); s.cp -= 1; s.swapUsed = true; const m = []; drawCards(s, m); addLog('cp', L(`${nm(k)}: ${secById(id).name} getauscht gegen ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'} · CP −1 → ${s.cp}`, `${nm(k)}: ${secById(id).name} swapped for ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'} · CP −1 → ${s.cp}`), k); save(); m.forEach(x => toast(x)); return keepY(); }
+    const rw = q('[data-redraw]'); if (rw) { const [k, id] = rw.dataset.redraw.split('|'); const s = M[k]; s.active = s.active.filter(x => x !== id); const m = []; drawCards(s, m); s.deck.push(id); addLog('card', L(`${nm(k)}: ${secById(id).name} neu gezogen → ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'}`, `${nm(k)}: ${secById(id).name} redrawn → ${secById(s.active[s.active.length - 1]) ? secById(s.active[s.active.length - 1]).name : '–'}`), k); save(); m.forEach(x => toast(x)); return keepY(); }
+    const dr = q('[data-draw]'); if (dr) { const s = M[dr.dataset.draw]; const m = []; const left = Math.max(0, 2 - drawnIn(s, M.round)); const before = s.active.length; drawCards(s, m, left); s.drawn = { ...(s.drawn || {}), [M.round]: drawnIn(s, M.round) + (s.active.length - before) }; const dk = dr.dataset.draw; if (s.active.length > before) addLog('card', L(`${nm(dk)}: gezogen – ${s.active.slice(before).map(x => secById(x).name).join(', ')}`, `${nm(dk)}: drew – ${s.active.slice(before).map(x => secById(x).name).join(', ')}`), dk); save(); m.forEach(x => toast(x)); if (navigator.vibrate) navigator.vibrate(20); return keepY(); }
     const md = q('[data-mode]'); if (md) { const [k, mode] = md.dataset.mode.split('|'); const s = M[k]; if (s.mode === mode) return;
       if (s.sec.length && !(await modal(L('Modus wechseln', 'Switch mode'), `<p>${esc(L('Bisher gewertete Sekundärpunkte bleiben, die Karten werden zurückgesetzt.', 'Secondary VP scored so far stay, the cards are reset.'))}</p>`, { submit: L('Wechseln', 'Switch') }))) return;
-      s.mode = mode; s.deck = SECONDARIES.map(x => x.id); s.active = []; s.done = []; save(); return keepY(); }
-    const cp = q('[data-cp]'); if (cp) { const [k, d] = cp.dataset.cp.split('|'); M[k].cp = Math.max(0, M[k].cp + +d); save(); return keepY(); }
+      s.mode = mode; s.deck = SECONDARIES.map(x => x.id); s.active = []; s.done = []; if (M.started) addLog('edit', L(`${nm(k)}: Secondary-Modus → ${mode === 'fixed' ? 'Fest' : 'Taktisch'}`, `${nm(k)}: secondary mode → ${mode}`), k); save(); return keepY(); }
+    const cp = q('[data-cp]'); if (cp) { const [k, d] = cp.dataset.cp.split('|'); const was = M[k].cp; M[k].cp = Math.max(0, was + +d); if (M[k].cp !== was) addLog('cp', `${nm(k)}: CP ${+d > 0 ? '+' : '−'}1 → ${M[k].cp}`, k); save(); return keepY(); }
     const un = q('[data-undo]'); if (un) { const [k, f, i] = un.dataset.undo.split('|'); const s = M[k]; const e2 = s[f][+i]; s[f].splice(+i, 1);
+      if (e2) { const what = f === 'sec' ? secById(e2.card).name : `Primary – ${lab(PRIMARY[primaryOf(k)][e2.i] || ['?', '?'])}`; addLog('edit', L(`${nm(k)}: Wertung gelöscht – ${what} (−${e2.vp} VP, Runde ${e2.r})`, `${nm(k)}: score removed – ${what} (−${e2.vp} VP, round ${e2.r})`), k); }
       if (f === 'sec' && e2 && e2.from === 'active' && s.mode === 'tactical' && s.done.includes(e2.card)) { s.done = s.done.filter(x => x !== e2.card); s.active.push(e2.card); }
       save(); return keepY(); }
     if (q('[data-newgame]')) { if (!(await modal(L('Neues Spiel', 'New game'), `<p>${esc(L('Punkte, Karten und Uhr zurücksetzen?', 'Reset points, cards and clock?'))}</p>`, { submit: L('Zurücksetzen', 'Reset'), danger: true }))) return;
@@ -282,7 +310,7 @@ export async function missions(el, opts) {
     if (e.target.matches('[data-min]')) { M.minutes = Math.max(5, Math.min(300, +e.target.value || 90)); save(); return refresh(); }
     const fx = e.target.closest('[data-fix]'); if (fx) { const [k, i] = fx.dataset.fix.split('|'); M[k].fixed[+i] = fx.value || ''; save(); return keepY(); }
     const sd = e.target.closest('[data-side]'); if (!sd) return; const s = M[sd.dataset.side]; const f = e.target.dataset.f; if (!f) return;
-    if (f === 'painted') s.painted = e.target.checked; else s[f] = e.target.value.trim();
+    if (f === 'painted') { s.painted = e.target.checked; if (M.started) addLog('edit', `${nm(sd.dataset.side)}: ${L('Bemalt', 'Painted')} ${s.painted ? '+10' : '−10'} VP`, sd.dataset.side); } else s[f] = e.target.value.trim();
     save(); if (f === 'painted') keepY();
   };
 }
