@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011641';
-import { t, getLang } from './i18n.js?v=202612011641';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011641';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011641';
-import qrcode from './qr.js?v=202612011641';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011641';
+import { db, DEMO } from './db.js?v=202612011645';
+import { t, getLang } from './i18n.js?v=202612011645';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011645';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011645';
+import qrcode from './qr.js?v=202612011645';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011645';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -503,7 +503,7 @@ export async function missions(el, opts) {
         ${SH && SH.guest ? '' : `<button type="button" class="btn primary" data-finish>${esc(L('Spiel abschließen', 'Finish game'))}</button><button type="button" class="btn ghost" data-newgame>+ ${esc(L('Neues Spiel', 'New game'))}</button>`}</div></section>
     </div>${M.big ? bigClock() : ''}`;
   document.body.classList.toggle('sc-big-on', !!M.big && M.started && !M.setup);
-  const top = el.querySelector('.ms2-top'), hdr = document.querySelector('.top'); if (top && hdr) top.style.top = hdr.offsetHeight + 'px'; // stay below the site header
+  const top = el.querySelector('.ms2-top'), hdr = document.querySelector('.top'); if (top && hdr) top.style.top = (matchMedia('(orientation: landscape) and (max-height: 520px)').matches ? 0 : hdr.offsetHeight) + 'px'; // stay below the site header (phones held sideways: the header scrolls away)
   const refresh = () => { if (!document.body.contains(el) || (location.hash !== '#/missions' && !location.hash.startsWith('#/game/'))) { if (!document.body.contains(el)) stopPollIfGone(); document.body.classList.remove('sc-big-on'); return clearInterval(tick); } for (const k of ['a', 'b']) for (const n of el.querySelectorAll(`[data-time="${k}"]`)) { n.textContent = clockTxt(k); n.classList.toggle('over', M.minutes * 60000 - usedMs(k) < 0); } };
   tick = setInterval(refresh, 500); refresh(); if (M.active) keepAwake(true);
   const counts = {};

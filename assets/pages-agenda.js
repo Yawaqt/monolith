@@ -1,9 +1,9 @@
 // Discussion lists ("Besprechungen"): lists of points to talk about. Miki and David (the owners) create lists and points
 // and add team members to a list; members see only their lists and can vote and/or comment, depending on the point.
 // Access is enforced in the database (supabase/agenda.sql); this page only shows what the database returns.
-import { db } from './db.js?v=202612011641';
-import { getLang } from './i18n.js?v=202612011641';
-import { state, esc, $, toast, modal, confirmBox, pageHead } from './core.js?v=202612011641';
+import { db } from './db.js?v=202612011645';
+import { getLang } from './i18n.js?v=202612011645';
+import { state, esc, $, toast, modal, confirmBox, pageHead } from './core.js?v=202612011645';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const MODES = () => [['both', L('Abstimmung + Kommentare', 'Vote + comments')], ['vote', L('Abstimmung', 'Vote')], ['comment', L('Kommentare', 'Comments')], ['none', L('Nur Info', 'Info only')]];

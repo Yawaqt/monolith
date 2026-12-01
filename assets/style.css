@@ -988,3 +988,18 @@ label.tv-meas{display:flex!important;flex-direction:row!important;align-items:ce
 .tv-stage img{display:block;width:auto;height:auto;object-fit:contain;transition:transform .25s ease;background:#fff;border-radius:6px}
 .tv-foot{padding:8px 14px calc(10px + env(safe-area-inset-bottom));font-size:12px;color:rgba(255,255,255,.6);text-align:center}
 body.tv-on{overflow:hidden}body.tv-on .fab,body.tv-on #bbar{display:none!important}
+/* mission tracker on a phone held sideways: the site header scrolls away, clocks and controls become one slim strip */
+@media (orientation: landscape) and (max-height: 520px){
+  body:has(.ms2-top) .top{position:relative}
+  .ms2-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;padding:4px 0 6px;margin-bottom:8px}
+  .ms2-clocks{gap:4px}
+  .ms2-clock{gap:0;padding:4px 6px;border-radius:12px}.ms2-clock .ms2-who{display:none}
+  .ms2-time{font-size:20px}.ms2-pts{font-size:11px;white-space:nowrap}.ms2-pts b{font-size:13px}
+  .ms2-mid{flex-direction:row;gap:4px}.ms2-ctl{width:36px;height:32px}
+  .ms2-nav{margin-top:0;flex-wrap:nowrap;gap:4px;justify-content:flex-end}
+  .ms2-nav .ms2-link{flex:0 0 auto;order:0;flex-basis:auto;padding:6px 9px;font-size:0;gap:0}.ms2-nav .ms2-link i{margin:0}.ms2-nav .ms2-link:not(:has(i))::before{content:'🔗';font-size:14px}
+  .ms2-nav .ms2-logb{padding:6px 9px;font-size:12px}
+  .ms2-nav .ms2-who-sel{flex:0 1 auto;min-width:0}.ms2-nav .ms2-who-sel button{padding:6px 10px;font-size:12px;min-height:32px}
+  .ms2-round button{width:28px;height:28px}.ms2-round b{font-size:12px;padding:0 4px}
+  .ms2-gbar{margin-bottom:6px}
+}
