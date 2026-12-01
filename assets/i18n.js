@@ -167,6 +167,7 @@ const S = {
   app_recipes: ['Farbschemata', 'Paint schemes'], recipes_desc: ['Bemalschemata Schritt für Schritt mit Fotos speichern – privat oder für alle geteilt.', 'Save painting schemes step by step with photos – private or shared.'],
   app_score: ['Score-Tracker & Schachuhr', 'Score tracker & chess clock'], score_desc: ['Punkte pro Runde, CP und Spielzeit am Tisch – direkt in die Match History übernehmen.', 'Points per round, CP and game time at the table – save straight to your match history.'],
   app_mathhammer: ['MathHammer', 'MathHammer'], mathhammer_desc: ['Erwarteten Schaden und Wahrscheinlichkeiten einer Waffe gegen ein Ziel berechnen.', 'Expected damage and probabilities of a weapon against a target.'],
+  app_missions: ['Missions-Tracker', 'Mission tracker'], missions_desc: ['Schachuhr und Punkte mit den Missionen der 11. Edition: Primary Mission nach Force Disposition, Secondary-Karten per Knopfdruck ziehen und automatisch werten.', 'Chess clock and score with the 11th edition missions: Primary Mission by Force Disposition, draw Secondary cards at the push of a button and score them automatically.'],
   app_pairtrain: ['Pairing-Trainer', 'Pairing trainer'], pairtrain_desc: ['Das Pairing-Verfahren für Team-Turniere gegen einen Computer-Gegner üben.', 'Practise the team pairing process against a computer opponent.'],
   admin_test: ['Test · nur Admins', 'Test · admins only'],
   h_opp_name_ph: ['optional – für die Gegner-Statistik', 'optional – for the opponent stats'],
