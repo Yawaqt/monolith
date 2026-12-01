@@ -39,7 +39,11 @@ h1{font:700 clamp(26px,5vw,40px)/1.05 Archivo,sans-serif;margin:0 0 14px;text-wr
 .src button{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;padding:6px 14px;min-height:36px;cursor:pointer}
 .src button:disabled{opacity:.6}
 main{padding:0 max(5vw,16px) 40px}
-.tabs{display:flex;gap:8px;overflow-x:auto;padding:14px 0 10px;scrollbar-width:none;position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--line)}
+.tabs-wrap{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:14px 0 10px;scrollbar-width:none;scroll-behavior:smooth;overscroll-behavior-x:contain}.tabs::-webkit-scrollbar{display:none}
+.tabs-arr{position:absolute;top:0;bottom:1px;width:52px;border:0;cursor:pointer;font-size:26px;line-height:1;color:var(--ink);display:none;z-index:1;padding:0}
+.tabs-arr.l{left:0;background:linear-gradient(90deg,var(--bg) 55%,transparent);text-align:left;padding-left:4px}.tabs-arr.r{right:0;background:linear-gradient(270deg,var(--bg) 55%,transparent);text-align:right;padding-right:4px}
+.tabs-wrap.can-l .tabs-arr.l,.tabs-wrap.can-r .tabs-arr.r{display:block}
 .tab{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:44px;cursor:pointer;display:flex;gap:8px;align-items:center}
 .tab .num{color:var(--mute)}
 .tab[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.tab[aria-selected=true] .num{color:inherit;opacity:.75}
@@ -227,7 +231,7 @@ body.selecting .bulk{display:flex}body.selecting main{padding-bottom:150px}body.
 </div></header>
 <main><div class="wrap">
   <div id="gate" class="gate" hidden></div>
-  <nav class="tabs" id="tabs" aria-label="Factions"></nav>
+  <div class="tabs-wrap" id="tabsWrap"><button type="button" class="tabs-arr l" data-tabs-arr="-1" aria-label="←" tabindex="-1">‹</button><nav class="tabs" id="tabs" aria-label="Factions"></nav><button type="button" class="tabs-arr r" data-tabs-arr="1" aria-label="→" tabindex="-1">›</button></div>
   <div id="notice"></div>
   <section id="view"></section>
   <section class="sheet" id="sheet" aria-labelledby="sheetH"><h3 id="sheetH" data-i="account">Account</h3><div id="sheetBody" class="msg"></div></section>
@@ -646,17 +650,28 @@ function render(){
   if (ui.f && ui.f !== 'all' && !facById(ui.f)) ui.f = null;
   if (!ui.f) ui.f = owned[0] || 'adepta-sororitas';
   const tabs = ['all'].concat(owned.includes(ui.f) || ui.f === 'all' ? owned : owned.concat([ui.f]));
-  $('tabs').innerHTML = tabs.map(id => {
+  const tabsEl = $('tabs'), keepX = tabsEl.scrollLeft;
+  tabsEl.innerHTML = tabs.map(id => {
     const name = id === 'all' ? L('overview') : facById(id).name;
     const t = id === 'all' ? g : totals(pr, id);
     return `<button class="tab" role="tab" type="button" data-tab="${esc(id)}" aria-selected="${id===ui.f}">${esc(name)} <span class="num">${esc(t.own)}</span></button>`;
   }).join('') + `<select class="open" id="openF" aria-label="Open another faction"><option value="">${esc(L('faction_pick'))}</option>${P.factions.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>`;
+  tabsEl.style.scrollBehavior = 'auto'; tabsEl.scrollLeft = keepX; tabsEl.style.scrollBehavior = '';
+  const act = tabsEl.querySelector('[aria-selected=true]'); if (act && (act.offsetLeft < tabsEl.scrollLeft || act.offsetLeft + act.offsetWidth > tabsEl.scrollLeft + tabsEl.clientWidth)) tabsEl.scrollLeft = act.offsetLeft - 40;
+  tabArrows();
   renderNotice();
   ui.f === 'all' ? renderOverview(pr) : renderFaction(pr, ui.f);
   ls.set('wh40k.ui', {f: ui.f, sort: ui.sort, mode: ui.mode});
   renderSheet(); takeSnap(pr); renderBulk();
 }
 
+// faction tabs: arrows and mouse wheel so all factions can be reached without a touch screen
+function tabArrows(){ const t = $('tabs'), w = $('tabsWrap'); if (!t || !w) return; w.classList.toggle('can-l', t.scrollLeft > 4); w.classList.toggle('can-r', t.scrollLeft + t.clientWidth < t.scrollWidth - 4); }
+(function(){ const t = $('tabs'); if (!t) return;
+  t.addEventListener('scroll', tabArrows, {passive: true}); addEventListener('resize', tabArrows);
+  t.addEventListener('wheel', e => { if (t.scrollWidth <= t.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; e.preventDefault(); t.scrollLeft += e.deltaY; }, {passive: false});
+  $('tabsWrap').addEventListener('click', e => { const a = e.target.closest('[data-tabs-arr]'); if (a) t.scrollBy({left: +a.dataset.tabsArr * t.clientWidth * 0.7}); });
+})();
 function renderNotice(){
   const n = state.notice; const gone = state.items.filter(it => !idx[it.u]).length;
   if (!(n && n.list && n.list.length) && !gone) { $('notice').innerHTML = ''; return; }
