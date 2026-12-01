@@ -1,20 +1,21 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612011241';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612011241';
-import { t, setLang, getLang } from './i18n.js?v=202612011241';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612011241';
-import * as T from './pages-team.js?v=202612011241';
-import * as A from './pages-analysis.js?v=202612011241';
-import * as P from './pages-public.js?v=202612011241';
-import * as TE from './pages-teams.js?v=202612011241';
-import { FACTIONS } from './data.js?v=202612011241';
-import * as SITE from './pages-site.js?v=202612011241';
-import * as H from './pages-history.js?v=202612011241';
-import * as LG from './pages-legal.js?v=202612011241';
-import * as AP from './pages-apps.js?v=202612011241';
-import * as MS from './pages-missions.js?v=202612011241';
-import * as AG from './pages-agenda.js?v=202612011241';
-import * as N from './pages-news.js?v=202612011241';
+import { CONFIG } from './config.js?v=202612011308';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612011308';
+import { t, setLang, getLang } from './i18n.js?v=202612011308';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612011308';
+import * as T from './pages-team.js?v=202612011308';
+import * as A from './pages-analysis.js?v=202612011308';
+import * as P from './pages-public.js?v=202612011308';
+import * as TE from './pages-teams.js?v=202612011308';
+import { FACTIONS } from './data.js?v=202612011308';
+import * as SITE from './pages-site.js?v=202612011308';
+import * as H from './pages-history.js?v=202612011308';
+import * as LG from './pages-legal.js?v=202612011308';
+import * as AP from './pages-apps.js?v=202612011308';
+import * as MS from './pages-missions.js?v=202612011308';
+import * as LB from './pages-listbuilder.js?v=202612011308';
+import * as AG from './pages-agenda.js?v=202612011308';
+import * as N from './pages-news.js?v=202612011308';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -41,6 +42,7 @@ const ROUTES = Object.fromEntries([
   ['pairtrain', { label: 'app_pairtrain', min: 'admin', fn: AP.pairtrain, pub: true }],
   ['missions', { label: 'app_missions', min: 'admin', fn: MS.missions, pub: true }],
   ['agenda', { label: 'nav_agenda', min: 'agenda', fn: el => AG.agenda(el) }],
+  ['listbuilder', { label: 'app_listbuilder', min: 'admin', fn: el => LB.listbuilder(el), pub: true }],
 ]);
 // Navigation hubs: related pages share one menu entry and show tabs at the top
 const HUBS = [
@@ -84,7 +86,7 @@ function header() {
     <nav class="mobnav" aria-label="Mobile">${PUBLIC.map(([k, l]) => `<a href="#/${k}">${esc(t(l))}</a>`).join('')}${CONFIG.INSTAGRAM ? `<a href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener">Instagram ↗</a>` : ''}${signed ? `<button type="button" class="mob-out" data-out>${esc(t('sign_out'))}</button>` : ''}<div class="lang mob" role="group" aria-label="${esc(t('language'))}"><button type="button" data-lang="de" aria-pressed="${getLang() === 'de'}">Deutsch</button><button type="button" data-lang="en" aria-pressed="${getLang() === 'en'}">English</button></div></nav>`;
   let fab = $('#fab');
   if (!fab) { fab = document.createElement('button'); fab.id = 'fab'; fab.className = 'fab'; fab.type = 'button'; document.body.appendChild(fab); fab.onclick = () => T.quickResult(); }
-  fab.innerHTML = `<span aria-hidden="true">+</span> ${esc(t('quick_btn'))}`; fab.hidden = !(signed && can('team')) || r === 'login' || r.startsWith('live/') || r.startsWith('agenda') || ['score', 'mathhammer', 'pairtrain', 'recipes', 'missions'].includes(r);
+  fab.innerHTML = `<span aria-hidden="true">+</span> ${esc(t('quick_btn'))}`; fab.hidden = !(signed && can('team')) || r === 'login' || r.startsWith('live/') || r.startsWith('agenda') || r.startsWith('listbuilder') || ['score', 'mathhammer', 'pairtrain', 'recipes', 'missions'].includes(r);
   const fl = ([k, l]) => `<a href="#/${k}"${r === k ? ' aria-current="page"' : ''}>${esc(t(l))}</a>`;
   $('.foot-in').innerHTML = `<div class="foot-brand"><a href="#/home" class="lockup" aria-label="Monolith 40k"><img src="assets/logo-mark-light.svg" alt="" width="130" height="250"><span class="wm">MONOLITH</span></a>
       <p>${esc(t('footer_text'))}</p>
@@ -155,6 +157,7 @@ export function render() {
     return (location.hash = '#/portal');
   }
   if (r.startsWith('news/')) { document.body.dataset.area = 'public'; return N.article(el, r.slice(5)); }
+  if (r.startsWith('listbuilder/')) { if (!state.session) return login(el); if (!can('admin')) { el.innerHTML = `<div class="notice">${esc(t('no_access'))}</div>`; return; } document.title = `List Builder · ${CONFIG.TEAM_NAME || 'Monolith'}`; return LB.listbuilder(el, r.slice(12)); }
   if (r.startsWith('agenda/')) { if (!state.session) return login(el); if (!can('agenda')) { el.innerHTML = `<div class="notice">${esc(t('no_access'))}</div>`; return; } document.title = `${t('nav_agenda')} · ${CONFIG.TEAM_NAME || 'Monolith'}`; const tb = visibleRoutes(hubOf('agenda')); if (tb.length > 1) { el.innerHTML = hubTabs(hubOf('agenda'), tb, 'agenda'); curTab(); return AG.agenda($('#hubpage'), r.slice(7)); } return AG.agenda(el, r.slice(7)); }
   if (r.startsWith('live/')) { document.body.dataset.area = 'public'; document.title = `${t('live_title')} · ${CONFIG.TEAM_NAME || 'Monolith'}`; return TE.live(el, r.slice(5)); }
   const R = ROUTES[r];

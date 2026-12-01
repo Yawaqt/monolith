@@ -1,5 +1,5 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202612011241';
+import { CONFIG } from './config.js?v=202612011308';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news', 'training_seats'];
@@ -45,6 +45,7 @@ const real = {
     if (order) q = q.order(order[0], { ascending: order[1] !== 'desc' });
     const { data, error } = await q; if (error) fail(error); return data || [];
   },
+  async get(table, match) { const c = await client(); const { data, error } = await c.from(table).select(cols(table)).match(match).maybeSingle(); if (error) fail(error); return data; },
   async insert(table, row) { const c = await client(); const { data, error } = await c.from(table).insert(row).select(cols(table)).single(); if (error) fail(error); return data; },
   async update(table, match, patch) { const c = await client(); const { data, error } = await c.from(table).update(patch).match(match).select(cols(table)); if (error) fail(error); if (!data || !data.length) fail({ message: 'not allowed' }); return data[0]; },
   async remove(table, match) { const c = await client(); const { error } = await c.from(table).delete().match(match); if (error) fail(error); },
@@ -102,6 +103,7 @@ const demo = {
     games.push({ round: 4, p1: games[0].p1, p2: { ...games[3].p1, score: 70 }, table: 1 });
     return { event: { id: 'DEMO123', name: 'Demo GT 2026', start: new Date().toISOString().slice(0, 10), end: new Date().toISOString().slice(0, 10), teamEvent: false, rounds: 4 }, players: [], games, pairingsStatus: 200 }; }, async google() {}, async reset() {}, async setPassword() {}, async signOut() {},
   async me() { return load().profiles[0]; },
+  async get(table, m) { const r = tbl(table).find(x => matches(x, m)); return r ? JSON.parse(JSON.stringify(r)) : null; },
   async list(table, order) {
     if (table === 'activity_log' && !tbl(table).length) { const h = x => new Date(Date.now() - x * 3600e3).toISOString(); tbl(table).push(
       { id: 4, at: h(1), actor_name: 'Marius', action: 'match_add', label: 'Rumble Season 7 Event 4 Golden Ticket', n: 5 }, { id: 3, at: h(5), actor_name: 'Miki', action: 'news_pub', label: 'Recap: Golden Ticket', n: 1 },
