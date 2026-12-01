@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011617';
-import { t, getLang } from './i18n.js?v=202612011617';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011617';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011617';
-import qrcode from './qr.js?v=202612011617';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011617';
+import { db, DEMO } from './db.js?v=202612011626';
+import { t, getLang } from './i18n.js?v=202612011626';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011626';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011626';
+import qrcode from './qr.js?v=202612011626';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011626';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -74,12 +74,15 @@ async function resume() {
     const list = await loadGames(); const open = list.filter(g => !g.done);
     const pick = open.find(g => g.token === M.share) || open[0];
     if (pick) await openGame(pick.token, pick, true);
+    else if (NO_AUTO) { LIST = true; rerender(); }
     else { const st = { ...fresh(M.minutes || 90), started: false }; if (M.a && M.a.name) st.a.name = M.a.name; // no open game: start a casual one right away
       const nt = await db.rpc('mg_create', { p_state: st, p_guest: null, p_meta: { kind: 'Casual' } }); await loadGames(); await openGame(nt, null, true); }
-  } catch (e) { /* offline: keep playing on this device only */ } finally { resuming = false; }
+  } catch (e) { /* offline: keep playing on this device only */ } finally { resuming = false; NO_AUTO = false; }
 }
 // ---------- several games per account: list, open, create, finish
-let LIST = false, GAMES = null, SHOW_DONE = false;
+let LIST = false, GAMES = null, SHOW_DONE = false, PENDING_NEW = false, NO_AUTO = false;
+// floating "Neues Spiel" button: open the tracker and the new-game dialog
+export function startNew() { if (location.hash === '#/missions' && curEl && document.body.contains(curEl)) return newGameDialog(); PENDING_NEW = true; NO_AUTO = true; location.hash = '#/missions'; }
 const KINDS = [['Training', 'Training', 'Training'], ['Casual', 'Casual', 'Casual'], ['Tournament', 'Turnier', 'Tournament'], ['Team Tournament', 'Teamturnier', 'Team tournament']];
 const kindName = k => { const x = KINDS.find(y => y[0] === k); return x ? L(x[1], x[2]) : (k || 'Casual'); };
 const metaLine = m => { if (!m || !m.kind) return ''; const r = m.round ? ` · ${L('Runde', 'Round')} ${m.round}${m.rounds ? '/' + m.rounds : ''}` : '';
@@ -407,6 +410,7 @@ export async function missions(el, opts) {
   if (TX === undefined && !texts.busy) { texts.busy = true; texts().then(x => { texts.busy = false; if (x && x.layouts) rerender(); }); }
   M = store() || fresh(); clearInterval(tick);
   if (!SH && !opts && !LIST) resume();
+  if (PENDING_NEW && !(SH && SH.guest)) { PENDING_NEW = false; setTimeout(() => newGameDialog(), 60); }
   if (!M.view) M.view = 'a';
   if (M.started === undefined) M.started = !!(M.a.disp && M.b.disp); // games saved before the setup screen existed
   const r = M.round;
