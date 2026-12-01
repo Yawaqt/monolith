@@ -1,11 +1,11 @@
 // Match History (every account, also guests) and the anonymous "Data" page.
 // Completely separate from the team's own match log.
-import { db } from './db.js?v=202612011613';
-import { t } from './i18n.js?v=202612011613';
-import { state, esc, $, $$, opts, fmtDate, act, confirmBox, empty, pageHead, toast, resultBadge, modal } from './core.js?v=202612011613';
-import { personalBlocks, fmtDiff, diffCls } from './pages-analysis.js?v=202612011613';
-import { showGameDetail } from './pages-missions.js?v=202612011613';
-import { FACTIONS, fmt1, pct, today } from './data.js?v=202612011613';
+import { db } from './db.js?v=202612011615';
+import { t } from './i18n.js?v=202612011615';
+import { state, esc, $, $$, opts, fmtDate, act, confirmBox, empty, pageHead, toast, resultBadge, modal } from './core.js?v=202612011615';
+import { personalBlocks, fmtDiff, diffCls } from './pages-analysis.js?v=202612011615';
+import { showGameDetail } from './pages-missions.js?v=202612011615';
+import { FACTIONS, fmt1, pct, today } from './data.js?v=202612011615';
 
 let games = null;            // own games (cached)
 let loading = false;
@@ -92,7 +92,7 @@ export function history(el) {
     </div>
     ${best || worst ? `<div class="cols2">${best ? `<div class="notice ok">💪 ${esc(t('h_best', { f: best[0] }))} <b>${pct(best[1].rate)}</b> <span class="mute">(${esc(t('n_games', { n: best[1].n }))})</span></div>` : ''}${worst ? `<div class="notice bad">⚠ ${esc(t('h_worst', { f: worst[0] }))} <b>${pct(worst[1].rate)}</b> <span class="mute">(${esc(t('n_games', { n: worst[1].n }))})</span></div>` : ''}</div>` : ''}
     ${list.length ? personalBlocks(list.map(g => ({ m: g, army: g.army, opp: g.opp_army, our: g.my_score, theirs: g.opp_score, g: 0, res: res(g), oppKey: (g.opp_name || '').trim().toLowerCase(), oppName: (g.opp_name || '').trim() }))) : ''}
-    <section class="card"><h2>${esc(t('h_games'))}</h2><ul class="list hlist">${sorted.map(g => `<li><span><b>${esc(g.army)}</b> <span class="mute">${esc(t('vs'))}</span> ${esc(g.opp_army)}${g.opp_name ? ` <span class="mute">(${esc(g.opp_name)})</span>` : ''}<br><small class="mute">${esc(fmtDate(g.played_on))} · ${esc(kindLabel(g.kind))}${hasEvent(g.kind) && g.event ? ' · ' + esc(g.event) : ''}${g.meta && g.meta.round ? ` · ${esc(t('round'))} ${g.meta.round}${g.meta.rounds ? '/' + g.meta.rounds : ''}` : ''}${g.notes ? ' · ' + esc(g.notes) : ''}</small>${g.mission_game_id ? `<br><button type="button" class="hdet" data-hdet="${g.mission_game_id}">📋 ${esc(t('h_details'))}</button>` : ''}</span>
+    <section class="card"><h2>${esc(t('h_games'))}</h2><ul class="list hlist">${sorted.map(g => `<li><span><b>${esc(g.army)}</b> <span class="mute">${esc(t('vs'))}</span> ${esc(g.opp_army)}${g.opp_name ? ` <span class="mute">(${esc(g.opp_name)})</span>` : ''}<br><small class="mute">${esc(fmtDate(g.played_on))} · ${esc(kindLabel(g.kind))}${g.event ? ' · ' + esc(g.event) : ''}${g.meta && g.meta.round ? ` · ${esc(t('round'))} ${g.meta.round}${g.meta.rounds ? '/' + g.meta.rounds : ''}` : ''}${g.notes ? ' · ' + esc(g.notes) : ''}</small>${g.mission_game_id ? `<br><button type="button" class="hdet" data-hdet="${g.mission_game_id}">📋 ${esc(t('h_details'))}</button>` : ''}</span>
       <span class="nowrap"><b class="num">${g.my_score}:${g.opp_score}</b> ${resultBadge(res(g))} <button class="icon" data-hedit="${g.id}" aria-label="${esc(t('edit'))}">✎</button><button class="icon" data-hdel="${g.id}" aria-label="${esc(t('delete'))}">🗑</button></span></li>`).join('')}</ul></section>`
     : `<div class="empty-start card"><h2>${esc(t('h_empty_title'))}</h2><p class="mute">${esc(t('h_empty'))}</p><button class="btn primary" data-hadd>+ ${esc(t('h_add'))}</button></div>`) +
     `<p class="mute small">${esc(t('h_privacy'))} <a href="#/data">${esc(t('nav_data'))} →</a></p>`;

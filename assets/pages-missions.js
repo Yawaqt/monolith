@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011613';
-import { t, getLang } from './i18n.js?v=202612011613';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011613';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011613';
-import qrcode from './qr.js?v=202612011613';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011613';
+import { db, DEMO } from './db.js?v=202612011615';
+import { t, getLang } from './i18n.js?v=202612011615';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate } from './core.js?v=202612011615';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612011615';
+import qrcode from './qr.js?v=202612011615';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011615';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -83,7 +83,7 @@ let LIST = false, GAMES = null, SHOW_DONE = false;
 const KINDS = [['Training', 'Training', 'Training'], ['Casual', 'Casual', 'Casual'], ['Tournament', 'Turnier', 'Tournament'], ['Team Tournament', 'Teamturnier', 'Team tournament']];
 const kindName = k => { const x = KINDS.find(y => y[0] === k); return x ? L(x[1], x[2]) : (k || 'Casual'); };
 const metaLine = m => { if (!m || !m.kind) return ''; const r = m.round ? ` · ${L('Runde', 'Round')} ${m.round}${m.rounds ? '/' + m.rounds : ''}` : '';
-  return m.kind === 'Tournament' ? `${kindName(m.kind)} · ${m.title || ''}${r}` : m.kind === 'Team Tournament' ? `${kindName(m.kind)} · ${m.title || ''}${r}${m.opp_team ? ` · vs ${m.opp_team}` : ''}` : kindName(m.kind); };
+  return m.kind === 'Training' && m.title ? `${kindName(m.kind)} · ${m.title}` : m.kind === 'Tournament' ? `${kindName(m.kind)} · ${m.title || ''}${r}` : m.kind === 'Team Tournament' ? `${kindName(m.kind)} · ${m.title || ''}${r}${m.opp_team ? ` · vs ${m.opp_team}` : ''}` : kindName(m.kind); };
 async function loadGames() { GAMES = await db.rpc('mg_list') || []; return GAMES; }
 async function openGame(token, row, quiet) {
   if (!row) row = (GAMES || []).find(g => g.token === token) || (await loadGames()).find(g => g.token === token);
@@ -96,20 +96,31 @@ async function openGame(token, row, quiet) {
 const dispId = name => { const n = String(name || '').toLowerCase(); const d = DISPOSITIONS.find(x => x[1].toLowerCase() === n || x[0] === n); return d ? d[0] : ''; };
 async function newGameDialog() {
   const team = can('team') && !!myPlayer();
-  let tours = [], tevs = [], trs = []; try { tours = await db.list('tournaments', ['created_at', 'desc']); } catch (_) {}
+  let tours = [], tevs = [], trs = [], evs = []; try { tours = await db.list('tournaments', ['created_at', 'desc']); } catch (_) {}
+  if (can('team')) { try { evs = await db.list('events', ['starts_on', 'desc']); } catch (_) {} }
+  const ago = d => { const x = new Date(); x.setDate(x.getDate() - d); return x.toISOString().slice(0, 10); };
+  const recent = e => (e.ends_on || e.starts_on) >= ago(60) && e.starts_on <= ago(-30); // last two months up to a month ahead
+  const calT = evs.filter(e => e.kind === 'Singles' && recent(e) && !tours.some(x => +x.event_id === +e.id)).sort((a, b) => a.starts_on.localeCompare(b.starts_on));
+  const calTr = evs.filter(e => /^Training/.test(e.kind || '') && recent(e)).sort((a, b) => b.starts_on.localeCompare(a.starts_on));
+  const evLabel = e => `${e.title || e.kind} · ${fmtDate(e.starts_on)}`;
   if (team) { try { [tevs, trs] = await Promise.all([db.list('tevents', ['created_at', 'desc']), db.list('tevent_rounds')]); } catch (_) {} }
   const games = GAMES || await loadGames();
-  const nextRound = tid => games.filter(g => g.meta && +g.meta.tour_id === +tid).length + 1;
+  const nextRoundNo = tid => games.filter(g => g.meta && +g.meta.tour_id === +tid).length + 1;
   const v = await modal(L('Neues Spiel', 'New game'), `<div class="seg ms2-kind" role="group">${KINDS.filter(k => team || k[0] !== 'Team Tournament').map(([k], i) => `<button type="button" data-k="${k}" aria-pressed="${i === 1}">${esc(kindName(k))}</button>`).join('')}</div><input type="hidden" name="kind" value="Casual">
-    <div data-box="Tournament" hidden><label>${esc(L('Turnier', 'Tournament'))}<select name="tour"><option value="new">+ ${esc(L('Neues Turnier', 'New tournament'))}</option>${tours.map(x => `<option value="${x.id}" data-rounds="${x.rounds}">${esc(x.name)} (${x.rounds} ${esc(L('Runden', 'rounds'))})</option>`).join('')}</select></label>
-      <div class="ms2-nt"><label>${esc(L('Name', 'Name'))}<input name="tname" maxlength="80" placeholder="${esc(L('z. B. Vienna GT', 'e.g. Vienna GT'))}"></label><label>${esc(L('Runden', 'Rounds'))}<input name="trounds" type="number" min="1" max="12" value="5"></label></div>
+    <div data-box="Tournament" hidden><label>${esc(L('Turnier', 'Tournament'))}<select name="tour">${tours.length ? `<optgroup label="${esc(L('Meine Turniere', 'My tournaments'))}">${tours.map(x => `<option value="${x.id}">${esc(x.name)} (${x.rounds} ${esc(L('Runden', 'rounds'))})</option>`).join('')}</optgroup>` : ''}${calT.length ? `<optgroup label="${esc(L('Aus dem Kalender', 'From the calendar'))}">${calT.map(e => `<option value="ev:${e.id}">${esc(evLabel(e))}</option>`).join('')}</optgroup>` : ''}<option value="new">✎ ${esc(L('Selbst eingeben …', 'Enter yourself …'))}</option></select></label>
+      <div class="ms2-nt"><label class="ms2-nt-n">${esc(L('Name', 'Name'))}<input name="tname" maxlength="80" placeholder="${esc(L('z. B. Vienna GT', 'e.g. Vienna GT'))}"></label><label>${esc(L('Runden', 'Rounds'))}<input name="trounds" type="number" min="1" max="12" value="5"></label></div>
       <label>${esc(L('Dieses Spiel ist Runde', 'This game is round'))}<input name="tround" type="number" min="1" max="12" value="1"></label></div>
+    <div data-box="Training" hidden><label>${esc(L('Training', 'Training'))}<select name="trsel"><option value="">–</option>${calTr.map(e => `<option value="${e.id}">${esc(evLabel(e))}</option>`).join('')}<option value="own">✎ ${esc(L('Selbst eingeben …', 'Enter yourself …'))}</option></select></label>
+      <label class="ms2-tr-own" hidden>${esc(L('Bezeichnung', 'Label'))}<input name="trname" maxlength="80" placeholder="${esc(L('z. B. Trainingsabend im Club', 'e.g. club training night'))}"></label></div>
     ${team ? `<div data-box="Team Tournament" hidden>${tevs.length ? `<label>${esc(L('Teamturnier', 'Team tournament'))}<select name="tev">${tevs.map(x => `<option value="${x.id}">${esc(x.title)}</option>`).join('')}</select></label><label>${esc(L('Runde', 'Round'))}<select name="tevr"></select></label>
       <p class="mute small">${esc(L('Armeen, Dispositionen und Gegner kommen aus deiner Paarung in dieser Runde. Nur intern im Team sichtbar.', 'Armies, dispositions and opponent come from your pairing in this round. Visible inside the team only.'))}</p>` : `<p class="mute">${esc(L('Noch kein Teamturnier angelegt (Team → Teamturniere).', 'No team tournament yet (Team → Team tournaments).'))}</p>`}</div>` : ''}`,
     { submit: L('Spiel anlegen', 'Create game'), onOpen: f => {
       const show = k => { f.kind.value = k; f.querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); f.querySelectorAll('[data-box]').forEach(b => { b.hidden = b.dataset.box !== k; }); };
       f.querySelectorAll('[data-k]').forEach(b => b.onclick = () => show(b.dataset.k));
-      const ts = f.tour; const nt = f.querySelector('.ms2-nt'); const syncT = () => { nt.hidden = ts.value !== 'new'; if (ts.value !== 'new') f.tround.value = nextRound(ts.value); else f.tround.value = 1; }; if (ts) { ts.onchange = syncT; if (tours.length) ts.value = String(tours[0].id); syncT(); }
+      const ts = f.tour; const nt = f.querySelector('.ms2-nt'), ntn = f.querySelector('.ms2-nt-n');
+      const syncT = () => { const v0 = ts.value; nt.hidden = !(v0 === 'new' || v0.startsWith('ev:')); ntn.hidden = v0 !== 'new'; f.tround.value = /^\d+$/.test(v0) ? nextRoundNo(v0) : 1; };
+      if (ts) { ts.onchange = syncT; ts.value = tours.length ? String(tours[0].id) : calT.length ? 'ev:' + calT[0].id : 'new'; syncT(); }
+      const tr = f.trsel; if (tr) { const own = f.querySelector('.ms2-tr-own'); tr.onchange = () => { own.hidden = tr.value !== 'own'; }; if (calTr.length) tr.value = String(calTr[0].id); }
       const tv = f.tev; const fillR = () => { const rs = trs.filter(r => +r.tevent_id === +tv.value).sort((a, b) => a.round_no - b.round_no); f.tevr.innerHTML = rs.map(r => `<option value="${r.id}">${esc(L('Runde', 'Round'))} ${r.round_no}${r.opp_name ? ' · vs ' + esc(r.opp_name) : ''}</option>`).join('') || `<option value="">–</option>`; if (rs.length) f.tevr.value = String(rs[rs.length - 1].id); }; if (tv) { tv.onchange = fillR; fillR(); }
     } });
   if (!v) return;
@@ -118,8 +129,13 @@ async function newGameDialog() {
     if (v.kind === 'Tournament') {
       let tid = v.tour, tname, rounds;
       if (tid === 'new') { tname = (v.tname || '').trim(); if (!tname) { toast(L('Bitte einen Turniernamen eingeben.', 'Please enter a tournament name.'), true); return; } rounds = Math.max(1, Math.min(12, +v.trounds || 5)); const row = await db.insert('tournaments', { name: tname, rounds }); tid = row.id; }
+      else if (tid.startsWith('ev:')) { const ev = evs.find(e => +e.id === +tid.slice(3)); tname = (ev && ev.title) || L('Turnier', 'Tournament'); rounds = Math.max(1, Math.min(12, +v.trounds || 5)); const row = await db.insert('tournaments', { name: tname, rounds, event_id: ev ? ev.id : null }); tid = row.id; }
       else { const tr = tours.find(x => +x.id === +tid); tname = tr.name; rounds = tr.rounds; }
       meta = { kind: 'Tournament', tour_id: +tid, title: tname, rounds, round: Math.max(1, +v.tround || 1) };
+    }
+    if (v.kind === 'Training') {
+      if (v.trsel === 'own') { const n = (v.trname || '').trim(); if (n) meta = { kind: 'Training', title: n }; }
+      else if (v.trsel) { const ev = evs.find(e => +e.id === +v.trsel); if (ev) meta = { kind: 'Training', title: ev.title || L('Training', 'Training'), event_id: ev.id, date: ev.starts_on }; }
     }
     if (v.kind === 'Team Tournament') {
       const ev = tevs.find(x => +x.id === +v.tev), rd = trs.find(x => +x.id === +v.tevr); if (!ev || !rd) { toast(L('Bitte Teamturnier und Runde wählen.', 'Please choose a team tournament and round.'), true); return; }
@@ -162,7 +178,7 @@ async function finishGame() {
   const d = new Date(); const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const open = confOn() ? [1, 2, 3, 4, 5].filter(r => r <= (M.maxRound || M.round) && (!locked(r) || (M.req || {})[r])) : [];
   const roundTxt = meta.round ? `${L('Runde', 'Round')} ${meta.round}` : '';
-  const notes = [b.name && b.name !== L('Gegner', 'Opponent') ? `vs ${b.name}` : '', roundTxt, meta.opp_team ? `vs ${meta.opp_team}` : '', primaryOf('a') || '', open.length ? L(`nicht vollständig bestätigt (Runde ${open.join(', ')})`, `not fully confirmed (round ${open.join(', ')})`) : ''].filter(Boolean).join(' · ') || null;
+  const notes = [kind === 'Training' && meta.title ? meta.title : '', b.name && b.name !== L('Gegner', 'Opponent') ? `vs ${b.name}` : '', roundTxt, meta.opp_team ? `vs ${meta.opp_team}` : '', primaryOf('a') || '', open.length ? L(`nicht vollständig bestätigt (Runde ${open.join(', ')})`, `not fully confirmed (round ${open.join(', ')})`) : ''].filter(Boolean).join(' · ') || null;
   let hid = null;
   try {
     if (v.hist && state.session) {

@@ -103,3 +103,6 @@ AS $function$
              sum(my_score)::int as pts_for, sum(opp_score)::int as pts_against
       from g group by army, opp_army) x), '[]'::jsonb))
 $function$;
+
+-- a personal tournament can come from a calendar event (singles tournament)
+alter table public.tournaments add column if not exists event_id bigint references public.events(id) on delete set null;
