@@ -799,3 +799,30 @@ textarea{padding:10px 12px;line-height:1.45}
 @media(max-width:600px){.ms2-eyebrow{margin-bottom:4px}.ms2-h h3{font-size:17px}.ms2-score b{font-size:26px}}
 body.sc-big-on .ms2-top{display:none}
 @media(min-width:901px){.ms2-nav{justify-content:center}}
+/* mission tracker – setup screen */
+.ms2-sv{display:flex;flex-direction:column;gap:14px}
+.ms2-sv-h h2{margin:2px 0 0;font-size:26px;letter-spacing:-.02em}
+.ms2-sv-h .ms2-kick{color:var(--mute)}
+.ms2-sv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:760px){.ms2-sv-grid{grid-template-columns:1fr}}
+.ms2-sv-p{padding:16px;display:flex;flex-direction:column;gap:10px}
+.ms2-sv-ph{display:flex;align-items:center;gap:8px;font-size:15px}
+.ms2-sv-dot{width:10px;height:10px;border-radius:50%;background:var(--ink)}.ms2-sv-dot.b{background:var(--green)}
+.ms2-sv-f{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.ms2-sv-f label,.ms2-sv-min{display:flex;flex-direction:column;gap:4px;margin:0}
+.ms2-sv-f label span,.ms2-sv-min span{font-size:12px;color:var(--mute);font-weight:600}
+.ms2-sv .ms2-l{display:block;font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
+.ms2-disp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ms2-disp button{min-height:48px;border:1px solid var(--line2);border-radius:12px;background:#fff;font:inherit;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer;padding:8px 10px;text-align:left;transition:border-color .12s,background .12s}
+.ms2-disp button:last-child:nth-child(odd){grid-column:1/-1}
+.ms2-disp button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ms2-sv .ms2-mode{width:100%}.ms2-sv .ms2-mode button{flex:1}
+.ms2-sv .ms2-paint{display:flex;align-items:center;gap:10px;margin:4px 0 0;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;cursor:pointer}
+.ms2-sv .ms2-paint input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--green)}
+.ms2-sv-go{padding:16px;display:flex;flex-direction:column;gap:10px}
+.ms2-sv-pm{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ms2-sv-pm span{color:var(--mute);font-size:14px}.ms2-sv-pm b{font-size:16px;text-align:right}
+.ms2-sv-min{max-width:220px}
+.ms2-start{min-height:54px;font-size:16px;width:100%;margin-top:4px}
+.ms2-start:disabled{opacity:.4;cursor:not-allowed}
+.ms2-painted{font-size:13px;color:var(--green);font-weight:600;align-self:center}

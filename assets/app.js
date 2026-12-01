@@ -1,20 +1,20 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612011239';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612011239';
-import { t, setLang, getLang } from './i18n.js?v=202612011239';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612011239';
-import * as T from './pages-team.js?v=202612011239';
-import * as A from './pages-analysis.js?v=202612011239';
-import * as P from './pages-public.js?v=202612011239';
-import * as TE from './pages-teams.js?v=202612011239';
-import { FACTIONS } from './data.js?v=202612011239';
-import * as SITE from './pages-site.js?v=202612011239';
-import * as H from './pages-history.js?v=202612011239';
-import * as LG from './pages-legal.js?v=202612011239';
-import * as AP from './pages-apps.js?v=202612011239';
-import * as MS from './pages-missions.js?v=202612011239';
-import * as AG from './pages-agenda.js?v=202612011239';
-import * as N from './pages-news.js?v=202612011239';
+import { CONFIG } from './config.js?v=202612011241';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612011241';
+import { t, setLang, getLang } from './i18n.js?v=202612011241';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612011241';
+import * as T from './pages-team.js?v=202612011241';
+import * as A from './pages-analysis.js?v=202612011241';
+import * as P from './pages-public.js?v=202612011241';
+import * as TE from './pages-teams.js?v=202612011241';
+import { FACTIONS } from './data.js?v=202612011241';
+import * as SITE from './pages-site.js?v=202612011241';
+import * as H from './pages-history.js?v=202612011241';
+import * as LG from './pages-legal.js?v=202612011241';
+import * as AP from './pages-apps.js?v=202612011241';
+import * as MS from './pages-missions.js?v=202612011241';
+import * as AG from './pages-agenda.js?v=202612011241';
+import * as N from './pages-news.js?v=202612011241';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];

@@ -1,11 +1,11 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612011239';
-import { t, getLang } from './i18n.js?v=202612011239';
-import { state, esc, opts, toast, modal } from './core.js?v=202612011239';
-import { FACTIONS } from './data.js?v=202612011239';
-import { DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011239';
+import { db, DEMO } from './db.js?v=202612011241';
+import { t, getLang } from './i18n.js?v=202612011241';
+import { state, esc, opts, toast, modal } from './core.js?v=202612011241';
+import { FACTIONS } from './data.js?v=202612011241';
+import { DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612011241';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -54,20 +54,30 @@ const bar = (v, max) => `<span class="ms2-bar"><i style="width:${Math.min(100, M
 export function missions(el) {
   M = store() || fresh(); clearInterval(tick);
   if (!M.view) M.view = 'a';
+  if (M.started === undefined) M.started = !!(M.a.disp && M.b.disp); // games saved before the setup screen existed
   const r = M.round;
   const dispName = id => (DISPOSITIONS.find(d => d[0] === id) || [, ''])[1];
   const clock = k => { const s = M[k];
     return `<button type="button" class="ms2-clock${M.active === k ? ' on' : ''}" data-clock="${k}"><span class="ms2-who">${esc(s.name || '–')}</span>
       <span class="num ms2-time" data-time="${k}">${clockTxt(k)}</span><span class="ms2-pts"><b class="num">${total(s)}</b> ${esc(L('Pkt', 'pts'))} · CP ${s.cp}</span></button>`; };
   const vpPill = (vp, per) => `<b class="ms2-vp num">+${vp}${per ? `<small>${esc(L('je', 'ea'))}</small>` : ''}</b>`;
-  // ---- setup (collapsible; open until the disposition is chosen)
-  const setup = k => { const s = M[k];
-    const sum = [s.army || L('Armee?', 'Army?'), dispName(s.disp) || L('Disposition?', 'Disposition?'), s.mode === 'fixed' ? L('Fest', 'Fixed') : L('Taktisch', 'Tactical')];
-    return `<details class="ms2-setup"${s.disp ? '' : ' open'}><summary><span class="ms2-setup-n">${esc(s.name || '–')}</span><span class="ms2-setup-s">${esc(sum.join(' · '))}</span></summary>
-      <div class="ms2-setup-b"><label><span>${esc(L('Name', 'Name'))}</span><input data-f="name" maxlength="30" value="${esc(s.name)}"></label>
-        <label><span>${esc(t('army'))}</span><input data-f="army" list="factions" maxlength="60" value="${esc(s.army)}" placeholder="${esc(t('army'))}"></label>
-        <label class="full"><span>Force Disposition</span><select data-f="disp"><option value="">–</option>${opts(DISPOSITIONS.map(d => [d[0], d[1]]), s.disp)}</select></label>
-        <div class="full"><span class="ms2-l">${esc(L('Secondary Missions', 'Secondary missions'))}</span><div class="seg ms2-mode" role="group"><button type="button" data-mode="${k}|tactical" aria-pressed="${s.mode === 'tactical'}">${esc(L('Taktisch', 'Tactical'))}</button><button type="button" data-mode="${k}|fixed" aria-pressed="${s.mode === 'fixed'}">${esc(L('Fest', 'Fixed'))}</button></div></div></div></details>`; };
+  // ---- setup screen: everything that is decided before the game, so the game screen stays clean
+  const player = k => { const s = M[k];
+    return `<section class="ms2-card ms2-sv-p" data-side="${k}"><header class="ms2-sv-ph"><span class="ms2-sv-dot ${k}"></span><b>${esc(k === 'a' ? L('Spieler 1', 'Player 1') : L('Spieler 2', 'Player 2'))}</b></header>
+      <div class="ms2-sv-f"><label><span>${esc(L('Name', 'Name'))}</span><input data-f="name" maxlength="30" value="${esc(s.name)}"></label>
+        <label><span>${esc(t('army'))}</span><input data-f="army" list="factions" maxlength="60" value="${esc(s.army)}" placeholder="${esc(L('Fraktion wählen …', 'Choose faction …'))}"></label></div>
+      <span class="ms2-l">Force Disposition</span>
+      <div class="ms2-disp">${DISPOSITIONS.map(([id, n]) => `<button type="button" data-disp="${k}|${id}" aria-pressed="${s.disp === id}">${esc(n)}</button>`).join('')}</div>
+      <span class="ms2-l">${esc(L('Secondary Missions', 'Secondary missions'))}</span>
+      <div class="seg ms2-mode" role="group"><button type="button" data-mode="${k}|tactical" aria-pressed="${s.mode === 'tactical'}">${esc(L('Taktisch', 'Tactical'))}</button><button type="button" data-mode="${k}|fixed" aria-pressed="${s.mode === 'fixed'}">${esc(L('Fest', 'Fixed'))}</button></div>
+      <label class="ms2-paint"><input type="checkbox" data-f="painted"${s.painted ? ' checked' : ''}><span>${esc(L('Armee bemalt', 'Army painted'))} <b>+10</b></span></label></section>`; };
+  const setupView = () => { const ready = M.a.disp && M.b.disp;
+    const pmRow = k => `<div class="ms2-sv-pm"><span>${esc(M[k].name || '–')}</span><b>${esc(primaryOf(k) || '–')}</b></div>`;
+    return `<div class="ms2 ms2-sv"><header class="ms2-sv-h"><span class="ms2-kick">${esc(L('Spiel vorbereiten', 'Game setup'))}</span><h2>${esc(M.started ? L('Setup bearbeiten', 'Edit setup') : L('Neues Spiel', 'New game'))}</h2></header>
+      <div class="ms2-sv-grid">${player('a')}${player('b')}</div>
+      <section class="ms2-card ms2-sv-go"><span class="ms2-l">Primary Missions</span>${ready ? pmRow('a') + pmRow('b') : `<p class="ms2-empty">${esc(L('Beide Spieler wählen ihre Force Disposition – dann stehen die Primary Missions fest.', 'Both players choose their Force Disposition – then the Primary Missions are set.'))}</p>`}
+        <label class="ms2-sv-min"><span>${esc(L('Minuten pro Spieler', 'Minutes per player'))}</span><input type="number" min="5" max="300" step="5" value="${M.minutes}" data-min></label>
+        <button type="button" class="btn primary ms2-start" data-start${ready ? '' : ' disabled'}>${esc(M.started ? L('Zurück zum Spiel', 'Back to the game') : L('Spiel starten', 'Start game'))}</button></section></div>`; };
   // ---- primary
   const primary = k => { const s = M[k], pm = primaryOf(k);
     const head = v => `<header class="ms2-h prim"><div><span class="ms2-kick">${esc(L('Primary Mission', 'Primary mission'))}</span><h3>${esc(v)}</h3></div>
@@ -107,12 +117,14 @@ export function missions(el) {
       <div class="ms2-secs">${body}</div>
       ${got.length ? `<div class="ms2-chips">${got.map(e => `<span class="ms2-chip">${esc(secById(e.card).name)} <b>+${e.vp}</b><button type="button" data-undo="${k}|sec|${s.sec.indexOf(e)}" aria-label="${esc(L('Rückgängig', 'Undo'))}">✕</button></span>`).join('')}</div>` : ''}</section>`; };
   const panel = k => { const s = M[k];
-    return `<div class="ms2-panel${M.view === k ? ' cur' : ''}" data-side="${k}">${setup(k)}${primary(k)}${secondary(k)}
+    return `<div class="ms2-panel${M.view === k ? ' cur' : ''}" data-side="${k}">${primary(k)}${secondary(k)}
       <section class="ms2-card ms2-misc"><div class="ms2-cp"><span>CP</span><span class="ms2-cnt big"><button type="button" data-cp="${k}|-1" aria-label="−1">−</button><b class="num">${s.cp}</b><button type="button" data-cp="${k}|1" aria-label="+1">+</button></span></div>
-        <label class="ms2-paint"><input type="checkbox" data-f="painted"${s.painted ? ' checked' : ''}><span>${esc(L('Bemalt', 'Painted'))} <b>+10</b></span></label></section></div>`; };
+        ${s.painted ? `<span class="ms2-painted">${esc(L('Bemalt', 'Painted'))} <b>+10</b></span>` : ''}</section></div>`; };
   const trow = s => `<tr><td><b>${esc(s.name || '–')}</b></td>${[1, 2, 3, 4, 5].map(n => `<td class="r num${r === n ? ' cur' : ''}">${Math.min(P_ROUND, primRound(s, n))}<span class="mute">+</span>${Math.min(S_ROUND, secRound(s, n))}</td>`).join('')}<td class="r num">${sum(s.prim.filter(e => e.end))}</td><td class="r num"><b>${total(s)}</b></td></tr>`;
-  el.innerHTML = `<datalist id="factions">${FACTIONS.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
-    <p class="eyebrow ms2-eyebrow"><a href="#/apps">← ${esc(t('p_apps'))}</a> · ${esc(t('app_missions'))} <span class="tag">${esc(t('admin_test'))}</span></p>
+  const eyebrow = `<datalist id="factions">${FACTIONS.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
+    <p class="eyebrow ms2-eyebrow"><a href="#/apps">← ${esc(t('p_apps'))}</a> · ${esc(t('app_missions'))} <span class="tag">${esc(t('admin_test'))}</span></p>`;
+  if (!M.started || M.setup) { M.big = false; document.body.classList.remove('sc-big-on'); el.innerHTML = eyebrow + setupView(); }
+  else el.innerHTML = `${eyebrow}
     <div class="ms2">
     <div class="ms2-top"><div class="ms2-clocks">${clock('a')}<div class="ms2-mid"><button type="button" class="ms2-ctl" data-pause aria-label="Pause">${M.active ? '❚❚' : '▶'}</button><button type="button" class="ms2-ctl" data-big aria-label="${esc(L('Große Schachuhr', 'Big chess clock'))}">${BIG}</button></div>${clock('b')}</div>
       <div class="ms2-nav"><div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
@@ -120,10 +132,10 @@ export function missions(el) {
     <div class="ms2-panels">${panel('a')}${panel('b')}</div>
     <section class="ms2-card ms2-game"><div class="scroll"><table class="compact-stat"><thead><tr><th></th>${[1, 2, 3, 4, 5].map(n => `<th class="r${r === n ? ' cur' : ''}">R${n}</th>`).join('')}<th class="r">${esc(L('Ende', 'End'))}</th><th class="r">Σ</th></tr></thead><tbody>${trow(M.a)}${trow(M.b)}</tbody></table></div>
       <p class="mute small">${esc(L('Primär + Sekundär pro Runde (je max. 15). Max. 45 Primär, 45 Sekundär (feste Karte max. 20), +10 bemalt. Missionen: Chapter Approved 2026-27.', 'Primary + secondary per round (max 15 each). Max 45 primary, 45 secondary (fixed card max 20), +10 painted. Missions: Chapter Approved 2026-27.'))}</p>
-      <div class="ms2-end"><label>${esc(L('Minuten pro Spieler', 'Minutes per player'))}<input type="number" min="5" max="300" step="5" value="${M.minutes}" data-min></label>
+      <div class="ms2-end"><button type="button" class="btn ghost" data-setup>${esc(L('Setup', 'Setup'))}</button>
         <button type="button" class="btn primary" data-save>${esc(L('In Match History speichern', 'Save to match history'))}</button><button type="button" class="btn ghost" data-newgame>${esc(L('Neues Spiel', 'New game'))}</button></div></section>
     </div>${M.big ? bigClock() : ''}`;
-  document.body.classList.toggle('sc-big-on', !!M.big);
+  document.body.classList.toggle('sc-big-on', !!M.big && M.started && !M.setup);
   const top = el.querySelector('.ms2-top'), hdr = document.querySelector('.top'); if (top && hdr) top.style.top = hdr.offsetHeight + 'px'; // stay below the site header
   const refresh = () => { if (!document.body.contains(el) || location.hash !== '#/missions') { document.body.classList.remove('sc-big-on'); return clearInterval(tick); } for (const k of ['a', 'b']) for (const n of el.querySelectorAll(`[data-time="${k}"]`)) { n.textContent = clockTxt(k); n.classList.toggle('over', M.minutes * 60000 - usedMs(k) < 0); } };
   tick = setInterval(refresh, 500); refresh(); if (M.active) keepAwake(true);
@@ -132,6 +144,11 @@ export function missions(el) {
   el.onclick = async e => {
     const q = s => e.target.closest(s);
     const c = q('[data-clock]'); if (c) { const k = c.dataset.clock; const nk = M.active === k ? other(k) : k; setActive(nk); M.view = nk; save(); if (navigator.vibrate) navigator.vibrate(30); return keepY(); }
+    const dp = q('[data-disp]'); if (dp) { const [k, id] = dp.dataset.disp.split('|'); const s = M[k]; if (s.disp === id) return;
+      if ((M.a.prim.length || M.b.prim.length) && !(await modal(L('Disposition ändern', 'Change disposition'), `<p>${esc(L('Damit ändern sich die Primary Missions – bisher gewertete Primary-Punkte werden gelöscht.', 'This changes the Primary Missions – primary VP scored so far are cleared.'))}</p>`, { submit: L('Ändern', 'Change'), danger: true }))) return;
+      M.a.prim = []; M.b.prim = []; s.disp = id; save(); return keepY(); }
+    if (q('[data-start]')) { if (!(M.a.disp && M.b.disp)) return; M.started = true; M.setup = false; M.view = M.view || 'a'; save(); missions(el); return scrollTo(0, 0); }
+    if (q('[data-setup]')) { setActive(null); M.setup = true; save(); missions(el); return scrollTo(0, 0); }
     if (q('[data-pause]')) { setActive(M.active ? null : (M.last || 'a')); return keepY(); }
     if (q('[data-big]')) { M.big = true; save(); enterFull(); keepAwake(true); return missions(el); }
     if (q('[data-small]')) { M.big = false; save(); exitFull(); if (!M.active) keepAwake(false); return missions(el); }
@@ -162,7 +179,7 @@ export function missions(el) {
       if (f === 'sec' && e2 && e2.from === 'active' && s.mode === 'tactical' && s.done.includes(e2.card) && s.active.length < 2) { s.done = s.done.filter(x => x !== e2.card); s.active.push(e2.card); }
       save(); return keepY(); }
     if (q('[data-newgame]')) { if (!(await modal(L('Neues Spiel', 'New game'), `<p>${esc(L('Punkte, Karten und Uhr zurücksetzen?', 'Reset points, cards and clock?'))}</p>`, { submit: L('Zurücksetzen', 'Reset'), danger: true }))) return;
-      setActive(null); const keep = [M.a.name, M.a.army, M.a.disp]; M = fresh(M.minutes); [M.a.name, M.a.army, M.a.disp] = keep; save(); return missions(el); }
+      setActive(null); const keep = [M.a.name, M.a.army, M.a.painted]; M = fresh(M.minutes); [M.a.name, M.a.army, M.a.painted] = keep; M.started = false; save(); missions(el); return scrollTo(0, 0); }
     if (q('[data-save]')) return saveGame();
   };
   el.onchange = e => {
@@ -170,7 +187,7 @@ export function missions(el) {
     const fx = e.target.closest('[data-fix]'); if (fx) { const [k, i] = fx.dataset.fix.split('|'); M[k].fixed[+i] = fx.value || ''; save(); return keepY(); }
     const sd = e.target.closest('[data-side]'); if (!sd) return; const s = M[sd.dataset.side]; const f = e.target.dataset.f; if (!f) return;
     if (f === 'painted') s.painted = e.target.checked; else s[f] = e.target.value.trim();
-    save(); if (['name', 'disp', 'painted'].includes(f)) keepY();
+    save(); if (f === 'painted') keepY();
   };
 }
 function bigClock() {
