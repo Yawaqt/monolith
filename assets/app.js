@@ -1,23 +1,24 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612021210';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612021210';
-import { t, setLang, getLang } from './i18n.js?v=202612021210';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612021210';
-import * as T from './pages-team.js?v=202612021210';
-import * as A from './pages-analysis.js?v=202612021210';
-import * as P from './pages-public.js?v=202612021210';
-import * as TE from './pages-teams.js?v=202612021210';
-import { FACTIONS } from './data.js?v=202612021210';
-import * as SITE from './pages-site.js?v=202612021210';
-import * as H from './pages-history.js?v=202612021210';
-import * as LG from './pages-legal.js?v=202612021210';
-import * as AP from './pages-apps.js?v=202612021210';
-import * as MS from './pages-missions.js?v=202612021210';
-import * as LB from './pages-listbuilder.js?v=202612021210';
-import * as AG from './pages-agenda.js?v=202612021210';
-import * as N from './pages-news.js?v=202612021210';
-import * as AA from './pages-appsadmin.js?v=202612021210';
-import * as DP from './pages-deploy.js?v=202612021210';
+import { CONFIG } from './config.js?v=202612021219';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612021219';
+import { t, setLang, getLang } from './i18n.js?v=202612021219';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612021219';
+import * as T from './pages-team.js?v=202612021219';
+import * as A from './pages-analysis.js?v=202612021219';
+import * as P from './pages-public.js?v=202612021219';
+import * as TE from './pages-teams.js?v=202612021219';
+import { FACTIONS } from './data.js?v=202612021219';
+import * as SITE from './pages-site.js?v=202612021219';
+import * as H from './pages-history.js?v=202612021219';
+import * as LG from './pages-legal.js?v=202612021219';
+import * as AP from './pages-apps.js?v=202612021219';
+import * as MS from './pages-missions.js?v=202612021219';
+import * as LB from './pages-listbuilder.js?v=202612021219';
+import * as AG from './pages-agenda.js?v=202612021219';
+import * as N from './pages-news.js?v=202612021219';
+import * as AA from './pages-appsadmin.js?v=202612021219';
+import * as NT from './notify.js?v=202612021219';
+import * as DP from './pages-deploy.js?v=202612021219';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -84,7 +85,7 @@ function header() {
     : `<a class="btn ${ROUTES[r]?.pub ? 'primary' : 'dark'} sm" href="#/portal">${esc(can('team') ? t('portal') : t('my_account'))}</a>`;
   $('#top').innerHTML = `<div class="top-in"><a class="brand" href="#/home" aria-label="Monolith 40k">${BRAND}</a>
     <nav class="pubnav" aria-label="Main">${PUBLIC.map(([k, l]) => `<a href="#/${k}"${r === k ? ' aria-current="page"' : ''}>${esc(t(l))}</a>`).join('')}</nav>
-    <div class="top-tools">${igLink('ig')}<div class="lang" role="group" aria-label="${esc(t('language'))}"><button type="button" data-lang="de" aria-pressed="${getLang() === 'de'}">DE</button><button type="button" data-lang="en" aria-pressed="${getLang() === 'en'}">EN</button></div>${acct}${signed ? `<button type="button" class="btn ghost sm out-top" data-out>${esc(t('sign_out'))}</button>` : ''}
+    <div class="top-tools">${igLink('ig')}<div class="lang" role="group" aria-label="${esc(t('language'))}"><button type="button" data-lang="de" aria-pressed="${getLang() === 'de'}">DE</button><button type="button" data-lang="en" aria-pressed="${getLang() === 'en'}">EN</button></div>${NT.bellHtml()}${acct}${signed ? `<button type="button" class="btn ghost sm out-top" data-out>${esc(t('sign_out'))}</button>` : ''}
     <button class="icon menu" id="menuBtn" aria-label="${esc(t('menu'))}" aria-expanded="false">☰</button></div></div>
     <nav class="mobnav" aria-label="Mobile">${PUBLIC.map(([k, l]) => `<a href="#/${k}">${esc(t(l))}</a>`).join('')}${CONFIG.INSTAGRAM ? `<a href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener">Instagram ↗</a>` : ''}${signed ? `<button type="button" class="mob-out" data-out>${esc(t('sign_out'))}</button>` : ''}<div class="lang mob" role="group" aria-label="${esc(t('language'))}"><button type="button" data-lang="de" aria-pressed="${getLang() === 'de'}">Deutsch</button><button type="button" data-lang="en" aria-pressed="${getLang() === 'en'}">English</button></div></nav>`;
   let fab = $('#fab');
@@ -486,12 +487,12 @@ async function boot() {
     else sessionStorage.setItem('monolith.alive', '1'); } catch (_) {}
   await Promise.all([refreshMe(), loadPublic()]);
   if (can('team')) await loadData(); else if (state.session) await loadData(['players']).catch(() => {});
-  render();
+  render(); NT.bindBell(); NT.startNotes();
   if ((FROM_RECOVERY || cameFromRecovery()) && state.session) { recoveryShown = true; if (!location.hash.startsWith('#/')) location.hash = '#/portal'; newPasswordDialog(); }
   db.onAuth(async (ev, session) => {
     if (ev === 'TOKEN_REFRESHED' || ev === 'INITIAL_SESSION') { state.session = session; return; }
     if (ev === 'PASSWORD_RECOVERY') { if (recoveryShown) return; recoveryShown = true; state.session = session; await refreshMe(); location.hash = '#/portal'; render(); return newPasswordDialog(); }
-    state.session = session; await refreshMe(); if (can('team')) await loadData(); render();
+    state.session = session; await refreshMe(); if (can('team')) await loadData(); render(); NT.startNotes();
   });
 }
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });

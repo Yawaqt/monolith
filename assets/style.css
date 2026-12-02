@@ -1052,3 +1052,8 @@ label.dp-chk{flex-direction:row!important;align-items:center;gap:8px;margin:3px 
 .dp-selc .lbl{display:block;margin:2px 0 4px}.dp-offb{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .live-round .lr-sc{text-decoration:none;color:inherit}.live-round .lr-sc b{font-size:17px}.live-round .tag.win{background:var(--green-bg);color:var(--green-ink)}.live-round .tag.loss{background:var(--red-bg);color:var(--red)}
 .post-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.bell{position:relative;font-size:17px}.bell-n{position:absolute;top:-3px;right:-4px;background:#e74c3c;color:#fff;border-radius:999px;font:700 10px/16px Inter,sans-serif;min-width:16px;height:16px;padding:0 4px;text-align:center}
+.notes{position:fixed;top:64px;right:16px;width:min(380px,calc(100vw - 24px));max-height:70vh;overflow:auto;background:var(--card);border:1px solid var(--line2);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.14);z-index:60;padding:12px}
+.notes-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.notes-l{list-style:none;margin:0;padding:0}.notes-l li button{display:flex;flex-direction:column;gap:2px;text-align:left;width:100%;background:none;border:0;border-radius:10px;padding:9px 10px;cursor:pointer;color:var(--ink)}
+.notes-l li button:hover{background:var(--bg2,#f4f5f4)}.notes-l li.new button{background:var(--green-bg)}.notes-l span{font-size:14px;color:var(--ink2,#3a3f43)}.notes-l small{color:var(--mute);font-size:12px}.notes-e{margin:8px 4px}.notes-perm{margin-top:8px;width:100%}
+.home-game{display:flex;justify-content:space-between;align-items:center;gap:10px}

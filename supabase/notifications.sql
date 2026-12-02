@@ -1,0 +1,2 @@
+-- In-app notifications (bell): written by triggers, each account reads/marks only its own. See migration "notifications" (2026-12-02).
+-- Triggers: new event → team members; team tournament pairing → paired player; mission tracker invitation / change request → other player.

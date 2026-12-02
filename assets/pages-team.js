@@ -1,11 +1,13 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202612021210';
-import { db, DEMO } from './db.js?v=202612021210';
-import { t } from './i18n.js?v=202612021210';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612021210';
-import { resetHistory } from './pages-history.js?v=202612021210';
-import { showGameDetail } from './pages-missions.js?v=202612021210';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612021210';
+import { CONFIG } from './config.js?v=202612021219';
+import { db, DEMO } from './db.js?v=202612021219';
+import { t } from './i18n.js?v=202612021219';
+import { notesFor } from './notify.js?v=202612021219';
+import { liveScore } from './pages-missions.js?v=202612021219';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612021219';
+import { resetHistory } from './pages-history.js?v=202612021219';
+import { showGameDetail } from './pages-missions.js?v=202612021219';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612021219';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -42,7 +44,7 @@ export function home(el) {
   const trains = upcomingEvents().filter(isTrain).slice(0, 3), tours = upcomingEvents().filter(e => !isTrain(e)).slice(0, 3);
   const recent = (D().matches || []).slice().sort((a, b) => b.played_on.localeCompare(a.played_on) || b.id - a.id).slice(0, 6);
   el.innerHTML = pageHead(`${t('hello')} ${name}`, '', `<a class="btn primary" href="#/matches">${esc(t('open_games'))}</a>`) +
-    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') + upNext(pid, trains) +
+    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') + `<div id="home-mine"></div>` + upNext(pid, trains) +
     `<div class="tiles">
       ${pid ? tile(t('my_tour'), `${mineT.w}-${mineT.d}-${mineT.l}`, mineT.n ? `${pct(mineT.rate)} ${t('winrate')} · ${t('n_games', { n: mineT.n })}` : t('no_games_yet'), 'main') : ''}
       ${pid ? tile(t('my_practice'), `${mineP.w}-${mineP.d}-${mineP.l}`, mineP.n ? `${pct(mineP.rate)} · ${t('avg_gp')} ${fmt1(mineP.avgGp)}` : t('no_games_yet'), 'minor') : ''}
@@ -57,7 +59,21 @@ export function home(el) {
       <section class="card"><h2>${esc(t('recent'))}</h2>${recent.length ? `<ul class="list">${recent.map(m => {
         return `<li><span><b>${esc(pname(m.player_id))}</b> <span class="mute">${esc(m.army)} ${esc(t('vs'))} ${esc(m.opp_faction)}</span><br><small class="mute">${esc(fmtDate(m.played_on))}${m.tournament ? ' · ' + esc(m.tournament) : ''}</small></span><span class="nowrap">${resultHtml(m)}</span></li>`; }).join('')}</ul>` : empty()}<a class="more" href="#/archive">${esc(t('nav_archive'))} →</a></section>
     </div>`;
-  el.onclick = async e => { const s2 = e.target.closest('[data-sit],[data-seat-edit]'); if (s2) return seatClick(s2); const b = e.target.closest('[data-rsvp]'); if (b) setRsvp(+b.dataset.e, myPlayer(), b.dataset.rsvp); };
+  setTimeout(homeMine, 0);
+  el.onclick = async e => { const og = e.target.closest('[data-opengame]'); if (og) { sessionStorage.setItem('monolith.missions.open', og.dataset.opengame); location.hash = '#/missions'; return; }
+    const s2 = e.target.closest('[data-sit],[data-seat-edit]'); if (s2) return seatClick(s2); const b = e.target.closest('[data-rsvp]'); if (b) setRsvp(+b.dataset.e, myPlayer(), b.dataset.rsvp); };
+}
+// personal: my open tracker games and what is new for me (notifications)
+async function homeMine() {
+  const box = document.getElementById('home-mine'); if (!box) return;
+  let games = []; if (can('tracker')) { try { games = ((await db.rpc('mg_list')) || []).filter(g => !g.done); } catch (_) {} }
+  const notes = notesFor().filter(n => !n.read_at).slice(0, 4);
+  if (!games.length && !notes.length) return;
+  const sc = st => { const s = liveScore(st); return s.started ? `${s.a} : ${s.b} · ${t('round')} ${s.round}` : t('lr_notstarted'); };
+  box.innerHTML = `<section class="card upnext"><h2>${esc(t('home_mine'))}</h2>
+    ${games.slice(0, 4).map(g => { const st = g.state || {}; const m = g.meta || {};
+      return `<div class="up-item home-game"><p><b>${esc((st.a || {}).army || (st.a || {}).name || t('app_missions'))}</b> ${esc(t('vs'))} <b>${esc((st.b || {}).army || (st.b || {}).name || '?')}</b><br><small class="mute">${esc(m.title ? `${m.title}${m.round ? ' · ' + t('round') + ' ' + m.round : ''}` : (m.kind || 'Casual'))} · ${esc(sc(st))}</small></p><button type="button" class="btn primary sm" data-opengame="${esc(g.token)}">${esc(t('home_continue'))}</button></div>`; }).join('')}
+    ${notes.length ? `<div class="up-item"><p><b>${esc(t('home_new'))}</b></p><ul class="list">${notes.map(n => `<li><a href="${esc(n.link || '#/portal')}"><b>${esc(n.title)}</b>${n.body ? `<br><small class="mute">${esc(n.body)}</small>` : ''}</a></li>`).join('')}</ul></div>` : ''}</section>`;
 }
 // "Was steht an": the next training with its tables, events still waiting for your answer, team tournaments you play in
 function upNext(pid, trains) {
