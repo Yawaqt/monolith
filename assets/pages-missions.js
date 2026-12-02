@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612021244';
-import { t, getLang } from './i18n.js?v=202612021244';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612021244';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612021244';
-import qrcode from './qr.js?v=202612021244';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612021244';
+import { db, DEMO } from './db.js?v=202612021258';
+import { t, getLang } from './i18n.js?v=202612021258';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612021258';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612021258';
+import qrcode from './qr.js?v=202612021258';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612021258';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards

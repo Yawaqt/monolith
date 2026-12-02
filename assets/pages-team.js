@@ -1,13 +1,13 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202612021244';
-import { db, DEMO } from './db.js?v=202612021244';
-import { t } from './i18n.js?v=202612021244';
-import { notesFor } from './notify.js?v=202612021244';
-import { liveScore } from './pages-missions.js?v=202612021244';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612021244';
-import { resetHistory } from './pages-history.js?v=202612021244';
-import { showGameDetail } from './pages-missions.js?v=202612021244';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612021244';
+import { CONFIG } from './config.js?v=202612021258';
+import { db, DEMO } from './db.js?v=202612021258';
+import { t } from './i18n.js?v=202612021258';
+import { notesFor } from './notify.js?v=202612021258';
+import { liveScore } from './pages-missions.js?v=202612021258';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612021258';
+import { resetHistory } from './pages-history.js?v=202612021258';
+import { showGameDetail } from './pages-missions.js?v=202612021258';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612021258';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -116,10 +116,15 @@ export function appsCards() {
   const order = a => { const c = appCfg(a.key); return c.sort != null && c.sort !== 0 ? c.sort : 100 + APPS.indexOf(a); };
   // shown: everyone who may use it; apps for signed-in accounts are also shown to visitors (opening one asks to sign in)
   const shown = a => { const m = appMin(a.key); return m !== 'off' && (appOk(a.key) || (m === 'guest' && !state.session)); };
-  const cards = APPS.filter(shown).sort((a, b) => order(a) - order(b)).map(a => { const c = appCfg(a.key); const test = c.test != null && c.key ? c.test : !!a.test;
-    return `<a class="app-card" href="${esc(a.href)}"><div class="app-ico" aria-hidden="true">${ICONS[a.icon] || ICON_LAB}</div><div><h3>${esc(c.title || t(a.title))}${test ? ` <span class="tag">${esc(t('admin_test'))}</span>` : ''}</h3><p>${esc(c.descr || t(a.desc))}</p><span class="btn primary sm">${esc(t('open_app'))}</span></div></a>`; }).join('');
-  return `<div id="mg-invites"></div><div class="apps">${cards}
-    <div class="app-card soon"><div class="app-ico" aria-hidden="true">+</div><div><h3>${esc(t('more_apps'))}</h3><p>${esc(t('more_apps_desc'))}</p></div></div></div>`;
+  const isTest = a => { const c = appCfg(a.key); return c.key ? !!c.test : !!a.test; };
+  const card = a => { const c = appCfg(a.key);
+    return `<a class="app-card" href="${esc(a.href)}"><div class="app-ico" aria-hidden="true">${ICONS[a.icon] || ICON_LAB}</div><div><h3>${esc(c.title || t(a.title))}</h3><p>${esc(c.descr || t(a.desc))}</p><span class="btn primary sm">${esc(t('open_app'))}</span></div></a>`; };
+  const list = APPS.filter(shown).sort((a, b) => order(a) - order(b));
+  const main = list.filter(a => !isTest(a)), beta = list.filter(isTest);
+  // apps still in test sit together in their own "Beta" block (in practice only admins and single members with access see them)
+  return `<div id="mg-invites"></div><div class="apps">${main.map(card).join('')}
+    <div class="app-card soon"><div class="app-ico" aria-hidden="true">+</div><div><h3>${esc(t('more_apps'))}</h3><p>${esc(t('more_apps_desc'))}</p></div></div></div>
+    ${beta.length ? `<section class="apps-beta"><div class="block-head"><h2>Beta <span class="tag">${esc(t('admin_test'))}</span></h2></div><p class="mute small">${esc(t(can('admin') ? 'beta_hint' : 'beta_hint_m'))}</p><div class="apps">${beta.map(card).join('')}</div></section>` : ''}`;
 }
 const ICON_BRUSH = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4l6 6-8 8-6-6z"/><path d="M6 12l-3 3c-1 1 0 3 1 4s3 2 4 1l3-3"/></svg>';
 const ICON_LAB = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6M10 3v6L4 20h16L14 9V3"/></svg>';

@@ -1,26 +1,30 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612021244';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612021244';
-import { t, setLang, getLang } from './i18n.js?v=202612021244';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612021244';
-import * as T from './pages-team.js?v=202612021244';
-import * as A from './pages-analysis.js?v=202612021244';
-import * as P from './pages-public.js?v=202612021244';
-import * as TE from './pages-teams.js?v=202612021244';
-import { FACTIONS } from './data.js?v=202612021244';
-import * as SITE from './pages-site.js?v=202612021244';
-import * as H from './pages-history.js?v=202612021244';
-import * as LG from './pages-legal.js?v=202612021244';
-import * as AP from './pages-apps.js?v=202612021244';
-import * as MS from './pages-missions.js?v=202612021244';
-import * as LB from './pages-listbuilder.js?v=202612021244';
-import * as AG from './pages-agenda.js?v=202612021244';
-import * as N from './pages-news.js?v=202612021244';
-import * as AA from './pages-appsadmin.js?v=202612021244';
-import * as NT from './notify.js?v=202612021244';
-import * as DP from './pages-deploy.js?v=202612021244';
+import { CONFIG } from './config.js?v=202612021258';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612021258';
+import { t, setLang, getLang } from './i18n.js?v=202612021258';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612021258';
+import * as T from './pages-team.js?v=202612021258';
+import * as A from './pages-analysis.js?v=202612021258';
+import * as P from './pages-public.js?v=202612021258';
+import * as TE from './pages-teams.js?v=202612021258';
+import { FACTIONS } from './data.js?v=202612021258';
+import * as SITE from './pages-site.js?v=202612021258';
+import * as H from './pages-history.js?v=202612021258';
+import * as LG from './pages-legal.js?v=202612021258';
+import * as AP from './pages-apps.js?v=202612021258';
+import * as MS from './pages-missions.js?v=202612021258';
+import * as LB from './pages-listbuilder.js?v=202612021258';
+import * as AG from './pages-agenda.js?v=202612021258';
+import * as N from './pages-news.js?v=202612021258';
+import * as AA from './pages-appsadmin.js?v=202612021258';
+import * as NT from './notify.js?v=202612021258';
+import * as DP from './pages-deploy.js?v=202612021258';
 
 // Public pages (top navigation)
+// public menu: five entries; News holds the gallery, Turniere holds upcoming and past (each with tabs on the page)
+const NAV = [['home', 'p_home', ['home']], ['news', 'p_news', ['news', 'gallery']], ['team', 'p_team', ['team']], ['upcoming', 'p_tournaments', ['upcoming', 'results']], ['apps', 'p_apps', ['apps']]];
+const PTABS = { news: [['news', 'tab_reports'], ['gallery', 'p_gallery']], gallery: 'news', upcoming: [['upcoming', 'tab_upcoming'], ['results', 'tab_past']], results: 'upcoming' };
+const navCur = r => (NAV.find(n => n[2].includes(r)) || [])[0];
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
 // Team area (needs an account); grouped for the sub-navigation
 const PORTAL = [
@@ -84,10 +88,10 @@ function header() {
   const acct = !signed ? `<a class="btn primary sm" href="#/login">${esc(t('sign_in'))}</a>`
     : `<a class="btn ${ROUTES[r]?.pub ? 'primary' : 'dark'} sm" href="#/portal">${esc(can('team') ? t('portal') : t('my_account'))}</a>`;
   $('#top').innerHTML = `<div class="top-in"><a class="brand" href="#/home" aria-label="Monolith 40k">${BRAND}</a>
-    <nav class="pubnav" aria-label="Main">${PUBLIC.map(([k, l]) => `<a href="#/${k}"${r === k ? ' aria-current="page"' : ''}>${esc(t(l))}</a>`).join('')}</nav>
+    <nav class="pubnav" aria-label="Main">${NAV.map(([k, l]) => `<a href="#/${k}"${navCur(r) === k ? ' aria-current="page"' : ''}>${esc(t(l))}</a>`).join('')}</nav>
     <div class="top-tools">${igLink('ig')}<div class="lang" role="group" aria-label="${esc(t('language'))}"><button type="button" data-lang="de" aria-pressed="${getLang() === 'de'}">DE</button><button type="button" data-lang="en" aria-pressed="${getLang() === 'en'}">EN</button></div>${NT.bellHtml()}${acct}${signed ? `<button type="button" class="btn ghost sm out-top" data-out>${esc(t('sign_out'))}</button>` : ''}
     <button class="icon menu" id="menuBtn" aria-label="${esc(t('menu'))}" aria-expanded="false">☰</button></div></div>
-    <nav class="mobnav" aria-label="Mobile">${PUBLIC.map(([k, l]) => `<a href="#/${k}">${esc(t(l))}</a>`).join('')}${CONFIG.INSTAGRAM ? `<a href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener">Instagram ↗</a>` : ''}${signed ? `<button type="button" class="mob-out" data-out>${esc(t('sign_out'))}</button>` : ''}<div class="lang mob" role="group" aria-label="${esc(t('language'))}"><button type="button" data-lang="de" aria-pressed="${getLang() === 'de'}">Deutsch</button><button type="button" data-lang="en" aria-pressed="${getLang() === 'en'}">English</button></div></nav>`;
+    <nav class="mobnav" aria-label="Mobile">${NAV.map(([k, l]) => `<a href="#/${k}">${esc(t(l))}</a>`).join('')}${CONFIG.INSTAGRAM ? `<a href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener">Instagram ↗</a>` : ''}${signed ? `<button type="button" class="mob-out" data-out>${esc(t('sign_out'))}</button>` : ''}<div class="lang mob" role="group" aria-label="${esc(t('language'))}"><button type="button" data-lang="de" aria-pressed="${getLang() === 'de'}">Deutsch</button><button type="button" data-lang="en" aria-pressed="${getLang() === 'en'}">English</button></div></nav>`;
   let fab = $('#fab');
   if (!fab) { fab = document.createElement('button'); fab.id = 'fab'; fab.className = 'fab'; fab.type = 'button'; document.body.appendChild(fab); fab.onclick = () => T.quickResult(); }
   fab.innerHTML = `<span aria-hidden="true">+</span> ${esc(t('quick_btn'))}`; fab.hidden = !(signed && can('team')) || r === 'login' || r.startsWith('live/') || r.startsWith('agenda') || r.startsWith('listbuilder') || r.startsWith('game/') || ['score', 'mathhammer', 'pairtrain', 'recipes', 'missions'].includes(r);
@@ -101,8 +105,8 @@ function header() {
   $('.foot-in').innerHTML = `<div class="foot-brand"><a href="#/home" class="lockup" aria-label="Monolith 40k"><img src="assets/logo-mark-light.svg" alt="" width="130" height="250"><span class="wm">MONOLITH</span></a>
       <p>${esc(t('footer_text'))}</p>
       ${CONFIG.INSTAGRAM ? `<a class="foot-ig" href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener">${IG_ICON}<span>@${esc((CONFIG.INSTAGRAM.match(/instagram\.com\/([^/?#]+)/) || [, 'Instagram'])[1])}</span></a>` : ''}</div>
-    <nav class="foot-col" aria-label="${esc(t('f_explore'))}"><h3>${esc(t('f_explore'))}</h3>${PUBLIC.slice(1, 6).map(fl).join('')}</nav>
-    <nav class="foot-col" aria-label="${esc(t('f_more'))}"><h3>${esc(t('f_more'))}</h3>${PUBLIC.slice(6).map(fl).join('')}${fl(['portal', 'portal'])}${fl(['privacy', 'p_privacy'])}</nav>
+    <nav class="foot-col" aria-label="${esc(t('f_explore'))}"><h3>${esc(t('f_explore'))}</h3>${NAV.slice(1, 4).map(fl).join('')}</nav>
+    <nav class="foot-col" aria-label="${esc(t('f_more'))}"><h3>${esc(t('f_more'))}</h3>${NAV.slice(4).map(fl).join('')}${fl(['portal', 'portal'])}${fl(['privacy', 'p_privacy'])}</nav>
     <div class="foot-bottom"><span>© ${new Date().getFullYear()} Monolith 40k · Wien</span><span>${esc(t('footer_note'))}</span></div>`;
 }
 // Phones: a fixed bar at the bottom with the most used places, the result button in the middle and "Mehr" for the rest
@@ -185,7 +189,8 @@ export function render() {
     el.innerHTML = hubTabs(hub, tabs, r); curTab();
     page = $('#hubpage');
   }
-  try { R.fn(page); } catch (e) { console.error(e); el.innerHTML = `<div class="notice bad">${esc(t('error'))}: ${esc(e.message)}</div>`; }
+  try { R.fn(page); const pt = typeof PTABS[r] === 'string' ? PTABS[PTABS[r]] : PTABS[r];
+    if (pt) page.insertAdjacentHTML('afterbegin', `<nav class="ptabs" aria-label="${esc(t(navCur(r) === 'news' ? 'p_news' : 'p_tournaments'))}">${pt.map(([k, l]) => `<a href="#/${k}"${k === r ? ' aria-current="page"' : ''}>${esc(t(l))}</a>`).join('')}</nav>`); } catch (e) { console.error(e); el.innerHTML = `<div class="notice bad">${esc(t('error'))}: ${esc(e.message)}</div>`; }
   document.title = r === 'home' ? (CONFIG.TEAM_NAME || 'Monolith 40k') : `${t(R.label)} · ${CONFIG.TEAM_NAME || 'Monolith'}`;
 }
 state.render = render;
