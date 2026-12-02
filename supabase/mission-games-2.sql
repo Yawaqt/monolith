@@ -70,7 +70,7 @@ end $$;
 -- delete one of my games (not the match history entry)
 create or replace function public.mg_delete(p_token text) returns void
 language sql security definer set search_path = public as $$
-  update public.mission_games set ended = true, updated_at = now() where token = p_token and owner = auth.uid();
+  delete from public.mission_games where token = p_token and owner = auth.uid();
 $$;
 
 revoke all on function public.mg_create(jsonb, uuid, jsonb), public.mg_list(), public.mg_view(bigint), public.mg_set_meta(text, jsonb), public.mg_finish(text, boolean, bigint), public.mg_delete(text) from public;

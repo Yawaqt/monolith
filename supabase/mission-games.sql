@@ -66,7 +66,7 @@ end $$;
 -- end the shared game (owner)
 create or replace function public.mg_end(p_token text) returns void
 language sql security definer set search_path = public as $$
-  update public.mission_games set ended = true, updated_at = now() where token = p_token and owner = auth.uid();
+  delete from public.mission_games where token = p_token and owner = auth.uid();
 $$;
 
 -- games I was invited to (last 12 hours)

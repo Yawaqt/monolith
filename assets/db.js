@@ -1,5 +1,5 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202612021315';
+import { CONFIG } from './config.js?v=202612021325';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news', 'training_seats'];
@@ -178,7 +178,7 @@ const demo = {
       if (name === 'mg_view') { const e = Object.values(all).find(x => x.id === args.p_id); return e ? { id: e.id, state: e.state, meta: e.meta || {}, done: !!e.done, done_at: e.done_at } : null; }
       if (name === 'mg_finish') { if (g) { g.done = args.p_done; g.done_at = args.p_done ? new Date().toISOString() : null; if (args.p_history) g.history_id = args.p_history; g.updated_at = new Date().toISOString(); keep(); return g.id; } return null; }
       if (name === 'mg_set_meta') { if (g) { g.meta = args.p_meta; keep(); } return null; }
-      if (name === 'mg_delete') { if (g) { g.ended = true; keep(); } return null; }
+      if (name === 'mg_delete') { if (g) { delete all[args.p_token]; keep(); } return null; }
       if (name === 'mg_current') { const e = Object.entries(all).filter(([, x]) => x.own && !x.ended).pop(); return e ? e[0] : null; }
       if (name === 'mg_rotate') { if (!g) throw new Error('Spiel nicht gefunden'); const tk = Math.random().toString(36).slice(2, 12); all[tk] = { ...g, guest: null }; delete all[args.p_token]; keep(); return tk; }
       if (name === 'mg_invite') { if (g) { g.guest = args.p_guest; keep(); } return null; }
