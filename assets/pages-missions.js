@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612020936';
-import { t, getLang } from './i18n.js?v=202612020936';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612020936';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612020936';
-import qrcode from './qr.js?v=202612020936';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612020936';
+import { db, DEMO } from './db.js?v=202612021010';
+import { t, getLang } from './i18n.js?v=202612021010';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612021010';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612021010';
+import qrcode from './qr.js?v=202612021010';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612021010';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -62,9 +62,13 @@ async function poll() {
     if (r.state) { const mine = shared(M); const dirty = SH.base != null && J(mine) !== SH.base;
       M = withLocal(dirty ? merge3(JSON.parse(SH.base || '{}'), mine, r.state) : r.state); SH.version = r.version; SH.base = J(r.state); store(M);
       if (dirty) push(); return rerender(); }
-    if (was !== J([SH.online, SH.ended, SH.names])) rerender(true);
-  } catch (e) { if (SH) SH.err = true; }
+    const wasErr = SH.err0; SH.err0 = false;
+    // offline changes that never reached the server: send them now (the 3-way merge in push handles the opponent's changes)
+    if (SH.base != null && J(shared(M)) !== SH.base) push();
+    if (was !== J([SH.online, SH.ended, SH.names]) || wasErr) rerender(true);
+  } catch (e) { if (SH) { const before = SH.err0; SH.err = true; SH.err0 = true; if (!before) rerender(true); } }
 }
+addEventListener('online', () => { if (SH) poll(); });
 function stopPollIfGone() { if (SH && SH.guest && !location.hash.startsWith('#/game/')) stopShare(); else if (SH && !SH.guest && location.hash !== '#/missions' && !location.hash.startsWith('#/game/')) { clearInterval(pollT); pollT = null; } }
 // the owner's game lives on the account: open the current one (or create it) so PC and phone show the same game
 let resuming = false;
@@ -159,7 +163,7 @@ function listView() {
       <b>${esc(a.name || '–')} <span class="mute">${esc(a.army || '')}</span> <span class="num">${tot(a)} : ${tot(b)}</span> ${esc(b.name || '–')} <span class="mute">${esc(b.army || '')}</span></b>
       <small>${esc(g.done ? L(`abgeschlossen ${fmtDate(String(g.done_at).slice(0, 10))}`, `finished ${fmtDate(String(g.done_at).slice(0, 10))}`) : L(`Runde ${st.round || 1} · zuletzt ${fmtDate(String(g.updated_at).slice(0, 10))}`, `round ${st.round || 1} · last ${fmtDate(String(g.updated_at).slice(0, 10))}`))}${g.history_id ? ' · ' + esc(L('in der Match History', 'in match history')) : ''}</small></button></div>`; };
   const open = GAMES.filter(g => !g.done), done = GAMES.filter(g => g.done);
-  return `<div class="ms2 ms2-glv"><header class="ms2-sv-h"><div><span class="ms2-kick">${esc(t('app_missions'))}</span><h2>${esc(L('Meine Spiele', 'My games'))}</h2></div><button type="button" class="btn primary" data-newgame>+ ${esc(L('Neues Spiel', 'New game'))}</button></header>
+  return `<div class="ms2 ms2-glv">${can('team') ? `<a class="ms2-live" href="#/watch"><span class="wt-dot"></span>${esc(L('Live im Team – laufende Spiele und Teamturnier-Stand ansehen', 'Live in the team – watch running games and team tournament scores'))}</a>` : ''}<header class="ms2-sv-h"><div><span class="ms2-kick">${esc(t('app_missions'))}</span><h2>${esc(L('Meine Spiele', 'My games'))}</h2></div><button type="button" class="btn primary" data-newgame>+ ${esc(L('Neues Spiel', 'New game'))}</button></header>
     <section class="ms2-card ms2-gls"><span class="ms2-l">${esc(L('Offen', 'Open'))} · ${open.length}</span>${open.map(sum).join('') || `<p class="mute">${esc(L('Kein offenes Spiel.', 'No open game.'))}</p>`}</section>
     <section class="ms2-card ms2-gls"><button type="button" class="ms2-l ms2-gl-t" data-showdone>${esc(L('Abgeschlossen', 'Finished'))} · ${done.length} ${SHOW_DONE ? '▾' : '▸'}</button>${SHOW_DONE ? done.map(sum).join('') || `<p class="mute">–</p>` : ''}</section></div>`;
 }
@@ -249,7 +253,7 @@ function stopShare() { clearInterval(pollT); clearTimeout(pushT); SH = null; }
 function rerender(statusOnly) {
   if (!curEl || !document.body.contains(curEl)) return;
   const a = document.activeElement; if ((a && curEl.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) || document.querySelector('#modal.on')) { SH && (SH.later = true); return; }
-  if (statusOnly) { const c = curEl.querySelector('.ms2-link'); if (c) c.outerHTML = linkChip(); return; }
+  if (statusOnly) { const c = curEl.querySelector('.ms2-link'); if (c) c.outerHTML = linkChip(); const cl = curEl.querySelector('.ms2-cloud'); if (cl) { cl.classList.toggle('off', !SH || !!SH.err0); cl.textContent = SH && SH.err0 ? L('⚡ Offline – läuft weiter, wird später synchronisiert', '⚡ Offline – keeps going, syncs later') : SH ? L('☁ am Konto gespeichert', '☁ saved to your account') : L('nur auf diesem Gerät', 'this device only'); } return; }
   const y = scrollY; missions(curEl); scrollTo(0, y);
 }
 const shareUrl = t => location.origin + location.pathname + '#/game/' + t;
@@ -262,7 +266,8 @@ function linkChip() {
 const keyName = s => String(s || '').toUpperCase().replace(/[’`]/g, "'").replace(/[^A-Z0-9']+/g, ' ').trim();
 async function texts() {
   if (TX !== undefined) return TX;
-  try { TX = await db.rpc('mission_texts', { p_token: SH ? SH.token : null }); if (Array.isArray(TX)) TX = TX[0] || null; } catch (e) { TX = null; }
+  try { TX = await db.rpc('mission_texts', { p_token: SH ? SH.token : null }); if (Array.isArray(TX)) TX = TX[0] || null; try { if (TX) localStorage.setItem('monolith.missions.tx', JSON.stringify(TX)); } catch (_) {} }
+  catch (e) { try { TX = JSON.parse(localStorage.getItem('monolith.missions.tx')) || null; } catch (_) { TX = null; } } // offline: last loaded texts
   return TX;
 }
 function cardHtml(c) {
@@ -296,7 +301,7 @@ const fixedSum = (s, id) => sum(s.sec.filter(e => e.card === id));
 const usedMs = k => M[k].used + (M.active === k && M.since ? Date.now() - M.since : 0);
 const clockTxt = k => { const left = M.minutes * 60000 - usedMs(k); const s = Math.floor(Math.abs(left) / 1000); return (left < 0 ? '−' : '') + Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 async function keepAwake(on) { try { if (on && 'wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } if (!on && wake) { await wake.release(); wake = null; } } catch (_) {} }
-function setActive(k) { const now = Date.now(); if (M.active && M.since) M[M.active].used += now - M.since; if (M.active) M.last = M.active; M.active = k; M.since = k ? now : null; save(); keepAwake(!!k); }
+function setActive(k) { const now = Date.now(); if (M.active && M.since) M[M.active].used += now - M.since; if (M.active) M.last = M.active; M.active = k; M.since = k ? now : null; save(); keepAwake(!!k || !!M.started); }
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
 function enterFull() { const d = document.documentElement; try { if (fsEl()) return; const f = d.requestFullscreen || d.webkitRequestFullscreen; if (f) { const r = f.call(d, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } } catch (_) {} }
 function exitFull() { try { if (!fsEl()) return; const f = document.exitFullscreen || document.webkitExitFullscreen; if (f) { const r = f.call(document); if (r && r.catch) r.catch(() => {}); } } catch (_) {} }
@@ -396,6 +401,10 @@ async function pickCards(s, title, max) {
 }
 function takeCards(s, ids) { for (const id of ids) { s.deck = s.deck.filter(x => x !== id); if (!s.active.includes(id)) s.active.push(id); } }
 
+// screen stays on while a game is open (not only while a clock runs); re-taken when the tab comes back, released when leaving the tracker
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && M && M.started && /^#\/(missions|game\/)/.test(location.hash)) { wake = null; keepAwake(true); } });
+addEventListener('hashchange', () => { if (!/^#\/(missions|game\/)/.test(location.hash)) keepAwake(false); });
+
 const bar = (v, max) => `<span class="ms2-bar"><i style="width:${Math.min(100, Math.round(v / max * 100))}%"></i></span>`;
 export async function missions(el, opts) {
   if (opts && opts.token) { // opponent (or owner) opened a shared game link
@@ -491,14 +500,14 @@ export async function missions(el, opts) {
         ${s.painted ? `<span class="ms2-painted">${esc(L('Bemalt', 'Painted'))} <b>+10</b></span>` : ''}</section></div>`; };
   const trow = s => `<tr><td><b>${esc(s.name || '–')}</b></td>${[1, 2, 3, 4, 5].map(n => `<td class="r num${r === n ? ' cur' : ''}">${Math.min(P_ROUND, primRound(s, n))}<span class="mute">+</span>${Math.min(S_ROUND, secRound(s, n))}</td>`).join('')}<td class="r num">${sum(s.prim.filter(e => e.end))}</td><td class="r num"><b>${total(s)}</b></td></tr>`;
   const eyebrow = `<datalist id="factions">${FACTIONS.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
-    <p class="eyebrow ms2-eyebrow">${SH && SH.guest ? `${esc(t('app_missions'))} · ${esc(L('Geteiltes Spiel', 'Shared game'))}${SH.names && SH.names.a ? ` ${esc(L('von', 'by'))} ${esc(SH.names.a)}` : ''}` : `<a href="#/apps">← ${esc(t('p_apps'))}</a> · ${esc(t('app_missions'))} <span class="tag">Beta</span> ${LIST ? '' : `<span class="ms2-cloud${SH && !SH.err ? '' : ' off'}">${esc(SH && !SH.err ? L('☁ am Konto gespeichert', '☁ saved to your account') : L('nur auf diesem Gerät', 'this device only'))}</span>`}`}</p>
+    <p class="eyebrow ms2-eyebrow">${SH && SH.guest ? `${esc(t('app_missions'))} · ${esc(L('Geteiltes Spiel', 'Shared game'))}${SH.names && SH.names.a ? ` ${esc(L('von', 'by'))} ${esc(SH.names.a)}` : ''}` : `<a href="#/apps">← ${esc(t('p_apps'))}</a> · ${esc(t('app_missions'))} <span class="tag">Beta</span> ${LIST ? '' : `<span class="ms2-cloud${SH && !SH.err0 ? '' : ' off'}">${esc(SH && SH.err0 ? L('⚡ Offline – läuft weiter, wird später synchronisiert', '⚡ Offline – keeps going, syncs later') : SH ? L('☁ am Konto gespeichert', '☁ saved to your account') : L('nur auf diesem Gerät', 'this device only'))}</span>`}`}</p>
     ${SH && SH.guest ? '' : `<div class="ms2-gbar"><button type="button" class="ms2-games main" data-games><span>☰ ${esc(L('Meine Spiele', 'My games'))}</span>${GAMES && GAMES.filter(g => !g.done).length > 1 ? `<i>${GAMES.filter(g => !g.done).length} ${esc(L('offen', 'open'))}</i>` : ''}</button>${LIST ? '' : `<button type="button" class="ms2-games" data-newgame>+ ${esc(L('Neues Spiel', 'New game'))}</button>`}${!LIST && M.meta && M.meta.kind ? `<span class="ms2-meta">${esc(metaLine(M.meta))}</span>` : ''}</div>`}`;
   if (LIST && !(SH && SH.guest)) { M.big = false; document.body.classList.remove('sc-big-on'); el.innerHTML = eyebrow + listView(); }
   else if (!M.started || M.setup) { M.big = false; document.body.classList.remove('sc-big-on'); el.innerHTML = eyebrow + setupView(); }
   else el.innerHTML = `${eyebrow}
     <div class="ms2">
     <div class="ms2-top"><div class="ms2-clocks">${clock('a')}<div class="ms2-mid"><button type="button" class="ms2-ctl" data-pause aria-label="Pause">${M.active ? '❚❚' : '▶'}</button><button type="button" class="ms2-ctl" data-big aria-label="${esc(L('Große Schachuhr', 'Big chess clock'))}">${BIG}</button></div>${clock('b')}</div>
-      <div class="ms2-nav">${linkChip()}${M.layout && lays().length ? `<button type="button" class="ms2-logb" data-terrain>📐 Terrain</button>` : ''}<button type="button" class="ms2-logb" data-log>${esc(L('Log', 'Log'))}${unseen() ? `<i>${unseen()}</i>` : ''}</button><div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
+      <div class="ms2-nav">${linkChip()}${M.gid && !(SH && SH.guest) ? `<button type="button" class="ms2-logb" data-watchlink title="${esc(L('Zuschauer-Link fürs Team kopieren', 'Copy the spectator link for the team'))}">👁</button>` : ''}${M.layout && lays().length ? `<button type="button" class="ms2-logb" data-terrain>📐 Terrain</button>` : ''}<button type="button" class="ms2-logb" data-log>${esc(L('Log', 'Log'))}${unseen() ? `<i>${unseen()}</i>` : ''}</button><div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
         <div class="ms2-round"><button type="button" data-rstep="-1" aria-label="${esc(L('Vorige Runde', 'Previous round'))}"${r <= 1 ? ' disabled' : ''}>‹</button><b>${esc(L('Runde', 'Round'))} ${r}</b><button type="button" data-rstep="1" aria-label="${esc(L('Nächste Runde', 'Next round'))}"${r >= 5 ? ' disabled' : ''}>›</button></div></div></div>
     ${confBanner()}<div class="ms2-panels">${panel('a')}${panel('b')}</div>
     <section class="ms2-card ms2-game"><div class="scroll"><table class="compact-stat"><thead><tr><th></th>${[1, 2, 3, 4, 5].map(n => `<th class="r${r === n ? ' cur' : ''}">R${n}</th>`).join('')}<th class="r">${esc(L('Ende', 'End'))}</th><th class="r">Σ</th></tr></thead><tbody>${trow(M.a)}${trow(M.b)}</tbody></table></div>
@@ -512,6 +521,7 @@ export async function missions(el, opts) {
   tick = setInterval(refresh, 500); refresh(); if (M.active) keepAwake(true);
   const counts = {};
   const keepY = () => { const y = scrollY; missions(el); scrollTo(0, y); };
+  keepAwake(!LIST && !!M.started);
   el.onclick = async e => {
     const q = s => e.target.closest(s);
     const c = q('[data-clock]'); if (c) { const k = c.dataset.clock; const nk = M.active === k ? other(k) : k; setActive(nk); M.view = nk; save(); if (navigator.vibrate) navigator.vibrate(30); return keepY(); }
@@ -522,6 +532,9 @@ export async function missions(el, opts) {
     if (q('[data-setup]')) { setActive(null); M.setup = true; save(); missions(el); return scrollTo(0, 0); }
     const inf = q('[data-info]'); if (inf) { const [k, ...n] = inf.dataset.info.split('|'); return showCard(k, n.join('|')); }
     if (q('[data-share]')) return shareDialog(el);
+    if (q('[data-watchlink]')) { const url = location.origin + location.pathname + '#/watch/' + M.gid;
+      try { await navigator.clipboard.writeText(url); toast(L('Zuschauer-Link kopiert – Teammitglieder sehen das Spiel live (nur lesen).', 'Spectator link copied – team members can watch live (read-only).')); }
+      catch (_) { modal(L('Zuschauer-Link', 'Spectator link'), `<input readonly value="${esc(url)}" onclick="this.select()">`, { submit: L('Schließen', 'Close'), single: true }); } return; }
     const cf = q('[data-conf]'); if (cf) { const [rr, sd, here] = cf.dataset.conf.split('|'); confirmRound(+rr, sd, !!here); save(); return keepY(); }
     const dc2 = q('[data-dec]'); if (dc2) { const [rr, acc, sd, here] = dc2.dataset.dec.split('|'); if (acc === '0' && ((M.req || {})[rr] || {}).by !== meSide() && !(await modal(L('Änderung ablehnen', 'Reject change'), `<p>${esc(L(`Runde ${rr} wird auf den bestätigten Stand zurückgesetzt.`, `Round ${rr} is reset to the confirmed score.`))}</p>`, { submit: L('Ablehnen', 'Reject'), danger: true }))) return; decide(rr, acc === '1', sd, !!here); save(); return keepY(); }
     if (q('[data-log]')) { await logDialog(); return keepY(); }
@@ -529,7 +542,7 @@ export async function missions(el, opts) {
     if (q('[data-terrain]')) return terrainDialog();
     if (q('[data-pause]')) { setActive(M.active ? null : (M.last || 'a')); return keepY(); }
     if (q('[data-big]')) { M.big = true; save(); enterFull(); keepAwake(true); return missions(el); }
-    if (q('[data-small]')) { M.big = false; save(); exitFull(); if (!M.active) keepAwake(false); return missions(el); }
+    if (q('[data-small]')) { M.big = false; save(); exitFull(); if (!M.active && !M.started) keepAwake(false); return missions(el); }
     const vw = q('[data-view]'); if (vw) { M.view = vw.dataset.view; save(); return keepY(); }
     const rs = q('[data-rstep]'); if (rs) { const from = M.round; const to = Math.max(1, Math.min(5, from + +rs.dataset.rstep)); if (to === from) return;
       if (to > from && to <= (M.maxRound || 1)) { M.round = to; addLog('nav', L(`Weiter zu Runde ${to} – Stand jetzt ${nm('a')} ${cumAfter(M.a, from)} : ${cumAfter(M.b, from)} ${nm('b')} nach Runde ${from}`, `On to round ${to} – score now ${nm('a')} ${cumAfter(M.a, from)} : ${cumAfter(M.b, from)} ${nm('b')} after round ${from}`)); }
@@ -650,4 +663,52 @@ async function saveGame() {
   const note = [b.name && b.name !== L('Gegner', 'Opponent') ? `vs ${b.name}` : '', pm ? `${pm}` : '', open.length ? L(`nicht vollständig bestätigt (Runde ${open.join(', ')})`, `not fully confirmed (round ${open.join(', ')})`) : ''].filter(Boolean).join(' · ') || null;
   try { await db.insert('personal_games', { played_on: today, army: a.army, opp_army: b.army, my_score: total(a), opp_score: total(b), kind: 'Casual', event: null, notes: note, ...(DEMO ? { user_id: 'demo-user' } : {}) });
     toast(L('In Match History gespeichert', 'Saved to match history')); } catch (err) { toast(t('error') + ': ' + err.message, true); }
+}
+
+// ================= spectators (team only, read-only): one game live, or every running game of the team with team tournament rounds summed up
+let watchT = null;
+const ago = ts => { const s = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 1000)); return s < 60 ? L(`vor ${s} s`, `${s}s ago`) : s < 3600 ? L(`vor ${Math.round(s / 60)} min`, `${Math.round(s / 60)} min ago`) : L(`vor ${Math.round(s / 3600)} h`, `${Math.round(s / 3600)} h ago`); };
+function withM(st, fn) { const keep = M; M = { ...fresh(), ...st }; try { return fn(); } finally { M = keep; } }
+const liveTotals = st => withM(st, () => [total(M.a), total(M.b)]);
+const liveClocks = st => withM(st, () => (M.minutes ? [clockTxt('a'), clockTxt('b'), M.active] : null));
+function gpOf(a, b) { const d = a - b, x = Math.abs(d); const w = x <= 5 ? 10 : Math.min(20, 10 + Math.ceil((x - 5) / 5)); return d >= 0 ? [w, 20 - w] : [20 - w, w]; }
+export async function watch(el, id) {
+  clearInterval(watchT);
+  const head = `<p class="eyebrow"><a href="#/watch">👁 ${esc(L('Live', 'Live'))}</a>${id ? '' : ''} · ${esc(L('nur lesen, für das Team', 'read-only, for the team'))}</p>`;
+  const tick = async () => {
+    if (!document.body.contains(el)) return clearInterval(watchT);
+    if (id ? !location.hash.startsWith('#/watch/' + id) : location.hash !== '#/watch') return clearInterval(watchT);
+    let html;
+    try { html = id ? await one(+id) : await all(); } catch (e) { html = `<p class="err">${esc(e.message)}</p>`; }
+    const y = scrollY; el.innerHTML = head + html; scrollTo(0, y);
+  };
+  el.innerHTML = head + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
+  await tick(); watchT = setInterval(tick, id ? 4000 : 8000);
+}
+async function one(id) {
+  const g = await db.rpc('mg_watch', { p_id: id });
+  if (!g) return `<div class="empty">${esc(L('Dieses Spiel ist nicht (mehr) sichtbar.', 'This game is not visible (any more).'))}</div>`;
+  const st = g.state || {}; const [ta, tb] = liveTotals(st); const ck = !g.done && liveClocks(st);
+  return `<div class="wt-one"><header class="wt-h"><div><span class="ms2-kick">${esc(g.owner_name || '')}${g.meta && g.meta.kind ? ' · ' + esc(metaLine(g.meta)) : ''}</span>
+      <h1 class="wt-score"><span>${esc((st.a || {}).name || '–')}</span><b class="num">${ta} : ${tb}</b><span>${esc((st.b || {}).name || '–')}</span></h1>
+      <p class="mute small">${g.done ? esc(L('Beendet', 'Finished')) : `<span class="wt-dot"></span>${esc(L(`Runde ${st.round || 1}`, `Round ${st.round || 1}`))}`} · ${esc(L('aktualisiert', 'updated'))} ${esc(ago(g.updated_at))}</p></div>
+      ${ck ? `<div class="wt-clk"><span class="${ck[2] === 'a' ? 'on' : ''}">${esc(ck[0])}</span><span class="${ck[2] === 'b' ? 'on' : ''}">${esc(ck[1])}</span></div>` : ''}</header>
+    ${gameDetailHtml(st, g.meta)}</div>`;
+}
+async function all() {
+  const rows = (await db.rpc('mg_live')) || [];
+  if (!rows.length) return `<div class="empty">${esc(L('Gerade läuft kein Spiel im Team.', 'No team game running right now.'))}</div>`;
+  const card = g => { const st = g.state || {}; const [ta, tb] = liveTotals(st);
+    return `<a class="wt-card${g.done ? ' done' : ''}" href="#/watch/${g.id}"><span class="wt-k">${g.done ? esc(L('Beendet', 'Finished')) : `<span class="wt-dot"></span>${esc(L(`Runde ${st.round || 1}`, `Round ${st.round || 1}`))}`} · ${esc(g.owner_name || '')}</span>
+      <b><span>${esc((st.a || {}).army || (st.a || {}).name || '–')}</span><span class="num">${ta} : ${tb}</span><span>${esc((st.b || {}).army || (st.b || {}).name || '–')}</span></b>
+      <small class="mute">${esc(metaLine(g.meta) || kindName('Casual'))} · ${esc(ago(g.updated_at))}</small></a>`; };
+  const rounds = new Map(), rest = [];
+  for (const g of rows) { const m = g.meta || {}; if (m.kind === 'Team Tournament' && m.tround_id != null) { const k = m.tround_id; if (!rounds.has(k)) rounds.set(k, []); rounds.get(k).push(g); } else rest.push(g); }
+  const roundHtml = ([k, gs]) => { let us = 0, them = 0; const m = gs[0].meta || {};
+    for (const g of gs) { const [a, b] = liveTotals(g.state || {}); const p = gpOf(a, b); us += p[0]; them += p[1]; }
+    return `<section class="wt-round"><header><div><span class="ms2-kick">${esc(L('Teamturnier', 'Team tournament'))}</span><h2>${esc(m.title || '')}${m.round ? ' · ' + esc(L(`Runde ${m.round}`, `Round ${m.round}`)) : ''}${m.opp_team ? ' · vs ' + esc(m.opp_team) : ''}</h2></div>
+      <div class="wt-team"><b class="num">${us} : ${them}</b><small>${esc(L(`${gs.length} Tische · Stand nach Punktdifferenz (live)`, `${gs.length} tables · by point difference (live)`))}</small></div></header>
+      <div class="wt-grid">${gs.sort((a, b) => ((a.meta || {}).slot ?? 99) - ((b.meta || {}).slot ?? 99)).map(card).join('')}</div></section>`; };
+  return `<h1>${esc(L('Live im Team', 'Live in the team'))}</h1><p class="intro">${esc(L('Laufende Spiele der Teammitglieder – tippe auf ein Spiel für Punkte pro Runde, Karten und Log.', 'Running games of team members – tap a game for points per round, cards and log.'))}</p>
+    ${[...rounds].map(roundHtml).join('')}${rest.length ? `<section class="wt-round"><div class="wt-grid">${rest.map(card).join('')}</div></section>` : ''}`;
 }

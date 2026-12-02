@@ -1,5 +1,5 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202612020936';
+import { CONFIG } from './config.js?v=202612021010';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news', 'training_seats'];
@@ -168,6 +168,8 @@ const demo = {
       if (name === 'mg_pull') { if (!g) return { missing: true }; if (args.p_side) g['seen_' + args.p_side] = now; keep(); return { version: g.version, ended: g.ended, state: g.version > (args.p_since || 0) ? g.state : null, online_a: now - (g.seen_a || 0) < 12000, online_b: now - (g.seen_b || 0) < 12000, owner_name: 'Miki', guest_name: g.guest ? 'David' : null, is_owner: args.p_side === 'a' }; }
       if (name === 'mg_push') { if (!g) return { ok: false, missing: true }; if (g.version !== args.p_base || g.ended) return { ok: false, version: g.version, state: g.state, ended: g.ended }; g.state = args.p_state; g.version++; g.updated_at = new Date().toISOString(); keep(); return { ok: true, version: g.version }; }
       if (name === 'mg_list') { let i = 0; return Object.entries(all).filter(([, x]) => x.own && !x.ended).map(([token, x]) => ({ id: x.id || ++i, token, state: x.state, meta: x.meta || {}, done: !!x.done, done_at: x.done_at || null, history_id: x.history_id || null, created_at: x.created_at || new Date().toISOString(), updated_at: x.updated_at || new Date().toISOString() })).sort((a, b) => (a.done - b.done) || b.updated_at.localeCompare(a.updated_at)); }
+      if (name === 'mg_live') return Object.values(all).filter(e => e.state && e.state.started && !e.deleted).map(e => ({ id: e.id, owner_name: 'Miki', state: e.state, meta: e.meta || {}, done: !!e.done, done_at: e.done_at, updated_at: e.updated_at || new Date().toISOString() }));
+      if (name === 'mg_watch') { const e = Object.values(all).find(x => x.id === args.p_id); return e ? { id: e.id, owner_name: 'Miki', state: e.state, meta: e.meta || {}, done: !!e.done, done_at: e.done_at, updated_at: e.updated_at || new Date().toISOString() } : null; }
       if (name === 'mg_view') { const e = Object.values(all).find(x => x.id === args.p_id); return e ? { id: e.id, state: e.state, meta: e.meta || {}, done: !!e.done, done_at: e.done_at } : null; }
       if (name === 'mg_finish') { if (g) { g.done = args.p_done; g.done_at = args.p_done ? new Date().toISOString() : null; if (args.p_history) g.history_id = args.p_history; g.updated_at = new Date().toISOString(); keep(); return g.id; } return null; }
       if (name === 'mg_set_meta') { if (g) { g.meta = args.p_meta; keep(); } return null; }
