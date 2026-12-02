@@ -1,13 +1,16 @@
 // Deployment planner (admins, in test): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { db, DEMO } from './db.js?v=202612021010';
-import { getLang } from './i18n.js?v=202612021010';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612021010';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612021010';
+import { db, DEMO } from './db.js?v=202612021025';
+import { getLang } from './i18n.js?v=202612021025';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612021025';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612021025';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
+// below the board: an area for units that are not on the table (strategic reserves, deep strike, embarked in a transport)
+const OFF = H + 3, OH = 15, HT = OFF + OH; const FIT = [-1, -1, W + 2, HT + 2];
+const onBoard = m => m.y <= H + 0.5;
 const DISP = ['Take and Hold', 'Purge the Foe', 'Disruption', 'Reconnaissance', 'Priority Assets'];
 const slug = s => String(s).toLowerCase().replace(/\s+/g, '-');
 const SIDE = { a: { col: '#1D9E75', ink: '#0b4d39', name: () => L('Ich', 'Me') }, b: { col: '#c0392b', ink: '#6e1c13', name: () => L('Gegner', 'Opponent') } };
@@ -23,14 +26,14 @@ let S = { sel: null, mode: 'move', unitDrag: true, ruler: [], place: null, vb: n
 let PLANS = null; // saved plans of this account (list for the save panel)
 let el0 = null;
 
-const fresh = () => ({ name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [],
-  show: { obj: true, ter: true, move: true, threat: false, aura: false, los: false }, aura: 6 });
+const fresh = () => ({ name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [], steps: [], step: -1,
+  show: { obj: true, ter: true, move: true, threat: false, aura: false, los: false, deny: false, names: true }, aura: 6 });
 
 export async function deploy(el) {
   el0 = el; el.innerHTML = head() + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
   try { D = await json('assets/data/kdc/deploy.json'); } catch (e) { el.innerHTML = head() + `<p class="err">${esc(e.message)}</p>`; return; }
-  if (!P) { try { P = JSON.parse(localStorage.getItem('monolith.deploy.v1')) || fresh(); } catch { P = fresh(); } PLAN = P._plan || null; }
-  S.vb = S.vb || [-1, -1, W + 2, H + 2];
+  if (!P) { try { P = JSON.parse(localStorage.getItem('monolith.deploy.v1')) || fresh(); } catch { P = fresh(); } P = { ...fresh(), ...P, show: { ...fresh().show, ...(P.show || {}) } }; PLAN = P._plan || null; }
+  S.vb = S.vb || FIT.slice();
   draw();
 }
 const head = () => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${esc(L('Deployment-Planer', 'Deployment planner'))} <span class="tag">${esc(L('Test · nur Admins', 'Test · admins only'))}</span></p>`;
@@ -64,7 +67,7 @@ function edge(m, dx, dy) {
 const maxR = m => { const s = shapeOf(m); return s.k === 'c' ? s.r : s.k === 'e' ? Math.max(s.a, s.b) : Math.max(...s.pts.map(([x, y]) => Math.hypot(x, y))); };
 // coherency (11th edition): every model within 2″ of at least one other model of its unit, and every model within 9″ of every other one
 function coherency(u) {
-  const ms = u.models.filter(m => m.on); const bad = new Set(); if (ms.length < 2) return { ok: true, bad };
+  const ms = u.models.filter(m => m.on && onBoard(m)); const bad = new Set(); if (ms.length < 2) return { ok: true, bad };
   const d = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y; return Math.max(0, Math.hypot(dx, dy) - edge(a, dx, dy) - edge(b, -dx, -dy)); };
   // too far apart: mark the models that are far from the most others (the stragglers), not the whole unit
   const farN = new Map();
@@ -101,9 +104,18 @@ function board() {
   const ter = lay && P.show.ter ? lay.pieces.map(pc => pc.t === 'a' ? poly(pc.v, 'class="dp-area"') : (pc.w.length ? pc.w.map(w => `<polyline points="${w.p.map(x => x.join(',')).join(' ')}" class="dp-wall ${pc.c}" stroke-width="${w.th}"/>`).join('') : poly(pc.v, `class="dp-feat ${pc.c}"`))).join('') : '';
   const obj = lay && P.show.obj ? lay.obj.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${3 + 20 / MM}" class="dp-ocr"/><circle cx="${x}" cy="${y}" r="${20 / MM}" class="dp-obj"/>`).join('') : '';
   // rings of the selected unit (drawn per model inside one group, so overlaps don't add up)
-  const ring = (add, cls) => sel ? `<g class="${cls}">${sel.models.filter(m => m.on).map(m => `<circle cx="${m.x}" cy="${m.y}" r="${maxR(m) + add}"/>`).join('')}</g>` : '';
-  const rings = sel ? [P.show.threat ? ring(sel.M + 12, 'dp-r threat') : '', P.show.move ? ring(sel.M, 'dp-r move') : '', P.show.aura && P.aura > 0 ? ring(+P.aura, 'dp-r aura') : ''].join('') : '';
-  const losFrom = sel && P.show.los ? (sel.models.find(m => m.id === S.sel.m && m.on) || sel.models.find(m => m.on)) : null;
+  const live = u => u.models.filter(m => m.on && onBoard(m));
+  const ring = (add, cls, u = sel) => u ? `<g class="${cls}">${live(u).map(m => `<circle cx="${m.x}" cy="${m.y}" r="${maxR(m) + add}"/>`).join('')}</g>` : '';
+  const wr = sel ? (sel.wr || []).filter(w => (sel.wsel || []).includes(w[0])) : [];
+  const rings = sel ? [...wr.map(w => ring(w[1], 'dp-r wpn')), P.show.threat ? ring(sel.M + 12, 'dp-r threat') : '', P.show.move ? ring(sel.M, 'dp-r move') : '', P.show.aura && P.aura > 0 ? ring(+P.aura, 'dp-r aura') : ''].join('') : '';
+  // 8″ around the other side's models: where reserves (deep strike) may not be set up
+  const denySide = sel ? (sel.side === 'a' ? 'b' : 'a') : 'b';
+  const deny = P.show.deny ? `<g class="dp-r deny">${P.units.filter(u => u.side === denySide).flatMap(u => live(u).map(m => `<circle cx="${m.x}" cy="${m.y}" r="${maxR(m) + 8}"/>`)).join('')}</g>` : '';
+  const losFrom = sel && P.show.los ? (live(sel).find(m => m.id === S.sel.m) || live(sel)[0]) : null;
+  const names = P.show.names ? P.units.map(u => { const ms = u.models.filter(m => m.on); if (!ms.length) return ''; const x = ms.reduce((a, m) => a + m.x, 0) / ms.length, y = Math.min(...ms.map(m => m.y - maxR(m)));
+    return `<text x="${x}" y="${y - 0.35}" class="dp-name-t" fill="${SIDE[u.side].ink}">${esc(u.name.length > 22 ? u.name.slice(0, 21) + '…' : u.name)}</text>`; }).join('') : '';
+  const offArea = `<g class="dp-off"><rect x="0" y="${OFF}" width="${W / 2 - 1}" height="${OH}" rx=".6"/><rect x="${W / 2 + 1}" y="${OFF}" width="${W / 2 - 1}" height="${OH}" rx=".6"/>
+    <text x="0.8" y="${OFF + 1.4}" class="dp-off-t">${esc(L('Reserven / Deep Strike', 'Reserves / deep strike'))}</text><text x="${W / 2 + 1.8}" y="${OFF + 1.4}" class="dp-off-t">${esc(L('In Transportern', 'Embarked in transports'))}</text></g>`;
   const models = P.units.map(u => { const co = coherency(u);
     return `<g data-u="${u.uid}" class="dp-unit${S.sel?.u === u.uid ? ' sel' : ''}">${u.models.filter(m => m.on).map(m => `<g data-m="${m.id}" transform="translate(${m.x} ${m.y}) rotate(${m.rot || 0})">${shapeSvg(m, `fill="${SIDE[u.side].col}" class="dp-base${S.sel?.m === m.id ? ' cur' : ''}${co.bad.has(m.id) ? ' incoh' : ''}"`)}</g>`).join('')}</g>`; }).join('');
   const r = S.ruler; let rul = '';
@@ -114,10 +126,10 @@ function board() {
       rul = `<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" class="dp-rul"/><g transform="translate(${(p1[0] + p2[0]) / 2} ${(p1[1] + p2[1]) / 2})"><rect x="-2.3" y="-1.05" width="4.6" height="1.6" rx=".4" class="dp-rlb"/><text y=".2" class="dp-rlt">${(Math.round(d * 10) / 10).toFixed(1)}″</text></g>`;
     } else if (pts.length === 1) rul = `<circle cx="${pts[0].x}" cy="${pts[0].y}" r=".35" class="dp-rp"/>`; }
   const grid = [...Array(W + 1).keys()].filter(i => i % 6 === 0).map(i => `<line x1="${i}" y1="0" x2="${i}" y2="${H}" class="dp-grid"/>`).join('') + [...Array(H + 1).keys()].filter(i => i % 6 === 0 || i === 22).map(i => `<line x1="0" y1="${i}" x2="${W}" y2="${i}" class="dp-grid${i === 22 ? ' mid' : ''}"/>`).join('');
-  const place = S.place ? `<rect x="0" y="0" width="${W}" height="${H}" class="dp-placehint"/>` : '';
-  return `<svg class="dp-svg" viewBox="${S.vb.join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L('Spielfeld 60 × 44 Zoll', 'Board 60 × 44 inches'))}">
+  const place = S.place ? `<rect x="0" y="0" width="${W}" height="${HT}" class="dp-placehint"/>` : '';
+  return `<svg class="dp-svg" viewBox="${S.vb.join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L('Spielfeld 60 × 44 Zoll mit Reservebereich', 'Board 60 × 44 inches with reserve area'))}">
     <defs><clipPath id="dpclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
-    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${obj}<g clip-path="url(#dpclip)">${losFrom ? shadows(losFrom) : ''}${rings}</g>${models}${rul}${place}
+    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${obj}<g clip-path="url(#dpclip)">${losFrom ? shadows(losFrom) : ''}${deny}${rings}</g>${offArea}${models}${names}${rul}${place}
     <rect x="0" y="0" width="${W}" height="${H}" class="dp-edge"/></svg>`;
 }
 
@@ -147,12 +159,16 @@ function draw() {
         ${sel ? `<span class="dp-rot"><button type="button" class="icon" data-rot="-15" aria-label="${esc(L('Drehen', 'Rotate'))} −15°">⟲</button><button type="button" class="icon" data-rot="15" aria-label="${esc(L('Drehen', 'Rotate'))} +15°">⟳</button></span>` : ''}
       </div>
       <div class="dp-stage" data-stage>${board()}</div>
+      ${stepsHtml()}
       <p class="mute small dp-hint">${esc(S.place ? L('Tippe aufs Feld, wo die Einheit stehen soll.', 'Tap the board where the unit should go.') : S.mode === 'ruler' ? L('Zwei Modelle (oder Punkte) antippen – gemessen wird von Base-Kante zu Base-Kante.', 'Tap two models (or points) – measured base edge to base edge.') : L('Oben wählen, ob ein einzelnes Modell oder die ganze Einheit gezogen wird (mit gedrückter Umschalttaste umgekehrt). Leere Fläche ziehen = verschieben, Mausrad oder zwei Finger = Zoom.', 'Choose above whether a single model or the whole unit is dragged (hold Shift for the other). Drag empty space to pan, mouse wheel or two fingers to zoom.'))}</p>
     </div>
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
-        ${[['ter', L('Gelände', 'Terrain')], ['obj', L('Missionsziele (3″)', 'Objectives (3″)')], ['move', L('Bewegung (M)', 'Movement (M)')], ['threat', L('Bedrohung (M + 12″ Angriff)', 'Threat (M + 12″ charge)')], ['aura', L('Aura', 'Aura')], ['los', L('Sichtlinie (vereinfacht)', 'Line of sight (simplified)')]].map(([k, l]) => `<label class="lb-chk dp-chk"><input type="checkbox" data-show="${k}"${P.show[k] ? ' checked' : ''}><span>${esc(l)}</span></label>${k === 'aura' ? `<span class="dp-aurab"><input type="number" class="dp-aura" data-aura min="1" max="24" value="${P.aura}" aria-label="${esc(L('Aura in Zoll', 'Aura in inches'))}">″</span>` : ''}`).join('')}
+        ${[['ter', L('Gelände', 'Terrain')], ['obj', L('Missionsziele (3″)', 'Objectives (3″)')], ['names', L('Namen am Feld', 'Names on the board')], ['deny', L('Sperrzone 8″ um den Gegner', '8″ exclusion zone around the enemy')], ['move', L('Bewegung (M)', 'Movement (M)')], ['threat', L('Bedrohung (M + 12″ Angriff)', 'Threat (M + 12″ charge)')], ['aura', L('Aura', 'Aura')], ['los', L('Sichtlinie (vereinfacht)', 'Line of sight (simplified)')]].map(([k, l]) => `<label class="lb-chk dp-chk"><input type="checkbox" data-show="${k}"${P.show[k] ? ' checked' : ''}><span>${esc(l)}</span></label>${k === 'aura' ? `<span class="dp-aurab"><input type="number" class="dp-aura" data-aura min="1" max="24" value="${P.aura}" aria-label="${esc(L('Aura in Zoll', 'Aura in inches'))}">″</span>` : ''}`).join('')}
         <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: Footprints und dichte Wände blockieren – außer dem Footprint, auf dem das Modell steht. Ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: footprints and dense walls block – except the footprint the model stands on. No heights.'))}</p></section>
+      ${sel ? `<section class="dp-card dp-selc"><h3>${esc(sel.name)}</h3>
+        ${(sel.wr || []).length ? `<span class="lbl">${esc(L('Waffenreichweiten', 'Weapon ranges'))}</span>${sel.wr.map(w => `<label class="lb-chk dp-chk"><input type="checkbox" data-wr="${esc(w[0])}"${(sel.wsel || []).includes(w[0]) ? ' checked' : ''}><span>${esc(w[0])} <b>${w[1]}″</b></span></label>`).join('')}` : `<p class="mute small">${esc(L('Keine Fernkampfwaffen.', 'No ranged weapons.'))}</p>`}
+        <div class="dp-offb"><button type="button" class="btn ghost sm" data-res="0">${esc(L('In Reserve', 'To reserves'))}</button><button type="button" class="btn ghost sm" data-res="1">${esc(L('In Transporter', 'Embark'))}</button></div></section>` : ''}
       <section class="dp-card">${tray('a')}${tray('b')}</section>
       <section class="dp-card"><h3>${esc(L('Speichern', 'Save'))}</h3><div class="dp-save"><button type="button" class="btn primary sm" data-save>${esc(PLAN ? L('Speichern', 'Save') : L('Am Konto speichern', 'Save to account'))}</button>${PLAN ? `<button type="button" class="btn ghost sm" data-saveas>${esc(L('Als neue speichern', 'Save as new'))}</button>` : ''}<button type="button" class="btn ghost sm" data-jpg>${esc(L('Als JPEG', 'As JPEG'))}</button><button type="button" class="btn ghost sm" data-new>${esc(L('Neu', 'New'))}</button></div>
         ${PLAN ? `<p class="mute small">${esc(L('Geöffnet', 'Open'))}: „${esc(PLAN.name)}“</p>` : ''}${plansHtml()}</section>
@@ -199,7 +215,7 @@ function bindBoard() {
   });
   const end = () => { if (!drag) return; const d = drag; drag = null;
     if (d.kind !== 'pan' && d.moved && d.d) { const [dx, dy] = d.d; const list = d.kind === 'unit' ? d.u.models.filter(m => m.on) : [d.m];
-      for (const m of list) { m.x = Math.min(W, Math.max(0, m.x + dx)); m.y = Math.min(H, Math.max(0, m.y + dy)); } keep(); }
+      for (const m of list) { m.x = Math.min(W, Math.max(0, m.x + dx)); m.y = Math.min(HT, Math.max(0, m.y + dy)); } keep(); }
     if (d.kind === 'pan' && !d.moved) { S.sel = null; }
     if (d.kind === 'pan') redrawBoard(); else draw(); };
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
@@ -216,8 +232,41 @@ function placeUnit(id, pt) {
   const u = P.units.find(x => x.uid === id); if (!u) return; const ms = u.models; const per = Math.max(1, Math.ceil(Math.sqrt(ms.length * 1.3)));
   const sz = ms.map(m => { const s = shapeOf(m); return s.k === 'c' ? s.r * 2 : s.k === 'e' ? Math.max(s.a, s.b) * 2 : maxR(m) * 2; });
   const step = Math.max(...sz) + 0.75; const rows = Math.ceil(ms.length / per);
-  ms.forEach((m, i) => { const c = i % per, r = Math.floor(i / per); m.x = Math.min(W, Math.max(0, pt.x + (c - (per - 1) / 2) * step)); m.y = Math.min(H, Math.max(0, pt.y + (r - (rows - 1) / 2) * step)); m.on = true; });
+  ms.forEach((m, i) => { const c = i % per, r = Math.floor(i / per); m.x = Math.min(W, Math.max(0, pt.x + (c - (per - 1) / 2) * step)); m.y = Math.min(HT, Math.max(0, pt.y + (r - (rows - 1) / 2) * step)); m.on = true; });
   S.sel = { u: u.uid, m: ms[0].id };
+}
+
+function placeOff(id, area) { // area 0 = reserves, 1 = transports: next free slot in that box
+  const x0 = area ? W / 2 + 1 : 0; const inBox = u => u.uid !== id && u.models.some(m => m.on && m.y > H + 1 && (area ? m.x > W / 2 : m.x < W / 2));
+  const k = P.units.filter(inBox).length; placeUnit(id, { x: x0 + 5 + (k % 3) * 9.5, y: OFF + 6 + Math.floor(k / 3) * 5 });
+}
+// ---------- replay: steps keep every model's position; playing moves the models smoothly from step to step
+const snap = () => ({ pos: Object.fromEntries(P.units.map(u => [u.uid, u.models.map(m => [m.x, m.y, m.rot || 0, m.on ? 1 : 0])])) });
+let anim = null;
+function animateTo(st, ms = 800) {
+  return new Promise(res => {
+    const from = snap().pos; const t0 = performance.now(); S.sel = null; S.ruler = [];
+    const step = now => { const k = Math.min(1, (now - t0) / ms); const e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      for (const u of P.units) { const a = from[u.uid], b = st.pos[u.uid]; if (!a || !b) continue;
+        u.models.forEach((m, i) => { const p = a[i], q = b[i]; if (!p || !q) return; m.x = p[0] + (q[0] - p[0]) * e; m.y = p[1] + (q[1] - p[1]) * e; m.rot = p[2] + (q[2] - p[2]) * e; m.on = k < 1 ? !!(p[3] || q[3]) : !!q[3]; }); }
+      redrawBoard(); if (k < 1) anim = requestAnimationFrame(step); else { anim = null; res(); } };
+    cancelAnimationFrame(anim); anim = requestAnimationFrame(step);
+  });
+}
+async function play() {
+  if (!P.steps.length || S.playing) return; S.playing = true; draw();
+  for (let i = 0; i < P.steps.length && S.playing; i++) { P.step = i; await animateTo(P.steps[i], i ? 900 : 300); markStep(); await new Promise(r => setTimeout(r, 650)); }
+  S.playing = false; keep(); draw();
+}
+function markStep() { el0.querySelectorAll('[data-step]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.step === P.step))); }
+function stepsHtml() {
+  const st = P.steps || [];
+  return `<div class="dp-steps"><span class="lbl">${esc(L('Schritte', 'Steps'))}</span>
+    <div class="dp-steps-l">${st.map((x, i) => `<button type="button" class="dp-step" data-step="${i}" aria-pressed="${P.step === i}">${i + 1}. ${esc(x.n)}</button>`).join('') || `<span class="mute small">${esc(L('Noch keine – Stand speichern, dann bewegen und den nächsten Schritt speichern.', 'None yet – save the position, move, then save the next step.'))}</span>`}</div>
+    <div class="dp-steps-a"><button type="button" class="btn ghost sm" data-stadd>+ ${esc(L('Schritt speichern', 'Save step'))}</button>
+      ${st.length ? `<button type="button" class="icon" data-stnav="-1" aria-label="${esc(L('Vorheriger Schritt', 'Previous step'))}"${P.step > 0 ? '' : ' disabled'}>◀</button><button type="button" class="icon" data-stnav="1" aria-label="${esc(L('Nächster Schritt', 'Next step'))}"${P.step < st.length - 1 ? '' : ' disabled'}>▶</button>
+        <button type="button" class="btn ${S.playing ? 'primary' : 'ghost'} sm" data-stplay>${esc(S.playing ? L('■ Stopp', '■ Stop') : L('▶ Abspielen', '▶ Play'))}</button>` : ''}
+      ${P.step >= 0 && st[P.step] ? `<button type="button" class="btn ghost sm" data-stset title="${esc(L('Aktuelle Positionen in diesen Schritt übernehmen', 'Store the current positions in this step'))}">${esc(L('Schritt überschreiben', 'Overwrite step'))}</button><button type="button" class="btn ghost sm" data-stren>${esc(L('Umbenennen', 'Rename'))}</button><button type="button" class="icon" data-stdel aria-label="${esc(L('Schritt löschen', 'Delete step'))}">🗑</button>` : ''}</div></div>`;
 }
 
 // ---------- units from 40kdc datasheets
@@ -228,7 +277,8 @@ function unitFrom(ds, size, side, fac) {
   const want = Math.max(size || types.reduce((a, t) => a + t.min, 0), types.reduce((a, t) => a + t.min, 0)); const cnt = types.map(t => t.min); let left = want - cnt.reduce((a, b) => a + b, 0);
   for (const i of types.map((t, i) => i).sort((a, b) => (types[b].max - types[b].min) - (types[a].max - types[a].min))) { const add = Math.min(left, types[i].max - cnt[i]); cnt[i] += add; left -= add; }
   const models = []; types.forEach((t, i) => { for (let k = 0; k < cnt[i]; k++) models.push({ id: uid(), n: t.n, sh: t.sh === '?' ? 'r' : t.sh, w: t.sh === '?' ? 40 : t.w, l: t.sh === '?' ? 40 : t.l, hull: t.hull, x: 0, y: 0, rot: 0, on: false }); });
-  return { uid: uid(), side, fac: fac || '', name: ds.n, M: mOf(ds), models };
+  const wr = []; for (const w of ds.w || []) { if (w[2] === 'Melee') continue; const r = parseInt(String(w[1]), 10); if (!r || wr.some(x => x[0] === w[0])) continue; wr.push([w[0], r]); }
+  return { uid: uid(), side, fac: fac || '', name: ds.n, M: mOf(ds), models, wr: wr.sort((a, b) => b[1] - a[1]), wsel: [] };
 }
 async function factionDoc(key) { const ix = await json('assets/data/kdc/index.json'); const fac = kdcFactions(ix).find(f => f.key === kdcKey(key)); if (!fac) return null;
   const [own, par] = await Promise.all([json(`assets/data/kdc/${fac.kdc}.json`), fac.parent ? json(`assets/data/kdc/${fac.parent}.json`) : null]); return { fac, doc: kdcMerge(fac, own, par, ix) }; }
@@ -274,14 +324,14 @@ function plansHtml() {
   return `<div class="dp-plans">${[...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([k, rs]) => `<div class="dp-pg"><span class="lbl">${esc(k)} <small class="mute">${rs.length}</small></span>
     <ul>${rs.map(r => `<li class="${PLAN && PLAN.id === r.id ? 'cur' : ''}"><button type="button" class="dp-pl" data-load="${r.id}"><b>${esc(r.name)}</b><small>${esc([r.data && r.data.opp_army ? 'vs ' + r.data.opp_army : '', r.data ? `${r.data.me || ''} vs ${r.data.opp || ''} · ${'ABC'[(r.data.v || 1) - 1]}` : '', fmtDate(String(r.updated_at).slice(0, 10))].filter(Boolean).join(' · '))}</small></button><button type="button" class="icon xs" data-pdel="${r.id}" aria-label="${esc(L('Löschen', 'Delete'))}">🗑</button></li>`).join('')}</ul></div>`).join('')}</div>`;
 }
-async function loadPlan(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r) return; P = { ...fresh(), ...r.data }; PLAN = { id: r.id, name: r.name }; S.sel = null; S.ruler = []; keep(); draw(); }
+async function loadPlan(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r) return; P = { ...fresh(), ...r.data }; P.show = { ...fresh().show, ...(r.data.show || {}) }; PLAN = { id: r.id, name: r.name }; S.sel = null; S.ruler = []; keep(); draw(); }
 async function delPlan(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r || !await confirmBox(L(`„${r.name}“ löschen?`, `Delete “${r.name}”?`))) return;
   try { await db.remove('dp_plans', { id: r.id }); if (PLAN && PLAN.id === r.id) PLAN = null; PLANS = PLANS.filter(x => x.id !== r.id); toast(L('Gelöscht.', 'Deleted.')); } catch (e) { toast(e.message, true); } draw(); }
 
 // ---------- JPEG: the whole board with the layout, both armies and the current overlays, a title line on top
 async function exportJpeg() {
   const css = [...document.styleSheets].flatMap(sh => { try { return [...sh.cssRules]; } catch { return []; } }).filter(r => r.selectorText && /\.dp-/.test(r.selectorText) && !/\.dp-(svg|stage)\b/.test(r.selectorText)).map(r => r.cssText).join('\n');
-  const vb0 = S.vb; S.vb = [-1, -1, W + 2, H + 2]; const html = board(); S.vb = vb0;
+  const vb0 = S.vb; S.vb = FIT.slice(); const html = board(); S.vb = vb0;
   const scale = 40, wpx = (W + 2) * scale, hpx = (H + 2) * scale, top = 120;
   const svgTxt = html.replace('<svg class="dp-svg"', `<svg xmlns="http://www.w3.org/2000/svg" width="${wpx}" height="${hpx}" class="dp-svg"`).replace(/<rect x="0" y="0" width="60" height="44" class="dp-placehint"\/>/, '').replace('>', `><style>${css.replace(/</g, '')} text{font-family:Arial,sans-serif}</style>`);
   const img = new Image(); const url = URL.createObjectURL(new Blob([svgTxt], { type: 'image/svg+xml' }));
@@ -308,7 +358,7 @@ function bind() {
     if (q('[data-mode]')) { S.mode = q('[data-mode]').dataset.mode; S.ruler = []; return draw(); }
     if (q('[data-drag]')) { S.unitDrag = q('[data-drag]').dataset.drag === 'unit'; return draw(); }
     if (q('[data-zoom]')) return zoom(+q('[data-zoom]').dataset.zoom);
-    if (q('[data-fit]')) { S.vb = [-1, -1, W + 2, H + 2]; return redrawBoard(); }
+    if (q('[data-fit]')) { S.vb = FIT.slice(); return redrawBoard(); }
     if (q('[data-rot]')) { const u = P.units.find(x => x.uid === S.sel?.u); if (!u) return; const d = +q('[data-rot]').dataset.rot;
       const list = S.unitDrag ? u.models.filter(m => m.on) : u.models.filter(m => m.id === S.sel.m); list.forEach(m => { m.rot = ((m.rot || 0) + d + 360) % 360; }); keep(); return redrawBoard(); }
     if (q('[data-imp]')) return importList(q('[data-imp]').dataset.imp);
@@ -317,6 +367,14 @@ function bind() {
     if (q('[data-pick]')) { const u = P.units.find(x => x.uid === q('[data-pick]').dataset.pick); if (!u) return; if (!u.models.some(m => m.on)) { S.place = u.uid; return draw(); } S.sel = { u: u.uid, m: u.models.find(m => m.on).id }; return draw(); }
     if (q('[data-off]')) { const u = P.units.find(x => x.uid === q('[data-off]').dataset.off); u.models.forEach(m => { m.on = false; }); if (S.sel?.u === u.uid) S.sel = null; keep(); return draw(); }
     if (q('[data-del]')) { const id = q('[data-del]').dataset.del; P.units = P.units.filter(u => u.uid !== id); if (S.sel?.u === id) S.sel = null; keep(); return draw(); }
+    if (q('[data-res]')) { if (!S.sel) return; placeOff(S.sel.u, +q('[data-res]').dataset.res); keep(); return draw(); }
+    if (q('[data-stadd]')) { const n = P.steps.length ? L(`Zug ${P.steps.length}`, `Turn ${P.steps.length}`) : L('Aufstellung', 'Deployment'); P.steps.push({ n, ...snap() }); P.step = P.steps.length - 1; keep(); toast(L(`Schritt „${n}“ gespeichert.`, `Step “${n}” saved.`)); return draw(); }
+    if (q('[data-step]')) { const i = +q('[data-step]').dataset.step; if (S.playing) return; P.step = i; markStep(); await animateTo(P.steps[i]); keep(); return draw(); }
+    if (q('[data-stnav]')) { const i = P.step + +q('[data-stnav]').dataset.stnav; if (i < 0 || i >= P.steps.length || S.playing) return; P.step = i; markStep(); await animateTo(P.steps[i]); keep(); return draw(); }
+    if (q('[data-stplay]')) { if (S.playing) { S.playing = false; return; } return play(); }
+    if (q('[data-stset]')) { const st = P.steps[P.step]; if (!st) return; Object.assign(st, snap()); keep(); toast(L(`„${st.n}“ überschrieben.`, `“${st.n}” overwritten.`)); return; }
+    if (q('[data-stren]')) { const st = P.steps[P.step]; if (!st) return; const v = await modal(L('Schritt umbenennen', 'Rename step'), `<label>${esc(L('Name', 'Name'))}<input name="n" maxlength="40" value="${esc(st.n)}"></label>`, { submit: L('Speichern', 'Save') }); if (v && v.n.trim()) { st.n = v.n.trim(); keep(); draw(); } return; }
+    if (q('[data-stdel]')) { P.steps.splice(P.step, 1); P.step = Math.min(P.step, P.steps.length - 1); keep(); return draw(); }
     if (q('[data-save]')) return save();
     if (q('[data-saveas]')) return save(true);
     if (q('[data-jpg]')) return exportJpeg().catch(err => { console.error(err); toast(L('Export fehlgeschlagen: ', 'Export failed: ') + (err && err.message || err), true); });
@@ -331,6 +389,7 @@ function bind() {
     if (t.matches('[data-name]')) { P.name = t.value.trim() || P.name; keep(); return; }
     if (t.matches('[data-unitdrag]')) { S.unitDrag = t.checked; return; }
     if (t.matches('[data-show]')) { P.show[t.dataset.show] = t.checked; keep(); return redrawBoard(); }
+    if (t.matches('[data-wr]')) { const u = P.units.find(x => x.uid === S.sel?.u); if (!u) return; u.wsel = (u.wsel || []).filter(x => x !== t.dataset.wr); if (t.checked) u.wsel.push(t.dataset.wr); keep(); return redrawBoard(); }
     if (t.matches('[data-aura]')) { P.aura = Math.max(1, Math.min(24, +t.value || 6)); keep(); return redrawBoard(); }
   };
 }
