@@ -120,7 +120,10 @@ function simplify(a, eps = 0.04) {
 const pts = (a, simp) => (simp ? simplify(a) : a).map(p => [r2(p.x), r2(p.y)]);
 const pats = new Map(all(K.deploymentPatterns).map(p => [p.id, p]));
 const tpls = all(K.terrainTemplates);
-const shapePts = (z) => (z.shape && z.shape.points ? z.shape.points : []).map(p => ({ x: p.x + ((z.position || {}).x || 0), y: p.y + ((z.position || {}).y || 0) }));
+// zone shapes: polygons, or rectangles given as width × height from the position
+const shapePts = (z) => { const sh = z.shape || {}; const ox = (z.position || {}).x || 0, oy = (z.position || {}).y || 0;
+  const raw = sh.points ? sh.points : sh.type === 'rectangle' ? [{ x: 0, y: 0 }, { x: sh.width, y: 0 }, { x: sh.width, y: sh.height }, { x: 0, y: sh.height }] : [];
+  return raw.map(p => ({ x: p.x + ox, y: p.y + oy })); };
 const layouts = all(K.terrainLayouts).filter(l => l.mission_matchup_id).map(l => {
   const pat = pats.get(l.deployment_pattern_id) || {}; let pieces = [];
   try { pieces = K.resolveLayout(l, tpls).map(p => ({ t: p.piece_type === 'feature' ? 'f' : 'a', c: p.terrain_category || '', fl: p.floor || 0, v: pts(p.vertices, true), w: (p.walls || []).map(w => ({ p: pts(w.points, true), th: w.thickness || 0.5 })) })); } catch (e) { console.warn('layout', l.id, e.message); }
