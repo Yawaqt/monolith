@@ -1,7 +1,7 @@
 // News: public blog pages and the editor for members (Team role and above).
-import { db } from './db.js?v=202612020933';
-import { t, getLang } from './i18n.js?v=202612020933';
-import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById, modal } from './core.js?v=202612020933';
+import { db } from './db.js?v=202612020936';
+import { t, getLang } from './i18n.js?v=202612020936';
+import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById, modal } from './core.js?v=202612020936';
 
 const D = () => state.data;
 const PUBN = () => (state.pub && state.pub.news) || [];
@@ -227,7 +227,8 @@ async function instaShare(n) {
   const body = `<p class="mute small">${esc(t('ig_how'))}</p>
     <div class="ig-pics">${pics.map((u, i) => `<img src="${esc(u)}" alt="${esc(t('news_image'))} ${i + 1}">`).join('')}</div>
     <label>${esc(t('ig_caption'))} <small class="mute" data-iglen></small><textarea name="cap" rows="9" maxlength="2200">${esc(igCaption(n))}</textarea></label>
-    <div class="ig-acts"><button type="button" class="btn primary" data-igshare>${esc(t('ig_share'))}</button><button type="button" class="btn ghost" data-igcopy>${esc(t('ig_copy'))}</button><button type="button" class="btn ghost" data-igdl>${esc(t('ig_dl'))}</button></div>`;
+    <div class="ig-acts"><button type="button" class="btn primary" data-igshare>${esc(t('ig_share'))}</button><button type="button" class="btn ghost" data-igcopy>${esc(t('ig_copy'))}</button><button type="button" class="btn ghost" data-igdl>${esc(t('ig_dl'))}</button><a class="btn ghost" href="instagram://library" data-igopen>${esc(t('ig_open'))}</a></div>
+    <p class="mute small">${esc(t('ig_alt'))}</p>`;
   const p = modal(t('ig_title'), body, { submit: t('close'), single: true, wide: true });
   const box = document.querySelector('#modal'); if (!box) return p;
   const ta = box.querySelector('textarea[name=cap]'), len = box.querySelector('[data-iglen]');
@@ -239,9 +240,12 @@ async function instaShare(n) {
       const copied = await copy();
       if (!files) { toast(t('ig_loading')); try { await load; } catch { return toast(t('ig_loadfail'), true); } }
       if (!canFiles(files)) return toast(t('ig_noshare'), true);
-      try { await navigator.share({ files, text: ta.value }); toast(copied ? t('ig_paste') : t('ig_copyfirst')); }
+      // only the pictures: with text attached Instagram does not show up in the share sheet (iOS); its share extension takes up to 10
+      const pick = files.slice(0, 10); if (files.length > 10) toast(t('ig_max10'));
+      try { await navigator.share({ files: pick }); toast(copied ? t('ig_paste') : t('ig_copyfirst')); }
       catch (err) { if (err && err.name !== 'AbortError') toast(t('error') + ': ' + err.message, true); }
     }
+    if (e.target.closest('[data-igopen]')) { await copy(); }
     if (e.target.closest('[data-igdl]')) {
       try { const f = files || await load; for (const x of f) { const a = document.createElement('a'); a.href = URL.createObjectURL(x); a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); await new Promise(r => setTimeout(r, 250)); }
         toast(t('ig_dldone')); } catch { toast(t('ig_loadfail'), true); }
