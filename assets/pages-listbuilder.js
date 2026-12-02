@@ -1,10 +1,10 @@
-// List builder (admins, in test): build army lists from Wahapedia datasheets and Munitorum Field Manual points.
+// List builder (admins, in test): build army lists from the 40kdc community dataset (CC BY 4.0; built weekly into assets/data/kdc by tools/kdc).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { db, DEMO } from './db.js?v=202612012333';
-import { getLang } from './i18n.js?v=202612012333';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612012333';
-import { SIZES, DISPOSITIONS, factionList, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612012333';
+import { db, DEMO } from './db.js?v=202612020737';
+import { getLang } from './i18n.js?v=202612020737';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612020737';
+import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612020737';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -12,6 +12,10 @@ async function get(key) {
   if (cache.has(key)) return cache.get(key);
   const r = await db.get('lb_data', { key }); const v = r ? r.data : null; if (v) cache.set(key, v); return v;
 }
+// 40kdc data: static files next to the site, the index says when they were built (used to bust the browser cache)
+let KIDX = null;
+async function kidx() { if (!KIDX) { const r = await fetch('assets/data/kdc/index.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(L('Spieldaten fehlen (40kdc).', 'Game data missing (40kdc).')); KIDX = await r.json(); } return KIDX; }
+async function kdoc(id) { const k = 'kdc:' + id; if (cache.has(k)) return cache.get(k); const ix = await kidx(); const r = await fetch(`assets/data/kdc/${id}.json?b=${encodeURIComponent(ix.built_at)}`); if (!r.ok) return null; const v = await r.json(); cache.set(k, v); return v; }
 const GROUP_DE = { 'Epic Hero': 'Epic Heroes', Character: 'Characters', Battleline: 'Battleline', 'Dedicated Transport': 'Dedicated Transports', Other: L('Weitere Einheiten', 'Other datasheets') };
 const uid = () => Math.random().toString(36).slice(2, 9);
 const eyebrow = extra => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${extra ? `<a href="#/listbuilder">List Builder</a> · ${esc(extra)}` : 'List Builder'} <span class="tag">${esc(L('Test · nur Admins', 'Test · admins only'))}</span></p>`;
@@ -20,23 +24,20 @@ const eyebrow = extra => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${
 export async function listbuilder(el, id) {
   if (id) return editor(el, id);
   el.innerHTML = eyebrow() + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
-  let lists = [], whMeta = null, mfmMeta = null, msMeta = null, lyMeta = null;
-  try { [lists, whMeta, mfmMeta, msMeta, lyMeta] = await Promise.all([db.list('lb_lists', ['updated_at', 'desc']), get('wh:meta'), get('mfm:meta'), get('missions'), get('layouts')]); } catch (e) { el.innerHTML = eyebrow() + `<p class="err">${esc(e.message)}</p>`; return; }
-  const facs = factionList(whMeta, mfmMeta); const fName = k => (facs.find(f => f.key === k) || {}).name || k;
-  const ready = !!whMeta;
+  let lists = [], ix = null, msMeta = null, lyMeta = null;
+  try { [lists, ix, msMeta, lyMeta] = await Promise.all([db.list('lb_lists', ['updated_at', 'desc']), kidx().catch(() => null), get('missions'), get('layouts')]); } catch (e) { el.innerHTML = eyebrow() + `<p class="err">${esc(e.message)}</p>`; return; }
+  const facs = kdcFactions(ix); const fName = k => (facs.find(f => f.key === kdcKey(k)) || {}).name || k;
+  const ready = !!ix;
   el.innerHTML = eyebrow() + `<div class="lb-ov">
-    <header class="lb-ov-h"><div><h1>List Builder</h1><p class="intro">${esc(L('Armeelisten nach den Regeln der 11. Edition – Datenblätter von Wahapedia, Punkte aus dem Munitorum Field Manual.', 'Army lists by the 11th edition rules – datasheets from Wahapedia, points from the Munitorum Field Manual.'))}</p></div>
+    <header class="lb-ov-h"><div><h1>List Builder</h1><p class="intro">${esc(L('Armeelisten nach den Regeln der 11. Edition – Datenblätter, Punkte und Detachments aus dem Community-Datensatz 40kdc.', 'Army lists by the 11th edition rules – datasheets, points and detachments from the 40kdc community dataset.'))}</p></div>
       <button type="button" class="btn primary" data-new${ready ? '' : ' disabled'}>+ ${esc(L('Neue Liste', 'New list'))}</button></header>
     ${lists.length ? `<div class="lb-lists">${lists.map(l => `<a class="lb-li" href="#/listbuilder/${l.id}"><div><b>${esc(l.name)}</b><span>${esc(fName(l.faction))} · ${esc((SIZES[(l.data || {}).size] || SIZES.strike).label)}</span></div><div class="lb-li-r"><b class="num">${l.points}</b><small>${esc(fmtDate(l.updated_at))}</small></div></a>`).join('')}</div>`
-      : `<div class="empty">${esc(ready ? L('Noch keine Listen. Leg die erste an.', 'No lists yet. Create the first one.') : L('Noch keine Spieldaten – zuerst unten aktualisieren.', 'No game data yet – update below first.'))}</div>`}
+      : `<div class="empty">${esc(ready ? L('Noch keine Listen. Leg die erste an.', 'No lists yet. Create the first one.') : L('Noch keine Spieldaten.', 'No game data yet.'))}</div>`}
     <section class="lb-sync"><h2>${esc(L('Spieldaten', 'Game data'))}</h2>
       <div class="lb-sync-g">
-        <div class="lb-src"><b>Wahapedia</b><span>${esc(L('Datenblätter, Ausrüstung, Detachments', 'Datasheets, wargear, detachments'))}</span>
-          <small>${whMeta ? esc(L(`Stand ${whMeta.last_update} · geladen ${fmtDate(whMeta.synced_at)}`, `Data ${whMeta.last_update} · loaded ${fmtDate(whMeta.synced_at)}`)) : esc(L('noch nicht geladen', 'not loaded yet'))}</small>
-          <button type="button" class="btn ghost sm" data-sync="wahapedia">${esc(L('Aktualisieren', 'Update'))}</button></div>
-        <div class="lb-src"><b>Munitorum Field Manual</b><span>${esc(L('Punkte, Detachment Points, Enhancements', 'Points, Detachment Points, enhancements'))}</span>
-          <small>${mfmMeta ? esc(L(`${mfmMeta.factions.length} Fraktionen · geladen ${fmtDate(mfmMeta.synced_at)}`, `${mfmMeta.factions.length} factions · loaded ${fmtDate(mfmMeta.synced_at)}`)) : esc(L('noch nicht geladen', 'not loaded yet'))}</small>
-          <button type="button" class="btn ghost sm" data-sync="mfm">${esc(L('Aktualisieren', 'Update'))}</button></div>
+        <div class="lb-src"><b>40kdc</b><span>${esc(L('Datenblätter, Punkte, Ausrüstung, Detachments, Enhancements', 'Datasheets, points, wargear, detachments, enhancements'))}</span>
+          <small>${ix ? esc(L(`Version ${ix.package} · ${ix.factions.length} Fraktionen · gebaut ${fmtDate(ix.built_at.slice(0, 10))}`, `version ${ix.package} · ${ix.factions.length} factions · built ${fmtDate(ix.built_at.slice(0, 10))}`)) : esc(L('nicht gefunden', 'not found'))}</small>
+          <a class="btn ghost sm" href="https://github.com/Yawaqt/monolith/actions/workflows/kdc.yml" target="_blank" rel="noopener">${esc(L('Jetzt aktualisieren ↗', 'Update now ↗'))}</a></div>
         <div class="lb-src"><b>Mission Deck 2026-27</b><span>${esc(L('Kartentexte für den Missions-Tracker', 'Card texts for the mission tracker'))}</span>
           <small>${msMeta ? esc(L(`${Object.keys(msMeta.pm || {}).length} Primary · ${Object.keys(msMeta.sm || {}).length} Secondary · geladen ${fmtDate(msMeta.synced_at)}`, `${Object.keys(msMeta.pm || {}).length} primary · ${Object.keys(msMeta.sm || {}).length} secondary · loaded ${fmtDate(msMeta.synced_at)}`)) : esc(L('noch nicht geladen', 'not loaded yet'))}</small>
           <button type="button" class="btn ghost sm" data-sync="missions">${esc(L('Aktualisieren', 'Update'))}</button></div>
@@ -45,7 +46,7 @@ export async function listbuilder(el, id) {
           <button type="button" class="btn ghost sm" data-sync="layouts">${esc(L('Aktualisieren', 'Update'))}</button></div>
       </div>
       <p class="small">${esc(L('Alles wird außerdem automatisch jeden Montag in der Früh aktualisiert.', 'Everything is also updated automatically every Monday morning.'))}</p>
-      <p class="mute small">Powered by Wahapedia · Munitorum Field Manual © Games Workshop. ${esc(L('Nur für den internen Gebrauch.', 'Internal use only.'))}</p></section></div>`;
+      <p class="mute small">${esc(L('Spieldaten:', 'Game data:'))} <a href="https://github.com/wn-mitch/40kdc-data" target="_blank" rel="noopener">40kdc-data</a> © Alpaca Software ${esc(L('und die 40kdc-Community', 'and the 40kdc community'))}, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> – ${esc(L('für den List Builder umformatiert. Fähigkeitstexte sind generierte Beschreibungen, nicht der offizielle Regeltext. Warhammer 40,000 © Games Workshop.', 'reformatted for the list builder. Ability texts are generated descriptions, not the official rules text. Warhammer 40,000 © Games Workshop.'))}</p></section></div>`;
   el.onclick = async e => {
     const s = e.target.closest('[data-sync]');
     if (s) { if (DEMO) return toast(L('In der Demo nicht verfügbar.', 'Not available in the demo.'), true);
@@ -69,12 +70,13 @@ async function editor(el, id) {
   el.innerHTML = eyebrow('…') + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
   try {
     const row = await db.get('lb_lists', { id: +id }); if (!row) { el.innerHTML = eyebrow() + `<div class="empty">${esc(L('Liste nicht gefunden.', 'List not found.'))}</div>`; return; }
-    const [whMeta, mfmMeta] = await Promise.all([get('wh:meta'), get('mfm:meta')]);
-    const fac = factionList(whMeta, mfmMeta).find(f => f.key === row.faction) || { key: row.faction, name: row.faction, wh: row.faction.replace(/^wh-/, ''), mfm: null };
-    const [wh, mfm, par] = await Promise.all([fac.wh ? get('wh:' + fac.wh) : null, fac.mfm ? get('mfm:' + fac.mfm) : null, fac.parent ? get('mfm:' + fac.parent) : null]);
+    const ix = await kidx();
+    const fac = kdcFactions(ix).find(f => f.key === kdcKey(row.faction)); if (!fac) throw new Error(L(`Die Fraktion „${row.faction}“ gibt es in den Spieldaten nicht.`, `Faction “${row.faction}” is not in the game data.`));
+    const [own, par] = await Promise.all([kdoc(fac.kdc), fac.parent ? kdoc(fac.parent) : null]);
+    const wh = kdcMerge(fac, own, par, ix);
     const list = { size: 'strike', dets: [], fd: '', units: [], ...(row.data || {}), name: row.name };
-    ED = { row, list, fac, wh, mfm, par, cat: [], dets: detachments(wh, mfm, par), open: new Set(), pick: false, q: '', tab: 'army' };
-    ED.cat = catalog(fac, wh, mfm, par, { legends: !!list.legends });
+    ED = { row, list, fac, wh, mfm: null, par: null, cat: [], dets: detachments(wh, null, null), open: new Set(), pick: false, q: '', tab: 'army' };
+    ED.cat = catalog(fac, wh, null, null, { legends: !!list.legends });
   } catch (e) { el.innerHTML = eyebrow() + `<p class="err">${esc(e.message)}</p>`; return; }
   render(el); bind(el);
 }
@@ -111,8 +113,9 @@ function army(v, S) {
   return `<section class="lb-card"><h2>${esc(L('Armee', 'Army'))}</h2>
     <div class="seg lb-size" role="group">${Object.entries(SIZES).map(([k, s]) => `<button type="button" data-size="${k}" aria-pressed="${list.size === k}">${esc(s.label)} <small>${s.pts}</small></button>`).join('')}</div>
     <div class="lb-sub"><span>Detachments</span><b class="num${v.dp > S.dp ? ' bad' : ''}">${v.dp}/${S.dp} DP</b></div>
-    <div class="lb-dets">${dets.map(d => { const on = list.dets.includes(d.n); const block = !on && (d.dp > dpLeft && !(list.size === 'incursion' && !chosen.length && d.dp === 3)) ; const tag = !on && d.u && chosen.some(c => c.u === d.u);
-      return `<button type="button" class="lb-det${on ? ' on' : ''}${block || tag ? ' dim' : ''}" data-det="${esc(d.n)}" aria-pressed="${on}"><span class="lb-det-h"><b>${esc(d.name)}</b><i class="num">${d.dp} DP</i></span><span class="lb-det-f">${d.fd.map(f => esc(dispoName(f))).join(' · ')}${d.u ? ` · <em>Unique: ${esc(dispoName(d.u))}</em>` : ''}</span>${d.e.length ? `<span class="lb-det-e">${d.e.map(e => esc(e.n) + ` ${e.pts}`).join(' · ')}</span>` : ''}</button>`; }).join('') || `<p class="mute">${esc(L('Keine Detachments in den Daten.', 'No detachments in the data.'))}</p>`}</div>
+    <div class="lb-dets">${dets.map(d => { const on = list.dets.includes(d.n); const block = !on && (d.dp > dpLeft && !(list.size === 'incursion' && !chosen.length && d.dp === 3)) ; const tg = [].concat(d.u || []); const tag = !on && tg.length && chosen.some(c => [].concat(c.u || []).some(x => tg.includes(x)));
+      return `<button type="button" class="lb-det${on ? ' on' : ''}${block || tag ? ' dim' : ''}" data-det="${esc(d.n)}" aria-pressed="${on}"><span class="lb-det-h"><b>${esc(d.name)}</b><i class="num">${d.dp} DP</i></span><span class="lb-det-f">${d.fd.map(f => esc(dispoName(f))).join(' · ')}${d.u ? ` · <em>Unique: ${esc([].concat(d.u).map(dispoName).join(', '))}</em>` : ''}</span>${d.e.length ? `<span class="lb-det-e">${d.e.map(e => esc(e.n) + ` ${e.pts}`).join(' · ')}</span>` : ''}</button>`; }).join('') || `<p class="mute">${esc(L('Keine Detachments in den Daten.', 'No detachments in the data.'))}</p>`}</div>
+    ${chosen.filter(d => (d.rule || []).length).map(d => `<details class="lb-ds"><summary>${esc(L('Regel', 'Rule'))}: ${esc(d.name)}</summary>${d.rule.map(([n, tx]) => `<p class="lb-tx"><b>${esc(n)}</b>${tx ? '\n' + esc(tx) : ''}</p>`).join('')}${d.e.length ? `<ul class="lb-ab">${d.e.map(e => `<li><b>${esc(e.n)}</b> · ${e.pts} ${esc(L('Pkt', 'pts'))}${e.tx ? ' – ' + esc(e.tx) : ''}</li>`).join('')}</ul>` : ''}</details>`).join('')}
     <div class="lb-sub"><span>Force Disposition</span></div>
     <div class="lb-fd">${DISPOSITIONS.map(f => `<button type="button" data-fd="${esc(f)}" aria-pressed="${list.fd === f}"${avail.has(f) ? '' : ' disabled'}>${esc(f)}</button>`).join('')}</div>
     ${!avail.size ? `<p class="mute small">${esc(L('Die Dispositionen kommen von den gewählten Detachments.', 'Dispositions come from the chosen detachments.'))}</p>` : ''}</section>`;
@@ -141,8 +144,8 @@ function unitBody(r, v, S) {
   if (c.sizes.length > 1) parts.push(`<div class="lb-f"><span>${esc(L('Größe', 'Size'))}</span><div class="seg lb-sz">${c.sizes.map(n => { const z = tierFor(c.tiers, r.k).z.find(x => x[0] === n); return `<button type="button" data-usize="${u.uid}|${n}" aria-pressed="${u.size === n}">${n}${z ? ` <small>${z[1]}</small>` : ''}</button>`; }).join('')}</div></div>`);
   if (c.tiers.length > 1) parts.push(`<p class="lb-hint">${esc(L(`${r.k}. Einheit dieser Art – Kosten: ${tierLabel(tierFor(c.tiers, r.k))}`, `${ordinal(r.k)} unit of this kind – cost tier: ${tierLabel(tierFor(c.tiers, r.k))}`))}</p>`);
   if (c.isChar) parts.push(`<label class="lb-chk"><input type="checkbox" data-wl="${u.uid}"${u.warlord ? ' checked' : ''}><span>Warlord</span></label>`);
-  const enh = enhList(ED.list, ED.dets).filter(e => (e.up || (c.isChar && !c.isEpic)) && enhAllowed(e, c));
-  if (enh.length && !c.isEpic) parts.push(`<label class="lb-f"><span>Enhancement</span><select data-enh="${u.uid}"><option value="">–</option>${enh.map(e => `<option value="${esc(e.n)}"${u.enh === e.n ? ' selected' : ''}>${esc(e.n)}${e.up ? ' (Upgrade)' : ''} · ${e.pts} ${esc(L('Pkt', 'pts'))}</option>`).join('')}</select></label>${r.enh && r.enh.tx ? `<p class="lb-tx">${esc(r.enh.tx)}</p>` : ''}`);
+  const enh = enhList(ED.list, ED.dets).filter(e => (e.up || e.nc || (c.isChar && (!c.isEpic || e.eh))) && enhAllowed(e, c));
+  if (enh.length) parts.push(`<label class="lb-f"><span>Enhancement</span><select data-enh="${u.uid}"><option value="">–</option>${enh.map(e => `<option value="${esc(e.n)}"${u.enh === e.n ? ' selected' : ''}>${esc(e.n)}${e.up ? ' (Upgrade)' : ''} · ${e.pts} ${esc(L('Pkt', 'pts'))}</option>`).join('')}</select></label>${r.enh && r.enh.tx ? `<p class="lb-tx">${esc(r.enh.tx)}</p>` : ''}`);
   if (isLeader(c)) { const cand = v.rows.filter(x => x.u.uid !== u.uid && x.c && canLead(c, x.c));
     parts.push(`<label class="lb-f"><span>${esc(c.support ? L('Support für', 'Support for') : L('Anschließen an', 'Attach to'))}</span><select data-lead="${u.uid}"><option value="">${esc(c.support ? L('– muss angeschlossen werden –', '– must be attached –') : L('– allein –', '– on its own –'))}</option>${cand.map(x => `<option value="${x.u.uid}"${u.lead === x.u.uid ? ' selected' : ''}>${esc(x.c.name)}${x.u.size > 1 ? ` (${x.u.size})` : ''}</option>`).join('')}</select></label>`); }
   c.wg.forEach(([d, p], i) => { const n = (u.wg || {})[i] || 0; parts.push(`<div class="lb-f"><span>${esc(d.replace(/^per\s+/i, ''))} <small>+${p} ${esc(L('je', 'ea'))}</small></span><span class="lb-st"><button type="button" data-wg="${u.uid}|${i}|-1">−</button><b class="num">${n}</b><button type="button" data-wg="${u.uid}|${i}|1">+</button></span></div>`); });
@@ -179,7 +182,7 @@ function picker(v, S) {
   const { cat, q, list } = ED; const qq = q.trim().toLowerCase(); const cnt = new Map(); for (const r of v.rows) cnt.set(r.u.key, (cnt.get(r.u.key) || 0) + 1);
   const items = cat.filter(c => !qq || c.name.toLowerCase().includes(qq) || (c.section || '').toLowerCase().includes(qq));
   const row = c => { const n = cnt.get(c.key) || 0, lim = limitOf(c, S); const nextT = tierFor(c.tiers, n + 1); const from = nextT.z.length ? Math.min(...nextT.z.map(z => z[1])) : 0;
-    return `<button type="button" class="lb-pi" data-add="${esc(c.key)}"${n >= lim ? ' disabled' : ''}><span class="lb-pi-n"><b>${esc(c.name)}</b>${c.section ? `<small>${esc(c.section)}</small>` : ''}${c.noMfm ? '<small class="wa">Wahapedia-Pkt</small>' : ''}</span><span class="lb-pi-p num">${from}</span><span class="lb-pi-c num${n ? ' has' : ''}">${n}/${lim}</span><span class="lb-pi-add" aria-hidden="true">+</span></button>`; };
+    return `<button type="button" class="lb-pi" data-add="${esc(c.key)}"${n >= lim ? ' disabled' : ''}><span class="lb-pi-n"><b>${esc(c.name)}</b>${c.section ? `<small>${esc(c.section)}</small>` : ''}${c.noMfm ? '<small class="wa">Wahapedia-Pkt</small>' : ''}${c.pv ? `<small class="wa">${esc(L('Pkt vorläufig', 'pts provisional'))}</small>` : ''}</span><span class="lb-pi-p num">${from}</span><span class="lb-pi-c num${n ? ' has' : ''}">${n}/${lim}</span><span class="lb-pi-add" aria-hidden="true">+</span></button>`; };
   return `<div class="lb-pick-h"><b>${esc(L('Einheit hinzufügen', 'Add unit'))}</b><button type="button" class="icon lb-pick-x" data-pick aria-label="${esc(L('Schließen', 'Close'))}">✕</button></div>
     <input type="search" class="lb-q" data-q placeholder="${esc(L('Suchen …', 'Search …'))}" value="${esc(q)}">
     <label class="lb-chk small"><input type="checkbox" data-legends${list.legends ? ' checked' : ''}><span>Legends</span></label>

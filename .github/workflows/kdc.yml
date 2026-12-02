@@ -1,0 +1,31 @@
+# List builder data: rebuilds assets/data/kdc from the 40kdc community dataset (npm @alpaca-software/40kdc-data, CC BY 4.0)
+# every Monday morning, or by hand (Actions → "List-Builder-Daten" → Run workflow). Commits only when something changed.
+name: List-Builder-Daten
+on:
+  schedule:
+    - cron: '47 3 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 40kdc neueste Version laden und umbauen
+        working-directory: tools/kdc
+        run: |
+          npm install --no-audit --no-fund @alpaca-software/40kdc-data@latest
+          node build.mjs
+      - name: Speichern, wenn sich etwas geändert hat
+        run: |
+          git add assets/data/kdc
+          # index.json always changes (build time) – only commit when a faction file changed too
+          if git diff --cached --quiet -- $(ls assets/data/kdc/*.json | grep -v index.json); then echo "Keine Änderungen."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "List builder data: 40kdc $(node -p "require('./assets/data/kdc/index.json').package")"
+          git push

@@ -1,0 +1,260 @@
+{
+ "source": "40kdc-data",
+ "package": "1.5.4",
+ "built_at": "2026-12-02T06:34:51.923Z",
+ "license": "CC BY 4.0 – Alpaca Software and the 40kdc community",
+ "factions": [
+  {
+   "id": "adepta-sororitas",
+   "name": "Adepta Sororitas",
+   "parent": null,
+   "units": 33,
+   "dets": 8
+  },
+  {
+   "id": "adeptus-astartes",
+   "name": "Adeptus Astartes",
+   "parent": null,
+   "units": 163,
+   "dets": 16
+  },
+  {
+   "id": "adeptus-custodes",
+   "name": "Adeptus Custodes",
+   "parent": null,
+   "units": 29,
+   "dets": 13
+  },
+  {
+   "id": "adeptus-mechanicus",
+   "name": "Adeptus Mechanicus",
+   "parent": null,
+   "units": 34,
+   "dets": 10
+  },
+  {
+   "id": "adeptus-titanicus",
+   "name": "Adeptus Titanicus",
+   "parent": null,
+   "units": 4,
+   "dets": 0
+  },
+  {
+   "id": "aeldari",
+   "name": "Aeldari",
+   "parent": null,
+   "units": 76,
+   "dets": 15
+  },
+  {
+   "id": "agents-of-the-imperium",
+   "name": "Agents of the Imperium",
+   "parent": null,
+   "units": 29,
+   "dets": 5
+  },
+  {
+   "id": "astra-militarum",
+   "name": "Astra Militarum",
+   "parent": null,
+   "units": 72,
+   "dets": 11
+  },
+  {
+   "id": "black-templars",
+   "name": "Black Templars",
+   "parent": "adeptus-astartes",
+   "units": 0,
+   "dets": 19
+  },
+  {
+   "id": "blood-angels",
+   "name": "Blood Angels",
+   "parent": "adeptus-astartes",
+   "units": 0,
+   "dets": 19
+  },
+  {
+   "id": "chaos-daemons",
+   "name": "Chaos Daemons",
+   "parent": null,
+   "units": 53,
+   "dets": 9
+  },
+  {
+   "id": "chaos-knights",
+   "name": "Chaos Knights",
+   "parent": null,
+   "units": 20,
+   "dets": 8
+  },
+  {
+   "id": "chaos-space-marines",
+   "name": "Chaos Space Marines",
+   "parent": null,
+   "units": 54,
+   "dets": 17
+  },
+  {
+   "id": "dark-angels",
+   "name": "Dark Angels",
+   "parent": "adeptus-astartes",
+   "units": 0,
+   "dets": 19
+  },
+  {
+   "id": "death-guard",
+   "name": "Death Guard",
+   "parent": null,
+   "units": 36,
+   "dets": 9
+  },
+  {
+   "id": "deathwatch",
+   "name": "Deathwatch",
+   "parent": "adeptus-astartes",
+   "units": 0,
+   "dets": 16
+  },
+  {
+   "id": "drukhari",
+   "name": "Drukhari",
+   "parent": null,
+   "units": 23,
+   "dets": 9
+  },
+  {
+   "id": "emperors-children",
+   "name": "Emperor’s Children",
+   "parent": null,
+   "units": 23,
+   "dets": 10
+  },
+  {
+   "id": "genestealer-cults",
+   "name": "Genestealer Cults",
+   "parent": null,
+   "units": 24,
+   "dets": 9
+  },
+  {
+   "id": "grey-knights",
+   "name": "Grey Knights",
+   "parent": null,
+   "units": 26,
+   "dets": 9
+  },
+  {
+   "id": "imperial-fists",
+   "name": "Imperial Fists",
+   "parent": "adeptus-astartes",
+   "units": 0,
+   "dets": 17
+  },
+  {
+   "id": "imperial-knights",
+   "name": "Imperial Knights",
+   "parent": null,
+   "units": 23,
+   "dets": 8
+  },
+  {
+   "id": "iron-hands",
+   "name": "Iron Hands",
+   "parent": "adeptus-astartes",
+   "units": 0,
+   "dets": 17
+  },
+  {
+   "id": "leagues-of-votann",
+   "name": "Leagues of Votann",
+   "parent": null,
+   "units": 22,
+   "dets": 10
+  },
+  {
+   "id": "necrons",
+   "name": "Necrons",
+   "parent": null,
+   "units": 52,
+   "dets": 12
+  },
+  {
+   "id": "orks",
+   "name": "Orks",
+   "parent": null,
+   "units": 55,
+   "dets": 15
+  },
+  {
+   "id": "raven-guard",
+   "name": "Raven Guard",
+   "parent": "adeptus-astartes",
+   "units": 0,
+   "dets": 17
+  },
+  {
+   "id": "salamanders",
+   "name": "Salamanders",
+   "parent": "adeptus-astartes",
+   "units": 0,
+   "dets": 17
+  },
+  {
+   "id": "space-wolves",
+   "name": "Space Wolves",
+   "parent": "adeptus-astartes",
+   "units": 0,
+   "dets": 19
+  },
+  {
+   "id": "tau-empire",
+   "name": "T’au Empire",
+   "parent": null,
+   "units": 43,
+   "dets": 7
+  },
+  {
+   "id": "thousand-sons",
+   "name": "Thousand Sons",
+   "parent": null,
+   "units": 34,
+   "dets": 9
+  },
+  {
+   "id": "titanicus-traitoris",
+   "name": "Titanicus Traitoris",
+   "parent": null,
+   "units": 4,
+   "dets": 0
+  },
+  {
+   "id": "tyranids",
+   "name": "Tyranids",
+   "parent": null,
+   "units": 52,
+   "dets": 10
+  },
+  {
+   "id": "ultramarines",
+   "name": "Ultramarines",
+   "parent": "adeptus-astartes",
+   "units": 0,
+   "dets": 17
+  },
+  {
+   "id": "white-scars",
+   "name": "White Scars",
+   "parent": "adeptus-astartes",
+   "units": 0,
+   "dets": 17
+  },
+  {
+   "id": "world-eaters",
+   "name": "World Eaters",
+   "parent": null,
+   "units": 30,
+   "dets": 8
+  }
+ ]
+}

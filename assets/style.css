@@ -1004,3 +1004,4 @@ body.tv-on{overflow:hidden}body.tv-on .fab,body.tv-on #bbar{display:none!importa
   .ms2-gbar{margin-bottom:6px}
 }
 .pcard.sheet .ptitle{margin:3px 0 0;color:var(--mute);font-size:14px;font-weight:500}
+.lb-ab li{white-space:pre-line}

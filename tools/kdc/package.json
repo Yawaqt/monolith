@@ -1,0 +1,7 @@
+{
+  "name": "monolith-kdc-build",
+  "private": true,
+  "type": "module",
+  "description": "Builds the list builder data (assets/data/kdc) from the 40kdc community dataset (CC BY 4.0).",
+  "dependencies": { "@alpaca-software/40kdc-data": "^1.5.4" }
+}

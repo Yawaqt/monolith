@@ -1,4 +1,4 @@
-// List builder engine (no DOM): joins Wahapedia datasheets with Munitorum Field Manual points and checks the 11th edition muster rules.
+// List builder engine (no DOM): datasheets, points and detachments from the 40kdc dataset (older Wahapedia + MFM path kept as fallback), checks the 11th edition muster rules.
 // Kept pure so it can be tested with node (tests/listbuilder.test.mjs).
 
 export const SIZES = {
@@ -14,6 +14,24 @@ const EXTRA = { 'titan-legions': 'TL', 'chaos-titan-legions': 'TL' };
 export const norm = s => String(s || '').toUpperCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[‐-―]/g, '-').replace(/[’'`´]/g, '').replace(/[^A-Z0-9]+/g, ' ').trim();
 const titleCase = s => String(s || '').toLowerCase().replace(/(^|[\s\-(/])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/’S\b/g, '’s');
 export const dispoName = s => DISPOSITIONS.find(d => norm(d) === norm(s)) || titleCase(s);
+
+// ---------- factions from the 40kdc index (chapters keep their parent, Adeptus Astartes)
+const OLD_KEYS = { 'space-marines': 'adeptus-astartes', 'imperial-agents': 'agents-of-the-imperium', 'titan-legions': 'adeptus-titanicus', 'chaos-titan-legions': 'titanicus-traitoris' };
+export const kdcKey = k => OLD_KEYS[k] || k;
+export function kdcFactions(index) {
+  const byId = new Map(((index && index.factions) || []).map(f => [f.id, f]));
+  return [...byId.values()].map(f => ({ key: f.id, name: f.name, kdc: f.id, parent: f.parent || null, chapter: f.parent ? f.name : null })).sort((a, b) => a.name.localeCompare(b.name));
+}
+// one catalogue doc for an army: its own datasheets/detachments plus the parent's (chapter armies). The parent file holds every chapter's
+// datasheets (faction keyword "Blood Angels" …): keep the generic ones and this chapter's, drop other chapters' and units the chapter may not take
+export function kdcMerge(fac, own, par, index) {
+  const chapters = ((index && index.factions) || []).filter(f => f.parent).map(f => norm(f.name));
+  const ch = norm(fac.chapter || '');
+  const fits = d => { const fk = (d.fk || []).map(norm); return !fk.some(k => chapters.includes(k) && k !== ch) && !(d.xfk || []).map(norm).includes(ch || '\u0000'); };
+  if (!par) return { ...own, ds: own.ds.filter(fits), kdc: true };
+  const ds = [...own.ds.filter(fits), ...par.ds.filter(d => fits(d) && !own.ds.some(o => o.i === d.i))];
+  return { ...own, ds, det: [...own.det, ...par.det.filter(d => !d.req.length || d.req.map(norm).includes(ch))], enh: [...own.enh, ...par.enh], kdc: true };
+}
 
 // ---------- factions: one entry per MFM faction (fallback: Wahapedia factions when the MFM has not been synced yet)
 export function factionList(whMeta, mfmMeta) {
@@ -39,29 +57,30 @@ export function catalog(fac, wh, mfm, mfmParent, { legends = false } = {}) {
   for (const ds of (wh && wh.ds) || []) {
     if (ds.lg && !legends) continue;
     const fk = (ds.fk || []).map(norm);
-    if (fac.chapter) { if (CHAPTER_KW.some(c => c !== fac.chapter && fk.includes(norm(c)))) continue; }
+    if ((wh && wh.kdc) || fac.kdc) { /* 40kdc: chapter filtering done in kdcMerge */ }
+    else if (fac.chapter) { if (CHAPTER_KW.some(c => c !== fac.chapter && fk.includes(norm(c)))) continue; }
     else if (fac.wh === 'SM' && CHAPTER_KW.some(c => fk.includes(norm(c)))) continue;
     const m = mBy.get(norm(ds.n));
     if (haveMfm && !m && fac.mfm) { if (fac.chapter || EXTRA[fac.mfm]) continue; } // not part of this army (other chapter / other titan legion)
     if (m) used.add(norm(m.n));
-    out.push(entry(ds, m, haveMfm));
+    out.push(entry(ds, m, haveMfm, !!((wh && wh.kdc) || fac.kdc)));
   }
   for (const m of mfmUnits) if (!used.has(norm(m.n))) { used.add(norm(m.n)); out.push(entry(null, m, true)); }
   return out.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name));
 }
 export const GROUP_ORDER = ['Epic Hero', 'Character', 'Battleline', 'Dedicated Transport', 'Other'];
-function entry(ds, m, haveMfm) {
+function entry(ds, m, haveMfm, kdc) {
   const tiers = m ? m.t.map(t => ({ f: t.f, to: t.to, z: t.z })) : tiersFromWh(ds);
   const kwN = (ds ? ds.kw : []).map(norm);
   const isEpic = kwN.includes('EPIC HERO'), isChar = isEpic || kwN.includes('CHARACTER') || (!ds && !!(m && (m.ld || m.sp)));
   const isBL = kwN.includes('BATTLELINE'), isDT = kwN.includes('DEDICATED TRANSPORT');
   return {
     key: ds ? ds.i : 'mfm:' + norm(m.n), name: ds ? ds.n : titleCase(m.n), ds, mfm: m || null, tiers,
-    src: m ? 'MFM' : 'Wahapedia', noMfm: haveMfm && !m, section: m && m.s ? titleCase(m.s) : '',
+    src: kdc ? '40kdc' : m ? 'MFM' : 'Wahapedia', pv: !!(ds && ds.pv), noMfm: haveMfm && !m, section: m && m.s ? titleCase(m.s) : '',
     isEpic, isChar, isBL, isDT, support: !!(ds && ds.sup) || !!(m && m.sp && !m.ld),
     group: isEpic ? 'Epic Hero' : isChar ? 'Character' : isBL ? 'Battleline' : isDT ? 'Dedicated Transport' : 'Other',
-    leads: ds ? ds.ld || [] : [], leadNames: m ? [...(m.ld || []), ...(m.sp || [])].map(norm) : [],
-    wg: m && m.wg ? m.wg : [],
+    leads: ds ? ds.ld || [] : [], leadKw: ds ? (ds.ldk || []).map(norm) : [], leadNames: m ? [...(m.ld || []), ...(m.sp || [])].map(norm) : [],
+    wg: m && m.wg ? m.wg : ds && ds.wg ? ds.wg : [],
     sizes: [...new Set(tiers.flatMap(t => t.z.map(z => z[0])))].sort((a, b) => a - b),
   };
 }
@@ -73,6 +92,11 @@ function tiersFromWh(ds) {
 
 // ---------- detachments: MFM (DP, dispositions, Unique tag, enhancement points); Wahapedia as fallback and for the rule texts
 export function detachments(wh, mfm, mfmParent) {
+  if (wh && (wh.kdc || (wh.det && wh.det[0] && wh.det[0].tags))) {
+    const seen = new Set();
+    return wh.det.filter(d => !seen.has(d.i) && seen.add(d.i)).map(d => ({ n: d.n, name: d.n, dp: d.dp, fd: d.fd, u: d.tags && d.tags.length ? d.tags : null, wi: null, rule: d.rule || [],
+      e: wh.enh.filter(e => e.d === d.i).map(e => ({ n: e.n, pts: e.c, up: e.up, nc: e.nc, eh: e.eh, cnt: e.cnt !== false, pv: e.pv, only: e.only ? e.only.map(norm) : null, tx: e.tx })) }));
+  }
   const whDet = (wh && wh.det) || [], whEnh = (wh && wh.enh) || [];
   const text = name => { const e = whEnh.find(x => norm(x.n) === norm(name)); return e ? e.tx : ''; };
   const link = name => { const d = whDet.find(x => norm(x.n) === norm(name)); return d ? d.i : null; };
@@ -137,7 +161,7 @@ export function validate(list, cat, dets) {
   const singleBig = list.size === 'incursion' && chosen.length === 1 && chosen[0].dp === 3;
   if (dp > S.dp && !singleBig) err(`Detachments: ${dp}/${S.dp} DP.`);
   if (!chosen.length) err('Mindestens ein Detachment wählen.');
-  const tags = new Map(); for (const d of chosen) if (d.u) { if (tags.has(d.u)) err(`„${d.n}“ und „${tags.get(d.u)}“ haben beide das Tag „Unique: ${dispoName(d.u)}“.`); else tags.set(d.u, d.n); }
+  const tags = new Map(); for (const d of chosen) for (const tg of [].concat(d.u || [])) { if (tags.has(tg)) err(`„${d.n}“ und „${tags.get(tg)}“ haben beide das Tag „Unique: ${dispoName(tg)}“.`); else tags.set(tg, d.n); }
   const fdOk = chosen.flatMap(d => d.fd.map(dispoName));
   if (!list.fd) err('Force Disposition wählen.'); else if (chosen.length && !fdOk.includes(list.fd)) err(`Force Disposition „${list.fd}“ kommt von keinem gewählten Detachment.`);
   // unit limits
@@ -149,11 +173,11 @@ export function validate(list, cat, dets) {
     if (!r.u.enh) continue; const e = enh.find(x => x.n === r.u.enh);
     if (!e) { err(`${r.c ? r.c.name : '?'}: Enhancement „${r.u.enh}“ gehört zu keinem gewählten Detachment.`); continue; }
     const n = (eSeen.get(e.n) || 0) + 1; eSeen.set(e.n, n);
-    if (!e.up || n === 1) nEnh++;
+    if ((!e.up || n === 1) && e.cnt !== false) nEnh++;
     if (!e.up && n > 1) err(`Enhancement „${e.n}“ ist mehrfach vergeben.`);
     if (e.up && n > 3) err(`Upgrade „${e.n}“ höchstens 3× (jetzt ${n}×).`);
-    if (r.c && !e.up && !r.c.isChar) err(`${r.c.name}: nur CHARACTER-Einheiten bekommen Enhancements.`);
-    if (r.c && r.c.isEpic) err(`${r.c.name}: Epic Heroes bekommen keine Enhancements.`);
+    if (r.c && !e.up && !e.nc && !r.c.isChar) err(`${r.c.name}: nur CHARACTER-Einheiten bekommen Enhancements.`);
+    if (r.c && r.c.isEpic && !e.eh) err(`${r.c.name}: Epic Heroes bekommen keine Enhancements.`);
     if (r.c && e.only && !enhAllowed(e, r.c)) err(`${r.c.name}: „${e.n}“ ist nur für ${e.only.map(x => titleCase(x)).join(', ')}.`);
   }
   if (nEnh > S.enh) err(`Enhancements: ${nEnh}/${S.enh}.`);
@@ -173,6 +197,7 @@ export function validate(list, cat, dets) {
       if (att.has(key)) err(`${b.c ? b.c.name : '?'}: höchstens ein ${slot === 'sp' ? 'Support' : 'Leader'} angeschlossen.`); att.set(key, 1);
     } else if (r.c.support) err(`${r.c.name} ist eine Support-Einheit und muss einer Einheit angeschlossen werden.`);
   }
+  for (const r of rows) if (r.c && r.c.pv) warn(`${r.c.name}: Punkte sind noch vorläufig.`);
   for (const r of rows) if (r.c && r.c.noMfm) warn(`${r.c.name}: nicht im MFM gefunden – Punkte von Wahapedia.`);
   for (const r of rows) if (!r.c) err('Eine Einheit gibt es in den aktuellen Daten nicht mehr – bitte entfernen.');
   return { msgs: out, pts, dp, nEnh, rows };
@@ -182,9 +207,10 @@ export const limitOf = (c, S) => c.isEpic ? 1 : (c.isBL || c.isDT ? S.limit * 2 
 export function canLead(lead, body) {
   if (!lead || !body || lead === body) return false;
   if (body.ds && lead.leads.includes(body.ds.i)) return true;
+  if (body.ds && lead.leadKw && lead.leadKw.length && (body.ds.kw || []).some(k => lead.leadKw.includes(norm(k)))) return true;
   return lead.leadNames.includes(norm(body.name)) || (body.mfm && lead.leadNames.includes(norm(body.mfm.n)));
 }
-export const isLeader = c => !!c && (c.leads.length > 0 || c.leadNames.length > 0);
+export const isLeader = c => !!c && (c.leads.length > 0 || c.leadNames.length > 0 || (c.leadKw || []).length > 0);
 
 // ---------- plain text export (the usual roster layout)
 export function exportText(list, fac, cat, dets) {

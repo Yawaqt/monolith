@@ -39,3 +39,6 @@ grant select on public.lb_settings to service_role;
 insert into public.lb_settings (key, value) values ('sync_key', encode(extensions.gen_random_bytes(24), 'hex')) on conflict (key) do nothing;
 select cron.schedule('lb-sync-' || s, m || ' 3 * * 1', format($c$select net.http_post('https://xzovnbxwykzjibiqoueb.supabase.co/functions/v1/lb-sync', '{"source":"%s"}'::jsonb, '{}'::jsonb, jsonb_build_object('Content-Type','application/json','x-sync-key',(select value from public.lb_settings where key='sync_key')), 150000)$c$, s))
 from (values ('wahapedia', 17), ('mfm', 27), ('missions', 37), ('layouts', 41)) v(s, m);
+
+-- 2026-12-02: datasheets/points now come from 40kdc (static files assets/data/kdc, built weekly by .github/workflows/kdc.yml).
+-- The Wahapedia and MFM cron jobs were removed:  select cron.unschedule('lb-sync-wahapedia'); select cron.unschedule('lb-sync-mfm');

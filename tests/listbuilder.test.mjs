@@ -128,3 +128,32 @@ test('enhancements limited to named units (MFM "LEADER:" line)', () => {
   assert.ok(e.some(m => m.includes('Allarus') && m.includes('nur für')));
   assert.ok(!e.some(m => m.includes('Sodality:') && m.includes('nur für')));
 });
+
+// ---------- 40kdc data (assets/data/kdc, built by tools/kdc)
+import { readFileSync, existsSync } from 'node:fs';
+import { kdcFactions, kdcMerge, isLeader, enhAllowed } from '../assets/lb-core.js';
+const KD = new URL('../assets/data/kdc/', import.meta.url);
+const kd = id => JSON.parse(readFileSync(new URL(id + '.json', KD)));
+test('40kdc: Necrons catalogue, points tiers, detachments and a legal list', { skip: !existsSync(new URL('index.json', KD)) }, () => {
+  const ix = kd('index'); const fac = kdcFactions(ix).find(f => f.key === 'necrons');
+  const wh = kdcMerge(fac, kd('necrons'), null, ix);
+  const cat = catalog(fac, wh, null, null); const dets = detachments(wh, null, null);
+  const war = cat.find(c => c.name === 'Necron Warriors'); assert.ok(war && war.isBL); assert.deepEqual(war.sizes, [10, 20]);
+  const ov = cat.find(c => c.name === 'Overlord'); assert.ok(ov && ov.isChar && isLeader(ov));
+  assert.ok(canLead(ov, war), 'Overlord leads Necron Warriors');
+  const d = dets.find(x => x.e.length && x.fd.length); assert.ok(d && d.dp > 0);
+  const e = d.e.find(x => x.only && x.only.length); 
+  const list = { size: 'strike', dets: [d.n], fd: d.fd[0], units: [{ uid: 'a', key: ov.key, size: 1, warlord: true, lead: 'b', enh: e && enhAllowed(e, ov) ? e.n : null }, { uid: 'b', key: war.key, size: 20 }] };
+  const v = validate(list, cat, dets);
+  assert.deepEqual(v.msgs.filter(m => m.lvl === 'err').map(m => m.m), []);
+  assert.ok(v.pts > 190);
+});
+test('40kdc: chapter armies get the Space Marine datasheets but not other chapters', { skip: !existsSync(new URL('index.json', KD)) }, () => {
+  const ix = kd('index'); const fac = kdcFactions(ix).find(f => f.key === 'blood-angels'); assert.equal(fac.parent, 'adeptus-astartes');
+  const wh = kdcMerge(fac, kd('blood-angels'), kd('adeptus-astartes'), ix);
+  const names = catalog(fac, wh, null, null).map(c => c.name);
+  assert.ok(names.includes('Intercessor Squad')); assert.ok(names.some(n => /Sanguinary|Death Company/.test(n)));
+  assert.ok(!names.some(n => /Wolf Guard|Deathwing/.test(n)));
+  const sm = kdcFactions(ix).find(f => f.key === 'adeptus-astartes'); const gen = catalog(sm, kdcMerge(sm, kd('adeptus-astartes'), null, ix), null, null).map(c => c.name);
+  assert.ok(gen.includes('Intercessor Squad') && !gen.includes('Sanguinary Priest'));
+});
