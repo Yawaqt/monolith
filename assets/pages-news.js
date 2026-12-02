@@ -1,7 +1,7 @@
 // News: public blog pages and the editor for members (Team role and above).
-import { db } from './db.js?v=202612021027';
-import { t, getLang } from './i18n.js?v=202612021027';
-import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById, modal } from './core.js?v=202612021027';
+import { db } from './db.js?v=202612021210';
+import { t, getLang } from './i18n.js?v=202612021210';
+import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById, modal } from './core.js?v=202612021210';
 
 const D = () => state.data;
 const PUBN = () => (state.pub && state.pub.news) || [];
@@ -70,8 +70,8 @@ export function article(el, id) {
     <h1>${esc(n.title)}</h1><p class="mute">${byline(n)}${isLive(n) ? '' : ` · ${statusTag(n)}`}</p>
     ${cover(n, 'post-cover')}<div class="post-body">${md(n.body)}</div>
     ${(n.images || []).filter(safeImg).length ? `<div class="pgal">${n.images.filter(safeImg).map((u, i) => `<button type="button" class="pgal-i" data-lb="${i}" aria-label="${esc(t('news_image'))} ${i + 1}"><img src="${esc(u)}" alt="${esc(t('photo_of', { name: g.name, n: i + 1 }))}" loading="lazy" decoding="async"></button>`).join('')}</div>` : ''}
-    ${canEdit(n) ? `<p><a class="btn ghost sm" href="#/newsedit" data-goedit="${n.id}">${esc(t('edit'))}</a></p>` : ''}</article>`;
-  el.onclick = e => { const g = e.target.closest('[data-goedit]'); if (g) editing = +g.dataset.goedit;
+    <p class="post-acts">${isLive(n) ? `<button type="button" class="btn ghost sm" data-sharelink>🔗 ${esc(t('news_share'))}</button>` : ''}${canEdit(n) ? `<a class="btn ghost sm" href="#/newsedit" data-goedit="${n.id}">${esc(t('edit'))}</a>` : ''}</p></article>`;
+  el.onclick = async e => { if (e.target.closest('[data-sharelink]')) return shareLink(n); const g = e.target.closest('[data-goedit]'); if (g) editing = +g.dataset.goedit;
     const lb = e.target.closest('[data-lb]'); if (lb) lightbox(n.images.filter(safeImg), +lb.dataset.lb);
     const gt = e.target.closest('[data-gt]'); if (gt) galSel = gt.dataset.gt; };
 }
@@ -203,6 +203,14 @@ function form(el) {
     const ok = await act(() => n ? db.update('news', { id: n.id }, row) : db.insert('news', Object.assign(row, { author_id: uid(), author_name: authorName(), created_at: new Date().toISOString() })), ['news'], mode === 'sched' ? t('news_sched_done', { d: whenTxt(draft.publish_at) }) : mode === 'now' ? t('news_live_done') : t('news_draft_done'));
     if (ok) { editing = null; draft = null; schedOpen = false; state.render(); }
   };
+}
+
+// ---------- share link: the article's own page (news/<id>-<title>/, built every 30 min) has a proper preview for WhatsApp, Instagram & Co.
+async function shareLink(n) {
+  let path = null; try { const r = await fetch('news/links.json', { cache: 'no-cache' }); if (r.ok) path = (await r.json())[n.id] || null; } catch (_) {}
+  const url = location.origin + (path || location.pathname + '#/news/' + n.id);
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: n.title, url }); return; } catch (err) { if (err && err.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); toast(path ? t('news_link_ok') : t('news_link_soon')); } catch (_) { toast(url); }
 }
 
 // ---------- Instagram (test): photos of the article + the text as caption, shared through the phone's share sheet.
