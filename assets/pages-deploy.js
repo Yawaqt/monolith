@@ -1,10 +1,10 @@
 // Deployment planner (admins, in test): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
-// a simplified line of sight, dice, and saved board states (dp_plans). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { db, DEMO } from './db.js?v=202612020915';
-import { getLang } from './i18n.js?v=202612020915';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612020915';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612020915';
+// coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
+import { db, DEMO } from './db.js?v=202612020925';
+import { getLang } from './i18n.js?v=202612020925';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612020925';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612020925';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -19,7 +19,8 @@ async function json(path) { if (cache.has(path)) return cache.get(path); const i
 let D = null;        // deploy.json: layouts, matchups, hulls
 let P = null;        // the plan: { name, me, opp, v, flip, units:[…], show:{…}, aura }
 let PLAN = null;     // saved row { id, name } or null
-let S = { sel: null, mode: 'move', unitDrag: true, ruler: [], place: null, vb: null, dice: null };
+let S = { sel: null, mode: 'move', unitDrag: true, ruler: [], place: null, vb: null };
+let PLANS = null; // saved plans of this account (list for the save panel)
 let el0 = null;
 
 const fresh = () => ({ name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [],
@@ -61,6 +62,16 @@ function edge(m, dx, dy) {
   return best || 1;
 }
 const maxR = m => { const s = shapeOf(m); return s.k === 'c' ? s.r : s.k === 'e' ? Math.max(s.a, s.b) : Math.max(...s.pts.map(([x, y]) => Math.hypot(x, y))); };
+// coherency (11th edition): every model within 2″ of at least one other model of its unit, and every model within 9″ of every other one
+function coherency(u) {
+  const ms = u.models.filter(m => m.on); const bad = new Set(); if (ms.length < 2) return { ok: true, bad };
+  const d = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y; return Math.max(0, Math.hypot(dx, dy) - edge(a, dx, dy) - edge(b, -dx, -dy)); };
+  // too far apart: mark the models that are far from the most others (the stragglers), not the whole unit
+  const farN = new Map();
+  for (const a of ms) { let near = false, n = 0; for (const b of ms) { if (a === b) continue; const v = d(a, b); if (v <= 2.0001) near = true; if (v > 9.0001) n++; } farN.set(a.id, n); if (!near) bad.add(a.id); }
+  const mx = Math.max(...farN.values()); const far = mx > 0; if (far) for (const [id, n] of farN) if (n === mx) bad.add(id);
+  return { ok: !bad.size, bad, far };
+}
 const allModels = () => P.units.flatMap(u => u.models.filter(m => m.on).map(m => ({ ...m, u })));
 
 // ---------- SVG
@@ -87,7 +98,8 @@ function board() {
   const ring = (add, cls) => sel ? `<g class="${cls}">${sel.models.filter(m => m.on).map(m => `<circle cx="${m.x}" cy="${m.y}" r="${maxR(m) + add}"/>`).join('')}</g>` : '';
   const rings = sel ? [P.show.threat ? ring(sel.M + 12, 'dp-r threat') : '', P.show.move ? ring(sel.M, 'dp-r move') : '', P.show.aura && P.aura > 0 ? ring(+P.aura, 'dp-r aura') : ''].join('') : '';
   const losFrom = sel && P.show.los ? (sel.models.find(m => m.id === S.sel.m && m.on) || sel.models.find(m => m.on)) : null;
-  const models = P.units.map(u => `<g data-u="${u.uid}" class="dp-unit${S.sel?.u === u.uid ? ' sel' : ''}">${u.models.filter(m => m.on).map(m => `<g data-m="${m.id}" transform="translate(${m.x} ${m.y}) rotate(${m.rot || 0})">${shapeSvg(m, `fill="${SIDE[u.side].col}" class="dp-base${S.sel?.m === m.id ? ' cur' : ''}"`)}</g>`).join('')}</g>`).join('');
+  const models = P.units.map(u => { const co = coherency(u);
+    return `<g data-u="${u.uid}" class="dp-unit${S.sel?.u === u.uid ? ' sel' : ''}">${u.models.filter(m => m.on).map(m => `<g data-m="${m.id}" transform="translate(${m.x} ${m.y}) rotate(${m.rot || 0})">${shapeSvg(m, `fill="${SIDE[u.side].col}" class="dp-base${S.sel?.m === m.id ? ' cur' : ''}${co.bad.has(m.id) ? ' incoh' : ''}"`)}</g>`).join('')}</g>`; }).join('');
   const r = S.ruler; let rul = '';
   if (r.length) { const pts = r.map(x => x.m ? allModels().find(m => m.id === x.m) || null : x).filter(Boolean);
     if (pts.length === 2) { const [a, b] = pts; const dx = b.x - a.x, dy = b.y - a.y, Ld = Math.hypot(dx, dy) || 1;
@@ -98,7 +110,8 @@ function board() {
   const grid = [...Array(W + 1).keys()].filter(i => i % 6 === 0).map(i => `<line x1="${i}" y1="0" x2="${i}" y2="${H}" class="dp-grid"/>`).join('') + [...Array(H + 1).keys()].filter(i => i % 6 === 0 || i === 22).map(i => `<line x1="0" y1="${i}" x2="${W}" y2="${i}" class="dp-grid${i === 22 ? ' mid' : ''}"/>`).join('');
   const place = S.place ? `<rect x="0" y="0" width="${W}" height="${H}" class="dp-placehint"/>` : '';
   return `<svg class="dp-svg" viewBox="${S.vb.join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L('Spielfeld 60 × 44 Zoll', 'Board 60 × 44 inches'))}">
-    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${obj}${losFrom ? shadows(losFrom) : ''}${rings}${models}${rul}${place}
+    <defs><clipPath id="dpclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
+    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${obj}<g clip-path="url(#dpclip)">${losFrom ? shadows(losFrom) : ''}${rings}</g>${models}${rul}${place}
     <rect x="0" y="0" width="${W}" height="${H}" class="dp-edge"/></svg>`;
 }
 
@@ -108,7 +121,8 @@ function draw() {
   const tray = side => { const us = P.units.filter(u => u.side === side);
     return `<div class="dp-army"><div class="dp-army-h"><b style="color:${SIDE[side].ink}">${esc(SIDE[side].name())}</b><span><button type="button" class="btn ghost sm" data-imp="${side}">${esc(L('Liste laden', 'Load list'))}</button><button type="button" class="btn ghost sm" data-addu="${side}">+ ${esc(L('Einheit', 'Unit'))}</button></span></div>
       ${us.length ? `<ul class="dp-ul">${us.map(u => { const on = u.models.filter(m => m.on).length;
-        return `<li class="${S.sel?.u === u.uid ? 'sel' : ''}${S.place === u.uid ? ' placing' : ''}"><button type="button" class="dp-un" data-pick="${u.uid}"><b>${esc(u.name)}</b><small>${u.models.length} ${esc(L('Modelle', 'models'))} · M ${u.M}″${on ? '' : ' · ' + esc(L('nicht aufgestellt', 'not deployed'))}</small></button>
+        const co = on ? coherency(u) : { ok: true };
+        return `<li class="${S.sel?.u === u.uid ? 'sel' : ''}${S.place === u.uid ? ' placing' : ''}"><button type="button" class="dp-un" data-pick="${u.uid}"><b>${esc(u.name)}</b><small>${u.models.length} ${esc(L('Modelle', 'models'))} · M ${u.M}″${on ? '' : ' · ' + esc(L('nicht aufgestellt', 'not deployed'))}</small>${co.ok ? '' : `<small class="dp-bad">⚠ ${esc(co.far ? L('nicht in Kohärenz (über 9″ auseinander)', 'out of coherency (over 9″ apart)') : L('nicht in Kohärenz (2″)', 'out of coherency (2″)'))}</small>`}</button>
           <span class="dp-ua">${on ? `<button type="button" class="icon xs" data-off="${u.uid}" title="${esc(L('Zurück in die Ablage', 'Back to reserves'))}" aria-label="${esc(L('Zurück in die Ablage', 'Back to reserves'))}">↩</button>` : `<button type="button" class="btn ghost sm" data-place="${u.uid}">${esc(L('Aufstellen', 'Deploy'))}</button>`}<button type="button" class="icon xs" data-del="${u.uid}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></span></li>`; }).join('')}</ul>` : `<p class="mute small">${esc(L('Noch keine Einheiten.', 'No units yet.'))}</p>`}</div>`; };
   el0.innerHTML = head() + `<div class="dp">
     <div class="dp-bar">
@@ -134,10 +148,8 @@ function draw() {
         ${[['ter', L('Gelände', 'Terrain')], ['obj', L('Missionsziele (3″)', 'Objectives (3″)')], ['move', L('Bewegung (M)', 'Movement (M)')], ['threat', L('Bedrohung (M + 12″ Angriff)', 'Threat (M + 12″ charge)')], ['aura', L('Aura', 'Aura')], ['los', L('Sichtlinie (vereinfacht)', 'Line of sight (simplified)')]].map(([k, l]) => `<label class="lb-chk dp-chk"><input type="checkbox" data-show="${k}"${P.show[k] ? ' checked' : ''}><span>${esc(l)}</span></label>${k === 'aura' ? `<span class="dp-aurab"><input type="number" class="dp-aura" data-aura min="1" max="24" value="${P.aura}" aria-label="${esc(L('Aura in Zoll', 'Aura in inches'))}">″</span>` : ''}`).join('')}
         <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: nur dichte Wände blockieren, ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: only dense walls block, no heights.'))}</p></section>
       <section class="dp-card">${tray('a')}${tray('b')}</section>
-      <section class="dp-card"><h3>${esc(L('Würfeln', 'Dice'))}</h3><div class="dp-dice"><input type="number" data-dn min="1" max="120" value="${S.dn || 10}" aria-label="${esc(L('Anzahl', 'Number'))}"><span>W6</span><label>${esc(L('Erfolg ab', 'Success on'))} <input type="number" data-dt min="2" max="6" value="${S.dt || 4}">+</label><button type="button" class="btn primary sm" data-roll>${esc(L('Würfeln', 'Roll'))}</button></div>
-        ${S.dice ? `<div class="dp-dres">${S.dice.map(v => `<span class="dp-d${v >= (S.dt || 4) ? ' ok' : ''}">${v}</span>`).join('')}</div><p class="small"><b>${S.dice.filter(v => v >= (S.dt || 4)).length}</b> ${esc(L('Erfolge', 'successes'))} · ${[1, 2, 3, 4, 5, 6].map(f => `${f}: ${S.dice.filter(v => v === f).length}`).join(' · ')}</p>` : ''}</section>
-      <section class="dp-card"><h3>${esc(L('Speichern', 'Save'))}</h3><div class="dp-save"><button type="button" class="btn primary sm" data-save>${esc(PLAN ? L('Speichern', 'Save') : L('Am Konto speichern', 'Save to account'))}</button><button type="button" class="btn ghost sm" data-open>${esc(L('Öffnen …', 'Open …'))}</button><button type="button" class="btn ghost sm" data-new>${esc(L('Neu', 'New'))}</button></div>
-        ${PLAN ? `<p class="mute small">${esc(L('Gespeichert als', 'Saved as'))} „${esc(PLAN.name)}“</p>` : ''}</section>
+      <section class="dp-card"><h3>${esc(L('Speichern', 'Save'))}</h3><div class="dp-save"><button type="button" class="btn primary sm" data-save>${esc(PLAN ? L('Speichern', 'Save') : L('Am Konto speichern', 'Save to account'))}</button>${PLAN ? `<button type="button" class="btn ghost sm" data-saveas>${esc(L('Als neue speichern', 'Save as new'))}</button>` : ''}<button type="button" class="btn ghost sm" data-jpg>${esc(L('Als JPEG', 'As JPEG'))}</button><button type="button" class="btn ghost sm" data-new>${esc(L('Neu', 'New'))}</button></div>
+        ${PLAN ? `<p class="mute small">${esc(L('Geöffnet', 'Open'))}: „${esc(PLAN.name)}“</p>` : ''}${plansHtml()}</section>
       <p class="mute small">${esc(L('Layouts, Basegrößen und Profile:', 'Layouts, base sizes and profiles:'))} <a href="https://github.com/wn-mitch/40kdc-data" target="_blank" rel="noopener">40kdc-data</a> (CC BY 4.0). Warhammer 40,000 © Games Workshop.</p>
     </aside></div></div>`;
   bind();
@@ -148,7 +160,19 @@ function draw() {
 const svgPt = (svg, e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: q.y }; };
 function bindBoard() {
   const stage = el0.querySelector('[data-stage]'); const svg = stage.querySelector('svg'); let drag = null;
+  // two fingers: pinch to zoom (cancels a model drag that the first finger started)
+  const touches = new Map(); let pinch = null;
+  const pinchStart = () => { const [a, b] = [...touches.values()]; if (drag && drag.el && drag.kind !== 'pan') drag.el.setAttribute('transform', drag.kind === 'unit' ? '' : `translate(${drag.m.x} ${drag.m.y}) rotate(${drag.m.rot || 0})`);
+    drag = null; pinch = { d: Math.hypot(b.x - a.x, b.y - a.y) || 1, vb: S.vb.slice(), mid: svgPt(svg, { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }) }; };
+  svg.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 2) { pinchStart(); return; } } }, true);
+  svg.addEventListener('pointermove', e => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && touches.size >= 2) { const [a, b] = [...touches.values()]; const k = pinch.d / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+      const [x, y, w, h] = pinch.vb; const nw = Math.min(W * 2, Math.max(6, w * k)), nh = nw * h / w; const c = pinch.mid;
+      S.vb = [c.x - (c.x - x) * nw / w, c.y - (c.y - y) * nh / h, nw, nh]; svg.setAttribute('viewBox', S.vb.join(' ')); e.stopImmediatePropagation(); } }, true);
+  const tEnd = e => { touches.delete(e.pointerId); if (pinch && touches.size < 2) { pinch = null; drag = null; e.stopImmediatePropagation(); } };
+  svg.addEventListener('pointerup', tEnd, true); svg.addEventListener('pointercancel', tEnd, true);
   svg.addEventListener('pointerdown', e => {
+    if (pinch) return;
     const pt = svgPt(svg, e); const g = e.target.closest('[data-m]'); const ug = e.target.closest('[data-u]');
     if (S.place) { placeUnit(S.place, pt); S.place = null; keep(); return draw(); }
     if (S.mode === 'ruler') { const mid = g ? g.dataset.m : null; const hit = mid ? { m: mid } : { x: pt.x, y: pt.y }; S.ruler = S.ruler.length >= 2 ? [hit] : [...S.ruler, hit]; return redrawBoard(); }
@@ -169,7 +193,8 @@ function bindBoard() {
   const end = () => { if (!drag) return; const d = drag; drag = null;
     if (d.kind !== 'pan' && d.moved && d.d) { const [dx, dy] = d.d; const list = d.kind === 'unit' ? d.u.models.filter(m => m.on) : [d.m];
       for (const m of list) { m.x = Math.min(W, Math.max(0, m.x + dx)); m.y = Math.min(H, Math.max(0, m.y + dy)); } keep(); }
-    if (d.kind === 'pan' && !d.moved) { S.sel = null; } redrawBoard(); };
+    if (d.kind === 'pan' && !d.moved) { S.sel = null; }
+    if (d.kind === 'pan') redrawBoard(); else draw(); };
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
   svg.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.15 : 0.87, svgPt(svg, e)); }, { passive: false });
 }
@@ -179,24 +204,24 @@ function redrawBoard() { const st = el0.querySelector('[data-stage]'); if (!st) 
 function zoom(k, at) { const [x, y, w, h] = S.vb; const nw = Math.min(W * 2, Math.max(6, w * k)), nh = nw * h / w; const c = at || { x: x + w / 2, y: y + h / 2 };
   S.vb = [c.x - (c.x - x) * nw / w, c.y - (c.y - y) * nh / h, nw, nh]; const svg = el0.querySelector('.dp-svg'); if (svg) svg.setAttribute('viewBox', S.vb.join(' ')); }
 
-// ---------- placing a unit: a tight block (bases ½″ apart), five abreast
+// ---------- placing a unit: a compact block, bases ¾″ apart (inside the 2″ / 9″ coherency)
 function placeUnit(id, pt) {
-  const u = P.units.find(x => x.uid === id); if (!u) return; const ms = u.models; const per = Math.min(5, ms.length);
+  const u = P.units.find(x => x.uid === id); if (!u) return; const ms = u.models; const per = Math.max(1, Math.ceil(Math.sqrt(ms.length * 1.3)));
   const sz = ms.map(m => { const s = shapeOf(m); return s.k === 'c' ? s.r * 2 : s.k === 'e' ? Math.max(s.a, s.b) * 2 : maxR(m) * 2; });
-  const step = Math.max(...sz) + 0.5; const rows = Math.ceil(ms.length / per);
+  const step = Math.max(...sz) + 0.75; const rows = Math.ceil(ms.length / per);
   ms.forEach((m, i) => { const c = i % per, r = Math.floor(i / per); m.x = Math.min(W, Math.max(0, pt.x + (c - (per - 1) / 2) * step)); m.y = Math.min(H, Math.max(0, pt.y + (r - (rows - 1) / 2) * step)); m.on = true; });
   S.sel = { u: u.uid, m: ms[0].id };
 }
 
 // ---------- units from 40kdc datasheets
 const mOf = ds => { const v = parseInt(String((ds.m && ds.m[0] && ds.m[0][1]) || '6'), 10); return isNaN(v) ? 0 : v; };
-function unitFrom(ds, size, side) {
+function unitFrom(ds, size, side, fac) {
   const types = (ds.mb && ds.mb.length ? ds.mb : [[ds.n, 1, 1, 'r', 32, 32, null]]).map(t => ({ n: t[0], min: t[1], max: t[2], sh: t[3], w: t[4], l: t[5], hull: t[6] }));
   // models per type for the chosen unit size: every type its minimum, the rest goes to the type that can take the most
   const want = Math.max(size || types.reduce((a, t) => a + t.min, 0), types.reduce((a, t) => a + t.min, 0)); const cnt = types.map(t => t.min); let left = want - cnt.reduce((a, b) => a + b, 0);
   for (const i of types.map((t, i) => i).sort((a, b) => (types[b].max - types[b].min) - (types[a].max - types[a].min))) { const add = Math.min(left, types[i].max - cnt[i]); cnt[i] += add; left -= add; }
   const models = []; types.forEach((t, i) => { for (let k = 0; k < cnt[i]; k++) models.push({ id: uid(), n: t.n, sh: t.sh === '?' ? 'r' : t.sh, w: t.sh === '?' ? 40 : t.w, l: t.sh === '?' ? 40 : t.l, hull: t.hull, x: 0, y: 0, rot: 0, on: false }); });
-  return { uid: uid(), side, name: ds.n, M: mOf(ds), models };
+  return { uid: uid(), side, fac: fac || '', name: ds.n, M: mOf(ds), models };
 }
 async function factionDoc(key) { const ix = await json('assets/data/kdc/index.json'); const fac = kdcFactions(ix).find(f => f.key === kdcKey(key)); if (!fac) return null;
   const [own, par] = await Promise.all([json(`assets/data/kdc/${fac.kdc}.json`), fac.parent ? json(`assets/data/kdc/${fac.parent}.json`) : null]); return { fac, doc: kdcMerge(fac, own, par, ix) }; }
@@ -208,7 +233,7 @@ async function importList(side) {
     <p class="mute small">${esc(L('Die Einheiten kommen in die Ablage und werden dann einzeln aufgestellt.', 'Units go to reserves and are deployed one by one.'))}</p>`, { submit: L('Laden', 'Load') });
   if (!v) return; const row = lists.find(l => +l.id === +v.id); const f = await factionDoc(row.faction); if (!f) return toast(L('Fraktion nicht gefunden.', 'Faction not found.'), true);
   const by = new Map(f.doc.ds.map(d => [d.i, d])); let n = 0;
-  for (const u of (row.data && row.data.units) || []) { const ds = by.get(u.key); if (!ds) continue; P.units.push(unitFrom(ds, u.size, side)); n++; }
+  for (const u of (row.data && row.data.units) || []) { const ds = by.get(u.key); if (!ds) continue; P.units.push(unitFrom(ds, u.size, side, f.fac.name)); n++; }
   keep(); toast(L(`${n} Einheiten geladen.`, `${n} units loaded.`)); draw();
 }
 async function addUnit(side) {
@@ -221,26 +246,50 @@ async function addUnit(side) {
         sel.innerHTML = f ? f.doc.ds.filter(d => !d.lg).sort((a, b) => a.n.localeCompare(b.n)).map(d => `<option value="${esc(d.i)}">${esc(d.n)}</option>`).join('') : ''; };
       box.querySelector('[data-dpf]').addEventListener('change', fill); fill(); } });
   if (!v || !v.ds) return; S.lastFac = v.f; const f = await factionDoc(v.f); const ds = f && f.doc.ds.find(d => d.i === v.ds); if (!ds) return;
-  const u = unitFrom(ds, +v.n || 0, side); P.units.push(u); S.place = u.uid; keep(); draw();
+  const u = unitFrom(ds, +v.n || 0, side, f.fac.name); P.units.push(u); S.place = u.uid; keep(); draw();
 }
 
 // ---------- saving
-async function save() {
+async function save(asNew) {
   if (DEMO) { keep(); return toast(L('In der Demo nur auf diesem Gerät gespeichert.', 'In the demo saved on this device only.')); }
-  const data = { ...P }; delete data._plan;
-  try { if (PLAN) { await db.update('dp_plans', { id: PLAN.id }, { name: P.name, data, updated_at: new Date().toISOString() }); PLAN.name = P.name; }
+  const data = { ...P, army: armyOf('a'), opp_army: armyOf('b') }; delete data._plan;
+  try { if (PLAN && !asNew) { await db.update('dp_plans', { id: PLAN.id }, { name: P.name, data, updated_at: new Date().toISOString() }); PLAN.name = P.name; }
     else { const r = await db.insert('dp_plans', { name: P.name, data }); PLAN = { id: r.id, name: r.name }; }
-    keep(); toast(L('Gespeichert.', 'Saved.')); draw(); } catch (e) { toast(e.message, true); }
+    keep(); await loadPlans(); toast(L(`Gespeichert${data.army ? ' unter ' + data.army : ''}.`, `Saved${data.army ? ' under ' + data.army : ''}.`)); draw(); } catch (e) { toast(e.message, true); }
 }
-async function openPlan() {
-  if (DEMO) return toast(L('In der Demo nicht verfügbar.', 'Not available in the demo.'), true);
-  let rows = []; try { rows = await db.list('dp_plans', ['updated_at', 'desc']); } catch (e) { return toast(e.message, true); }
-  if (!rows.length) return toast(L('Noch nichts gespeichert.', 'Nothing saved yet.'), true);
-  const v = await modal(L('Aufstellung öffnen', 'Open deployment'), `<label>${esc(L('Gespeichert', 'Saved'))}<select name="id">${rows.map(r => `<option value="${r.id}">${esc(r.name)} · ${esc(fmtDate(String(r.updated_at).slice(0, 10)))}</option>`).join('')}</select></label>
-    <label class="lb-chk"><input type="checkbox" name="del"><span>${esc(L('Stattdessen löschen', 'Delete instead'))}</span></label>`, { submit: L('Öffnen', 'Open') });
-  if (!v) return; const r = rows.find(x => +x.id === +v.id);
-  if (v.del) { if (!await confirmBox(L(`„${r.name}“ löschen?`, `Delete “${r.name}”?`))) return; try { await db.remove('dp_plans', { id: r.id }); if (PLAN && PLAN.id === r.id) PLAN = null; toast(L('Gelöscht.', 'Deleted.')); } catch (e) { toast(e.message, true); } return draw(); }
-  P = { ...fresh(), ...r.data }; PLAN = { id: r.id, name: r.name }; S.sel = null; S.ruler = []; keep(); draw();
+// saved plans of this account, grouped by my army (the faction most of my units come from)
+const armyOf = (side = 'a') => { const c = new Map(); for (const u of P.units) if (u.side === side && u.fac) c.set(u.fac, (c.get(u.fac) || 0) + 1); return [...c].sort((x, y) => y[1] - x[1])[0]?.[0] || ''; };
+async function loadPlans() { if (DEMO) { PLANS = []; return; } try { PLANS = await db.list('dp_plans', ['updated_at', 'desc']); } catch { PLANS = []; } }
+function plansHtml() {
+  if (PLANS === null) { loadPlans().then(() => { if (el0 && el0.querySelector('.dp')) draw(); }); return `<p class="mute small">${esc(L('Lädt …', 'Loading …'))}</p>`; }
+  if (!PLANS.length) return `<p class="mute small">${esc(DEMO ? L('In der Demo wird nur auf diesem Gerät gespeichert.', 'In the demo only this device is used.') : L('Noch keine gespeicherten Aufstellungen.', 'No saved deployments yet.'))}</p>`;
+  const groups = new Map(); for (const r of PLANS) { const k = (r.data && r.data.army) || L('Ohne Armee', 'No army'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  return `<div class="dp-plans">${[...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([k, rs]) => `<div class="dp-pg"><span class="lbl">${esc(k)} <small class="mute">${rs.length}</small></span>
+    <ul>${rs.map(r => `<li class="${PLAN && PLAN.id === r.id ? 'cur' : ''}"><button type="button" class="dp-pl" data-load="${r.id}"><b>${esc(r.name)}</b><small>${esc([r.data && r.data.opp_army ? 'vs ' + r.data.opp_army : '', r.data ? `${r.data.me || ''} vs ${r.data.opp || ''} · ${'ABC'[(r.data.v || 1) - 1]}` : '', fmtDate(String(r.updated_at).slice(0, 10))].filter(Boolean).join(' · '))}</small></button><button type="button" class="icon xs" data-pdel="${r.id}" aria-label="${esc(L('Löschen', 'Delete'))}">🗑</button></li>`).join('')}</ul></div>`).join('')}</div>`;
+}
+async function loadPlan(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r) return; P = { ...fresh(), ...r.data }; PLAN = { id: r.id, name: r.name }; S.sel = null; S.ruler = []; keep(); draw(); }
+async function delPlan(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r || !await confirmBox(L(`„${r.name}“ löschen?`, `Delete “${r.name}”?`))) return;
+  try { await db.remove('dp_plans', { id: r.id }); if (PLAN && PLAN.id === r.id) PLAN = null; PLANS = PLANS.filter(x => x.id !== r.id); toast(L('Gelöscht.', 'Deleted.')); } catch (e) { toast(e.message, true); } draw(); }
+
+// ---------- JPEG: the whole board with the layout, both armies and the current overlays, a title line on top
+async function exportJpeg() {
+  const css = [...document.styleSheets].flatMap(sh => { try { return [...sh.cssRules]; } catch { return []; } }).filter(r => r.selectorText && /\.dp-/.test(r.selectorText) && !/\.dp-(svg|stage)\b/.test(r.selectorText)).map(r => r.cssText).join('\n');
+  const vb0 = S.vb; S.vb = [-1, -1, W + 2, H + 2]; const html = board(); S.vb = vb0;
+  const scale = 40, wpx = (W + 2) * scale, hpx = (H + 2) * scale, top = 120;
+  const svgTxt = html.replace('<svg class="dp-svg"', `<svg xmlns="http://www.w3.org/2000/svg" width="${wpx}" height="${hpx}" class="dp-svg"`).replace(/<rect x="0" y="0" width="60" height="44" class="dp-placehint"\/>/, '').replace('>', `><style>${css.replace(/</g, '')} text{font-family:Arial,sans-serif}</style>`);
+  const img = new Image(); const url = URL.createObjectURL(new Blob([svgTxt], { type: 'image/svg+xml' }));
+  try { await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; }); } catch { URL.revokeObjectURL(url); return toast(L('Export fehlgeschlagen.', 'Export failed.'), true); }
+  const c = document.createElement('canvas'); c.width = wpx; c.height = hpx + top; const x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, top); URL.revokeObjectURL(url);
+  const lay = layout(); x.fillStyle = '#111315'; x.font = 'bold 46px Arial, sans-serif'; x.fillText(P.name, 40, 62);
+  x.font = '28px Arial, sans-serif'; x.fillStyle = '#6b7176';
+  x.fillText([`${P.me} vs ${P.opp}`, lay ? `${lay.dpn} · Layout ${'ABC'[P.v - 1]}` : '', [armyOf('a'), armyOf('b')].filter(Boolean).join(' vs ')].filter(Boolean).join('   ·   '), 40, 100);
+  x.fillStyle = '#1D9E75'; x.fillRect(0, c.height - 10, c.width, 10);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); const name = (P.name || 'aufstellung').replace(/[^\w\-äöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '-') + '.jpg';
+  const file = new File([blob], name, { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.share && matchMedia('(pointer: coarse)').matches && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: P.name }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(L('JPEG gespeichert.', 'JPEG saved.'));
 }
 
 function bind() {
@@ -260,10 +309,11 @@ function bind() {
     if (q('[data-pick]')) { const u = P.units.find(x => x.uid === q('[data-pick]').dataset.pick); if (!u) return; if (!u.models.some(m => m.on)) { S.place = u.uid; return draw(); } S.sel = { u: u.uid, m: u.models.find(m => m.on).id }; return draw(); }
     if (q('[data-off]')) { const u = P.units.find(x => x.uid === q('[data-off]').dataset.off); u.models.forEach(m => { m.on = false; }); if (S.sel?.u === u.uid) S.sel = null; keep(); return draw(); }
     if (q('[data-del]')) { const id = q('[data-del]').dataset.del; P.units = P.units.filter(u => u.uid !== id); if (S.sel?.u === id) S.sel = null; keep(); return draw(); }
-    if (q('[data-roll]')) { const n = Math.min(120, Math.max(1, +el0.querySelector('[data-dn]').value || 1)); S.dn = n; S.dt = +el0.querySelector('[data-dt]').value || 4;
-      const a = new Uint32Array(n); crypto.getRandomValues(a); S.dice = [...a].map(x => 1 + (x % 6)).sort((x, y) => y - x); return draw(); }
     if (q('[data-save]')) return save();
-    if (q('[data-open]')) return openPlan();
+    if (q('[data-saveas]')) return save(true);
+    if (q('[data-jpg]')) return exportJpeg().catch(err => { console.error(err); toast(L('Export fehlgeschlagen: ', 'Export failed: ') + (err && err.message || err), true); });
+    if (q('[data-load]')) return loadPlan(q('[data-load]').dataset.load);
+    if (q('[data-pdel]')) return delPlan(q('[data-pdel]').dataset.pdel);
     if (q('[data-new]')) { if (P.units.length && !await confirmBox(L('Neue Aufstellung beginnen? Nicht gespeicherte Änderungen gehen verloren.', 'Start a new deployment? Unsaved changes are lost.'))) return; P = fresh(); PLAN = null; S.sel = null; S.ruler = []; keep(); return draw(); }
   };
   el0.onchange = e => {

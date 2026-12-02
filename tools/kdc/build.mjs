@@ -113,7 +113,9 @@ function simplify(a, eps = 0.04) {
   const d = (p, s, e) => { const dx = e.x - s.x, dy = e.y - s.y, L = Math.hypot(dx, dy) || 1e-9; return Math.abs(dy * p.x - dx * p.y + e.x * s.y - e.y * s.x) / L; };
   const rec = (lo, hi, out) => { let mx = 0, ix = -1; for (let i = lo + 1; i < hi; i++) { const v = d(a[i], a[lo], a[hi]); if (v > mx) { mx = v; ix = i; } }
     if (mx > eps) { rec(lo, ix, out); rec(ix, hi, out); } else out.push(a[lo]); };
-  const out = []; rec(0, a.length - 1, out); out.push(a[a.length - 1]); return out;
+  // closed outline (start ≈ end): split at the point farthest from the start, otherwise everything collapses onto one line
+  let k = 0, mx = -1; for (let i = 1; i < a.length; i++) { const v = Math.hypot(a[i].x - a[0].x, a[i].y - a[0].y); if (v > mx) { mx = v; k = i; } }
+  const out = []; rec(0, k, out); rec(k, a.length - 1, out); out.push(a[a.length - 1]); return out;
 }
 const pts = (a, simp) => (simp ? simplify(a) : a).map(p => [r2(p.x), r2(p.y)]);
 const pats = new Map(all(K.deploymentPatterns).map(p => [p.id, p]));
