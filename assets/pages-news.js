@@ -1,7 +1,7 @@
 // News: public blog pages and the editor for members (Team role and above).
-import { db } from './db.js?v=202612021223';
-import { t, getLang } from './i18n.js?v=202612021223';
-import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById, modal } from './core.js?v=202612021223';
+import { db } from './db.js?v=202612021235';
+import { t, getLang } from './i18n.js?v=202612021235';
+import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById, modal } from './core.js?v=202612021235';
 
 const D = () => state.data;
 const PUBN = () => (state.pub && state.pub.news) || [];
@@ -212,6 +212,8 @@ function form(el) {
 // ---------- share link: the article's own page (news/<id>-<title>/, built every 30 min) has a proper preview for WhatsApp, Instagram & Co.
 async function shareLink(n) {
   let path = null; try { const r = await fetch('news/links.json', { cache: 'no-cache' }); if (r.ok) path = (await r.json())[n.id] || null; } catch (_) {}
+  // the article page is built up to 30 min after publishing; until then a link only shows the start page preview (and WhatsApp keeps that preview)
+  if (!path && !await modal(t('news_share'), `<p>${esc(t('news_link_wait'))}</p>`, { submit: t('news_link_anyway') })) return;
   const url = location.origin + (path || location.pathname + '#/news/' + n.id);
   if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: n.title, url }); return; } catch (err) { if (err && err.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); toast(path ? t('news_link_ok') : t('news_link_soon')); } catch (_) { toast(url); }

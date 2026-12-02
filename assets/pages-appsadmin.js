@@ -1,8 +1,8 @@
 // Admin: manage the apps – who sees each app (or nobody), order, own title/description, test badge, access for single accounts.
 // Stored in app_settings / app_grants; the database checks the same rules (app_ok) for the mission tracker and the list builder.
-import { db } from './db.js?v=202612021223';
-import { t, getLang } from './i18n.js?v=202612021223';
-import { state, esc, toast, pageHead, confirmBox, APPS, appCfg, appMin } from './core.js?v=202612021223';
+import { db } from './db.js?v=202612021235';
+import { t, getLang } from './i18n.js?v=202612021235';
+import { state, esc, toast, pageHead, confirmBox, APPS, appCfg, appMin } from './core.js?v=202612021235';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const LEVELS = () => [
