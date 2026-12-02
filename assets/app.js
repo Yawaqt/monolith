@@ -1,24 +1,24 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612021258';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612021258';
-import { t, setLang, getLang } from './i18n.js?v=202612021258';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612021258';
-import * as T from './pages-team.js?v=202612021258';
-import * as A from './pages-analysis.js?v=202612021258';
-import * as P from './pages-public.js?v=202612021258';
-import * as TE from './pages-teams.js?v=202612021258';
-import { FACTIONS } from './data.js?v=202612021258';
-import * as SITE from './pages-site.js?v=202612021258';
-import * as H from './pages-history.js?v=202612021258';
-import * as LG from './pages-legal.js?v=202612021258';
-import * as AP from './pages-apps.js?v=202612021258';
-import * as MS from './pages-missions.js?v=202612021258';
-import * as LB from './pages-listbuilder.js?v=202612021258';
-import * as AG from './pages-agenda.js?v=202612021258';
-import * as N from './pages-news.js?v=202612021258';
-import * as AA from './pages-appsadmin.js?v=202612021258';
-import * as NT from './notify.js?v=202612021258';
-import * as DP from './pages-deploy.js?v=202612021258';
+import { CONFIG } from './config.js?v=202612021301';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612021301';
+import { t, setLang, getLang } from './i18n.js?v=202612021301';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612021301';
+import * as T from './pages-team.js?v=202612021301';
+import * as A from './pages-analysis.js?v=202612021301';
+import * as P from './pages-public.js?v=202612021301';
+import * as TE from './pages-teams.js?v=202612021301';
+import { FACTIONS } from './data.js?v=202612021301';
+import * as SITE from './pages-site.js?v=202612021301';
+import * as H from './pages-history.js?v=202612021301';
+import * as LG from './pages-legal.js?v=202612021301';
+import * as AP from './pages-apps.js?v=202612021301';
+import * as MS from './pages-missions.js?v=202612021301';
+import * as LB from './pages-listbuilder.js?v=202612021301';
+import * as AG from './pages-agenda.js?v=202612021301';
+import * as N from './pages-news.js?v=202612021301';
+import * as AA from './pages-appsadmin.js?v=202612021301';
+import * as NT from './notify.js?v=202612021301';
+import * as DP from './pages-deploy.js?v=202612021301';
 
 // Public pages (top navigation)
 // public menu: five entries; News holds the gallery, Turniere holds upcoming and past (each with tabs on the page)
@@ -32,7 +32,7 @@ const PORTAL = [
   // personal things first …
   { group: 'nav_mine', items: [['mystats', 'nav_mystats', 'team', A.mystats], ['history', 'nav_history', 'guest', H.history, 'guestOnly'], ['data', 'nav_data', 'guest', H.data, 'guestOnly']] },
   // … team things after
-  { group: 'nav_team', items: [['matches', 'nav_matches', 'team', T.matches], ['archive', 'nav_archive', 'team', T.archive], ['events', 'nav_events', 'team', T.events], ['calendar', 'nav_calendar', 'team', T.calendar],
+  { group: 'nav_team', items: [['play', 'nav_hub_play', 'team', T.play], ['matches', 'nav_matches', 'team', T.matches], ['archive', 'nav_archive', 'team', T.archive], ['events', 'nav_events', 'team', T.events], ['calendar', 'nav_calendar', 'team', T.calendar],
     ['teams', 'nav_teams', 'team', TE.teams], ['newsedit', 'nav_newsedit', 'news', N.editor], ['profile', 'nav_profile', 'guest', profile], ['roster', 'nav_roster', 'team', T.roster]] },
   { group: 'nav_analysis', items: [['matrix', 'nav_matrix', 'team', A.matrix], ['stats', 'nav_stats', 'team', A.stats]] },
   { group: 'nav_admin', items: [['site', 'nav_site', 'captain', SITE.editor], ['members', 'nav_members', 'admin', members], ['log', 'nav_log', 'admin', activityLog], ['traffic', 'nav_traffic', 'admin', traffic], ['appsadmin', 'nav_appsadmin', 'admin', el => AA.appsAdmin(el)]] },
@@ -53,17 +53,16 @@ const ROUTES = Object.fromEntries([
   ['deploy', { label: 'app_deploy', min: 'app:deploy', fn: el => DP.deploy(el), pub: true }],
 ]);
 // Navigation hubs: related pages share one menu entry and show tabs at the top
+// four main areas (plus administration for those with rights); related pages share one entry and show tabs at the top
 const HUBS = [
-  { key: 'home', label: 'nav_home', icon: 'home', routes: ['portal'] },
-  { key: 'stats', label: 'nav_hub_stats', icon: 'chart', routes: ['mystats', 'stats', 'matrix'] },
-  { key: 'games', label: 'nav_hub_games', icon: 'dice', routes: ['matches', 'archive'] },
-  { key: 'events', label: 'nav_events', icon: 'cal', routes: ['events', 'calendar'] },
-  { key: 'teams', label: 'nav_teams', icon: 'shield', routes: ['teams'] },
-  { key: 'news', label: 'nav_newsedit', icon: 'pen', routes: ['newsedit'] },
-  { key: 'profile', label: 'nav_profile', icon: 'user', routes: ['profile', 'roster'] },
-  { key: 'tools', label: 'nav_history', icon: 'list', routes: ['history', 'data'] },
-  { key: 'admin', label: 'nav_admin', icon: 'gear', routes: ['members', 'appsadmin', 'site', 'log', 'traffic', 'agenda'] },
+  { key: 'home', label: 'nav_hub_start', icon: 'home', routes: ['portal', 'profile'] },
+  { key: 'play', label: 'nav_hub_play', icon: 'dice', routes: ['play', 'matches', 'archive', 'teams'] },
+  { key: 'stats', label: 'nav_hub_eval', icon: 'chart', routes: ['mystats', 'stats', 'matrix', 'history', 'data'] },
+  { key: 'team', label: 'nav_hub_team', icon: 'cal', routes: ['events', 'calendar', 'roster'] },
+  { key: 'admin', label: 'nav_admin', icon: 'gear', routes: ['newsedit', 'members', 'appsadmin', 'site', 'log', 'traffic', 'agenda'] },
 ];
+// tab names inside an area, where the page title would be too long
+const TAB_LABEL = { mystats: 'tab_me', stats: 'tab_team', portal: 'tab_overview', profile: 'nav_profile' };
 const visibleRoutes = h => h.routes.filter(k => ROUTES[k] && can(ROUTES[k].min));
 const hubOf = r => HUBS.find(h => h.routes.includes(r) || h.routes.includes(String(r).split('/')[0]));
 const ICONS = {
@@ -92,15 +91,12 @@ function header() {
     <div class="top-tools">${igLink('ig')}<div class="lang" role="group" aria-label="${esc(t('language'))}"><button type="button" data-lang="de" aria-pressed="${getLang() === 'de'}">DE</button><button type="button" data-lang="en" aria-pressed="${getLang() === 'en'}">EN</button></div>${NT.bellHtml()}${acct}${signed ? `<button type="button" class="btn ghost sm out-top" data-out>${esc(t('sign_out'))}</button>` : ''}
     <button class="icon menu" id="menuBtn" aria-label="${esc(t('menu'))}" aria-expanded="false">☰</button></div></div>
     <nav class="mobnav" aria-label="Mobile">${NAV.map(([k, l]) => `<a href="#/${k}">${esc(t(l))}</a>`).join('')}${CONFIG.INSTAGRAM ? `<a href="${esc(CONFIG.INSTAGRAM)}" target="_blank" rel="noopener">Instagram ↗</a>` : ''}${signed ? `<button type="button" class="mob-out" data-out>${esc(t('sign_out'))}</button>` : ''}<div class="lang mob" role="group" aria-label="${esc(t('language'))}"><button type="button" data-lang="de" aria-pressed="${getLang() === 'de'}">Deutsch</button><button type="button" data-lang="en" aria-pressed="${getLang() === 'en'}">English</button></div></nav>`;
+  // one "+" for everything new: result, tracker game, event (phones use the "+" in the bottom bar)
   let fab = $('#fab');
-  if (!fab) { fab = document.createElement('button'); fab.id = 'fab'; fab.className = 'fab'; fab.type = 'button'; document.body.appendChild(fab); fab.onclick = () => T.quickResult(); }
-  fab.innerHTML = `<span aria-hidden="true">+</span> ${esc(t('quick_btn'))}`; fab.hidden = !(signed && can('team')) || r === 'login' || r.startsWith('live/') || r.startsWith('agenda') || r.startsWith('listbuilder') || r.startsWith('game/') || ['score', 'mathhammer', 'pairtrain', 'recipes', 'missions'].includes(r);
-  // second floating button: start a new mission tracker game (everyone who can use the tracker)
-  let fab2 = $('#fab2');
-  if (!fab2) { fab2 = document.createElement('button'); fab2.id = 'fab2'; fab2.className = 'fab fab2'; fab2.type = 'button'; document.body.appendChild(fab2); fab2.onclick = () => MS.startNew(); }
-  fab2.innerHTML = `<span aria-hidden="true">▶</span> ${esc(t('mg_new_btn'))}`;
-  fab2.hidden = !(signed && can('tracker')) || r === 'login' || r.startsWith('live/') || r.startsWith('game/') || r.startsWith('listbuilder') || r.startsWith('deploy') || r.startsWith('agenda') || ['missions', 'score', 'mathhammer', 'pairtrain', 'recipes'].includes(r);
-  requestAnimationFrame(() => { fab2.style.right = fab.hidden ? '' : `calc(max(18px, env(safe-area-inset-right)) + ${fab.offsetWidth + 10}px)`; });
+  if (!fab) { fab = document.createElement('button'); fab.id = 'fab'; fab.className = 'fab'; fab.type = 'button'; document.body.appendChild(fab); fab.onclick = () => plusMenu(); }
+  fab.innerHTML = `<span aria-hidden="true">+</span> ${esc(t('plus_btn'))}`; fab.setAttribute('aria-label', t('plus_title'));
+  fab.hidden = !(signed && can('team')) || r === 'login' || r.startsWith('live/') || r.startsWith('agenda') || r.startsWith('listbuilder') || r.startsWith('game/') || r.startsWith('deploy') || r.startsWith('watch') || ['score', 'mathhammer', 'pairtrain', 'recipes', 'missions'].includes(r);
+  const f2 = $('#fab2'); if (f2) f2.remove();
   const fl = ([k, l]) => `<a href="#/${k}"${r === k ? ' aria-current="page"' : ''}>${esc(t(l))}</a>`;
   $('.foot-in').innerHTML = `<div class="foot-brand"><a href="#/home" class="lockup" aria-label="Monolith 40k"><img src="assets/logo-mark-light.svg" alt="" width="130" height="250"><span class="wm">MONOLITH</span></a>
       <p>${esc(t('footer_text'))}</p>
@@ -109,6 +105,13 @@ function header() {
     <nav class="foot-col" aria-label="${esc(t('f_more'))}"><h3>${esc(t('f_more'))}</h3>${NAV.slice(4).map(fl).join('')}${fl(['portal', 'portal'])}${fl(['privacy', 'p_privacy'])}</nav>
     <div class="foot-bottom"><span>© ${new Date().getFullYear()} Monolith 40k · Wien</span><span>${esc(t('footer_note'))}</span></div>`;
 }
+async function plusMenu() {
+  const items = [['res', '＋', t('plus_res_t'), t('plus_res')], can('tracker') && ['game', '🎯', t('plus_game_t'), t('plus_game')], can('captain') && ['event', '📅', t('plus_event_t'), t('plus_event')]].filter(Boolean);
+  if (items.length === 1) return T.quickResult();
+  const v = await modal(t('plus_title'), `<input type="hidden" name="pk" value=""><div class="plus-pick">${items.map(([k, ic, l, sub]) => `<button type="button" class="plus-it" data-pk="${k}"><span aria-hidden="true">${ic}</span><span><b>${esc(l)}</b><small>${esc(sub)}</small></span></button>`).join('')}</div>`,
+    { submit: t('cancel'), single: true, onOpen: f => f.querySelectorAll('[data-pk]').forEach(b => b.addEventListener('click', () => { f.querySelector('[name=pk]').value = b.dataset.pk; f.requestSubmit(); })) });
+  if (!v) return; if (v.pk === 'res') T.quickResult(); else if (v.pk === 'game') MS.startNew(); else if (v.pk === 'event') T.newEvent();
+}
 // Phones: a fixed bar at the bottom with the most used places, the result button in the middle and "Mehr" for the rest
 function bottomBar() {
   let bar = $('#bbar'); const r = route();
@@ -116,24 +119,21 @@ function bottomBar() {
   document.body.classList.toggle('has-bbar', !!show);
   if (!show) { if (bar) bar.hidden = true; return; }
   if (!bar) { bar = document.createElement('nav'); bar.id = 'bbar'; bar.className = 'bbar'; document.body.appendChild(bar);
-    bar.addEventListener('click', async e => { if (e.target.closest('[data-bplus]')) { e.preventDefault(); if (!can('tracker')) return T.quickResult();
-      const v = await modal(t('bplus_title'), `<input type="hidden" name="pk" value=""><div class="bplus-pick"><button type="button" class="btn primary" data-pk="res">+ ${esc(t('quick_btn'))}</button><button type="button" class="btn ghost" data-pk="game">▶ ${esc(t('mg_new_btn'))}</button></div>`, { submit: t('cancel'), single: true, onOpen: f => f.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => { f.pk.value = b.dataset.pk; f.requestSubmit(); }) });
-      if (v && v.pk === 'res') T.quickResult(); else if (v && v.pk === 'game') MS.startNew(); } if (e.target.closest('[data-bmore]')) { e.preventDefault(); document.body.classList.toggle('more-open'); } if (e.target.closest('.more-sheet a')) document.body.classList.remove('more-open'); }); }
+    bar.addEventListener('click', e => { if (e.target.closest('[data-bplus]')) { e.preventDefault(); plusMenu(); } }); }
   bar.hidden = false; bar.setAttribute('aria-label', t('portal'));
   const cur = hubOf(r)?.key;
   const link = (key, href, ic, lab) => `<a href="${href}"${cur === key ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(lab)}</span></a>`;
-  const rest = HUBS.filter(h => !['home', 'events', 'stats'].includes(h.key)).map(h => ({ h, vis: visibleRoutes(h) })).filter(x => x.vis.length);
-  bar.innerHTML = `${link('home', '#/portal', 'home', t('nav_home'))}${link('events', '#/events', 'cal', t('nav_events'))}
-    <button type="button" class="bplus" data-bplus aria-label="${esc(t('quick_btn'))}">${icon('plus')}</button>
-    ${link('stats', '#/mystats', 'chart', t('nav_hub_stats'))}<button type="button" data-bmore aria-expanded="${document.body.classList.contains('more-open')}"${rest.some(x => x.h.key === cur) ? ' aria-current="page"' : ''}>${icon('more')}<span>${esc(t('nav_more'))}</span></button>
-    <div class="more-sheet" role="menu">${rest.map(({ h, vis }) => `<a role="menuitem" href="#/${vis[0]}"${cur === h.key ? ' aria-current="page"' : ''}>${icon(h.icon)}<span>${esc(t(h.label))}</span>${h.key === 'admin' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}</div>`;
+  const adminVis = visibleRoutes(HUBS.find(h => h.key === 'admin'));
+  bar.innerHTML = `${link('home', '#/portal', 'home', t('nav_hub_start'))}${link('play', '#/play', 'dice', t('nav_hub_play'))}
+    <button type="button" class="bplus" data-bplus aria-label="${esc(t('plus_title'))}">${icon('plus')}</button>
+    ${link('stats', '#/mystats', 'chart', t('nav_hub_eval'))}${cur === 'admin' ? link('admin', '#/' + adminVis[0], 'gear', t('nav_admin')) : link('team', '#/events', 'cal', t('nav_hub_team'))}`;
 }
 
 function subnav() {
   const r = route(); const el = $('#sub');
   if (ROUTES[r]?.pub || r === 'login' || r.startsWith('live/') || r.startsWith('news/') || !state.session) { el.innerHTML = ''; el.hidden = true; return; }
   el.hidden = false;
-  const order = can('team') ? HUBS : [HUBS[0], HUBS.find(h => h.key === 'tools'), ...HUBS.filter(h => h.key !== 'home' && h.key !== 'tools')]; // guests: match history right after the overview
+  const order = HUBS;
   const items = order.map(h => ({ h, vis: visibleRoutes(h) })).filter(x => x.vis.length).map(({ h, vis }) => ({ it: [vis[0], h.label], cur: h.routes.includes(r.split('/')[0]), first: false, hub: h }));
   el.innerHTML = `<div class="sub-in"><nav class="subnav scroll" aria-label="${esc(t('portal'))}">${items.map(({ it: [k, l], first, cur, hub }) => `${first ? '<span class="sep" aria-hidden="true"></span>' : ''}<a href="#/${k}"${cur ? ' aria-current="page"' : ''}>${esc(t(l))}${hub.key === 'admin' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}</nav>
     <div class="who"><span>${esc(state.me?.display_name || '')}</span><span class="tag role-${esc(role())}">${esc(t('r_' + role()))}</span>${state.me?.content ? '<span class="tag">Content</span>' : ''}${DEMO ? '' : `<button class="link" data-out>${esc(t('sign_out'))}</button>`}</div></div>
@@ -185,7 +185,7 @@ export function render() {
   if (!open && !can(R.min)) { el.innerHTML = pageHead(t(R.label), '') + `<div class="notice">${esc(t('no_access'))}</div>`; return; }
   const hub = hubOf(r), tabs = hub ? visibleRoutes(hub) : [];
   let page = el;
-  if (tabs.length > 1) {
+  if (tabs.length > 1 || (hub && hub.key === 'team' && visibleRoutes(HUBS.find(h => h.key === 'admin')).length)) {
     el.innerHTML = hubTabs(hub, tabs, r); curTab();
     page = $('#hubpage');
   }
@@ -196,7 +196,8 @@ export function render() {
 state.render = render;
 const curTab = () => { const a = $('.hubtabs [aria-current]'); if (a) { const n = a.parentElement; n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; } };
 function hubTabs(hub, tabs, r) {
-  return `<nav class="hubtabs seg" aria-label="${esc(t(hub.label))}">${tabs.map(k => `<a href="#/${k}"${k === r ? ' aria-current="page"' : ''}>${esc(t(ROUTES[k].label))}${k === 'members' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}</nav><div id="hubpage"></div>`;
+  const adm = hub.key === 'team' ? visibleRoutes(HUBS.find(h => h.key === 'admin')) : [];
+  return `<nav class="hubtabs seg" aria-label="${esc(t(hub.label))}">${adm.length ? `<a href="#/${adm[0]}" class="hub-adm">⚙ ${esc(t('nav_admin'))}${pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>` : ''}${tabs.map(k => `<a href="#/${k}"${k === r ? ' aria-current="page"' : ''}>${esc(t(TAB_LABEL[k] || ROUTES[k].label))}${k === 'members' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}</nav><div id="hubpage"></div>`;
 }
 
 // ---------------------------------------------------------------- Auth

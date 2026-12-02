@@ -1,13 +1,13 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202612021258';
-import { db, DEMO } from './db.js?v=202612021258';
-import { t } from './i18n.js?v=202612021258';
-import { notesFor } from './notify.js?v=202612021258';
-import { liveScore } from './pages-missions.js?v=202612021258';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612021258';
-import { resetHistory } from './pages-history.js?v=202612021258';
-import { showGameDetail } from './pages-missions.js?v=202612021258';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612021258';
+import { CONFIG } from './config.js?v=202612021301';
+import { db, DEMO } from './db.js?v=202612021301';
+import { t } from './i18n.js?v=202612021301';
+import { notesFor } from './notify.js?v=202612021301';
+import { liveScore } from './pages-missions.js?v=202612021301';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612021301';
+import { resetHistory } from './pages-history.js?v=202612021301';
+import { showGameDetail } from './pages-missions.js?v=202612021301';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612021301';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -109,6 +109,19 @@ async function fillInvites() {
   const box = document.getElementById('mg-invites'); if (!box || !state.session || DEMO) return;
   try { const list = await db.rpc('mg_mine'); if (!list.length) return;
     box.innerHTML = list.map(g => `<a class="mg-inv" href="#/game/${encodeURIComponent(g.token)}"><span>🎲</span><div><b>${esc(t('mg_invite', { n: g.owner_name || '?' }))}</b><small>${esc(t('mg_invite_sub'))}</small></div><span class="btn primary sm">${esc(t('open_app'))}</span></a>`).join(''); } catch (_) {}
+}
+// "Spielen": one place for everything at the table – tracker, results, team tournaments, deployment planner
+export function play(el) {
+  const tile = (href, ico, title, sub, attr = '') => `<a class="play-tile" href="${href}"${attr}><span class="play-ico" aria-hidden="true">${ico}</span><span><b>${esc(title)}</b><small>${esc(sub)}</small></span></a>`;
+  el.innerHTML = pageHead(t('nav_hub_play'), t('play_intro')) + `<div id="mg-invites"></div><div class="play-grid">
+    ${can('tracker') ? tile('#/missions', '🎯', t('app_missions'), t('play_tracker')) : ''}
+    ${tile('#/matches', '＋', t('plus_res_t'), t('play_result'), ' data-playres')}
+    ${tile('#/teams', '⚔', t('nav_teams'), t('play_teams'))}
+    ${can('app:deploy') ? tile('#/deploy', '🗺', t('app_deploy'), t('play_deploy')) : ''}
+    ${can('team') ? tile('#/watch', '👁', t('lr_all'), t('play_live')) : ''}
+    ${can('app:listbuilder') ? tile('#/listbuilder', '📜', 'List Builder', t('play_lists')) : ''}</div>`;
+  setTimeout(fillInvites, 0);
+  el.onclick = e => { if (e.target.closest('[data-playres]')) { e.preventDefault(); quickResult(); } };
 }
 export function appsCards() {
   setTimeout(fillInvites, 0);
@@ -490,6 +503,7 @@ export function events(el) {
       if (r) act(async () => { for (const x of r.all ? [ev, ...later] : [ev]) await db.remove('events', { id: x.id }); }, ['events', 'rsvps']); }
   };
 }
+export async function newEvent() { return editEvent(null); }
 async function editEvent(ev, defKind = 'Singles') {
   const e = ev || { starts_on: today(), ends_on: today(), title: '', location: '', kind: defKind, note: '', team_size: 5, start_time: '' };
   const KINDS = [['Singles', t('type_singles_s')], ['Team Tournament', t('type_team')], ['Training', t('ev_training')], ['Training Match', t('ev_tmatch')]];
