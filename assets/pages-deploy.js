@@ -1,10 +1,10 @@
 // Deployment planner (admins, in test): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { db, DEMO } from './db.js?v=202612020930';
-import { getLang } from './i18n.js?v=202612020930';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612020930';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612020930';
+import { db, DEMO } from './db.js?v=202612020933';
+import { getLang } from './i18n.js?v=202612020933';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612020933';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612020933';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -142,12 +142,12 @@ function draw() {
     <div class="dp-grid2"><div class="dp-main">
       <div class="dp-tools" role="toolbar">
         <div class="seg">${[['move', L('Bewegen', 'Move')], ['ruler', L('Messen', 'Measure')]].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${S.mode === k}">${esc(l)}</button>`).join('')}</div>
-        <label class="lb-chk dp-chk"><input type="checkbox" data-unitdrag${S.unitDrag ? ' checked' : ''}><span>${esc(L('Ganze Einheit ziehen', 'Drag whole unit'))}</span></label>
+        ${S.mode === 'move' ? `<div class="seg dp-drag" role="group" aria-label="${esc(L('Ziehen', 'Drag'))}"><button type="button" data-drag="model" aria-pressed="${!S.unitDrag}">${esc(L('Einzelnes Modell', 'Single model'))}</button><button type="button" data-drag="unit" aria-pressed="${S.unitDrag}">${esc(L('Ganze Einheit', 'Whole unit'))}</button></div>` : ''}
         <span class="dp-zoom"><button type="button" class="icon" data-zoom="0.8" aria-label="Zoom +">+</button><button type="button" class="icon" data-zoom="1.25" aria-label="Zoom −">−</button><button type="button" class="btn ghost sm" data-fit>${esc(L('Ganzes Feld', 'Fit'))}</button></span>
         ${sel ? `<span class="dp-rot"><button type="button" class="icon" data-rot="-15" aria-label="${esc(L('Drehen', 'Rotate'))} −15°">⟲</button><button type="button" class="icon" data-rot="15" aria-label="${esc(L('Drehen', 'Rotate'))} +15°">⟳</button></span>` : ''}
       </div>
       <div class="dp-stage" data-stage>${board()}</div>
-      <p class="mute small dp-hint">${esc(S.place ? L('Tippe aufs Feld, wo die Einheit stehen soll.', 'Tap the board where the unit should go.') : S.mode === 'ruler' ? L('Zwei Modelle (oder Punkte) antippen – gemessen wird von Base-Kante zu Base-Kante.', 'Tap two models (or points) – measured base edge to base edge.') : L('Modelle ziehen, leere Fläche ziehen = verschieben, Mausrad = Zoom.', 'Drag models, drag empty space to pan, mouse wheel to zoom.'))}</p>
+      <p class="mute small dp-hint">${esc(S.place ? L('Tippe aufs Feld, wo die Einheit stehen soll.', 'Tap the board where the unit should go.') : S.mode === 'ruler' ? L('Zwei Modelle (oder Punkte) antippen – gemessen wird von Base-Kante zu Base-Kante.', 'Tap two models (or points) – measured base edge to base edge.') : L('Oben wählen, ob ein einzelnes Modell oder die ganze Einheit gezogen wird (mit gedrückter Umschalttaste umgekehrt). Leere Fläche ziehen = verschieben, Mausrad oder zwei Finger = Zoom.', 'Choose above whether a single model or the whole unit is dragged (hold Shift for the other). Drag empty space to pan, mouse wheel or two fingers to zoom.'))}</p>
     </div>
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
@@ -183,7 +183,8 @@ function bindBoard() {
     if (S.place) { placeUnit(S.place, pt); S.place = null; keep(); return draw(); }
     if (S.mode === 'ruler') { const mid = g ? g.dataset.m : null; const hit = mid ? { m: mid } : { x: pt.x, y: pt.y }; S.ruler = S.ruler.length >= 2 ? [hit] : [...S.ruler, hit]; return redrawBoard(); }
     if (g && ug) { const u = P.units.find(x => x.uid === ug.dataset.u); S.sel = { u: u.uid, m: g.dataset.m };
-      drag = { kind: S.unitDrag ? 'unit' : 'model', u, m: u.models.find(m => m.id === g.dataset.m), start: pt, el: S.unitDrag ? ug : g, moved: false };
+      const whole = (e.shiftKey || e.altKey) ? !S.unitDrag : S.unitDrag;
+      drag = { kind: whole ? 'unit' : 'model', u, m: u.models.find(m => m.id === g.dataset.m), start: pt, el: whole ? ug : g, moved: false };
       svg.querySelectorAll('.dp-unit.sel').forEach(x => x.classList.remove('sel')); ug.classList.add('sel');
       svg.setPointerCapture(e.pointerId); return; }
     drag = { kind: 'pan', start: { x: e.clientX, y: e.clientY }, vb: S.vb.slice(), moved: false }; svg.setPointerCapture(e.pointerId);
@@ -305,6 +306,7 @@ function bind() {
     if (q('[data-v]')) { P.v = +q('[data-v]').dataset.v; keep(); return draw(); }
     if (q('[data-flip]')) { P.flip = !P.flip; keep(); return draw(); }
     if (q('[data-mode]')) { S.mode = q('[data-mode]').dataset.mode; S.ruler = []; return draw(); }
+    if (q('[data-drag]')) { S.unitDrag = q('[data-drag]').dataset.drag === 'unit'; return draw(); }
     if (q('[data-zoom]')) return zoom(+q('[data-zoom]').dataset.zoom);
     if (q('[data-fit]')) { S.vb = [-1, -1, W + 2, H + 2]; return redrawBoard(); }
     if (q('[data-rot]')) { const u = P.units.find(x => x.uid === S.sel?.u); if (!u) return; const d = +q('[data-rot]').dataset.rot;
