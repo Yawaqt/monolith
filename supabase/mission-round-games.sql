@@ -23,7 +23,7 @@ grant execute on function public.mg_round_games(bigint, jsonb) to authenticated;
 create or replace function public.mg_round_live(p_tround bigint) returns jsonb language sql stable security definer set search_path to 'public' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'owner_name', coalesce(pl.name, p.display_name), 'player_id', p.player_id, 'meta', g.meta, 'state', g.state, 'done', g.done, 'updated_at', g.updated_at) order by g.created_at), '[]'::jsonb)
   from public.mission_games g join public.profiles p on p.id = g.owner left join public.players pl on pl.id = p.player_id
-  where public.has_role('team') and (g.meta->>'tround_id') = p_tround::text and public.role_rank(p.role) >= public.role_rank('team');
+  where public.has_role('team') and not g.ended and (g.meta->>'tround_id') = p_tround::text and public.role_rank(p.role) >= public.role_rank('team');
 $$;
 revoke all on function public.mg_round_live(bigint) from public;
 grant execute on function public.mg_round_live(bigint) to authenticated;
