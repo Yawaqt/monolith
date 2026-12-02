@@ -1,22 +1,23 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612020901';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612020901';
-import { t, setLang, getLang } from './i18n.js?v=202612020901';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612020901';
-import * as T from './pages-team.js?v=202612020901';
-import * as A from './pages-analysis.js?v=202612020901';
-import * as P from './pages-public.js?v=202612020901';
-import * as TE from './pages-teams.js?v=202612020901';
-import { FACTIONS } from './data.js?v=202612020901';
-import * as SITE from './pages-site.js?v=202612020901';
-import * as H from './pages-history.js?v=202612020901';
-import * as LG from './pages-legal.js?v=202612020901';
-import * as AP from './pages-apps.js?v=202612020901';
-import * as MS from './pages-missions.js?v=202612020901';
-import * as LB from './pages-listbuilder.js?v=202612020901';
-import * as AG from './pages-agenda.js?v=202612020901';
-import * as N from './pages-news.js?v=202612020901';
-import * as AA from './pages-appsadmin.js?v=202612020901';
+import { CONFIG } from './config.js?v=202612020915';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612020915';
+import { t, setLang, getLang } from './i18n.js?v=202612020915';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612020915';
+import * as T from './pages-team.js?v=202612020915';
+import * as A from './pages-analysis.js?v=202612020915';
+import * as P from './pages-public.js?v=202612020915';
+import * as TE from './pages-teams.js?v=202612020915';
+import { FACTIONS } from './data.js?v=202612020915';
+import * as SITE from './pages-site.js?v=202612020915';
+import * as H from './pages-history.js?v=202612020915';
+import * as LG from './pages-legal.js?v=202612020915';
+import * as AP from './pages-apps.js?v=202612020915';
+import * as MS from './pages-missions.js?v=202612020915';
+import * as LB from './pages-listbuilder.js?v=202612020915';
+import * as AG from './pages-agenda.js?v=202612020915';
+import * as N from './pages-news.js?v=202612020915';
+import * as AA from './pages-appsadmin.js?v=202612020915';
+import * as DP from './pages-deploy.js?v=202612020915';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -44,6 +45,7 @@ const ROUTES = Object.fromEntries([
   ['missions', { label: 'app_missions', min: 'app:missions', fn: MS.missions, pub: true }],
   ['agenda', { label: 'nav_agenda', min: 'agenda', fn: el => AG.agenda(el) }],
   ['listbuilder', { label: 'app_listbuilder', min: 'app:listbuilder', fn: el => LB.listbuilder(el), pub: true }],
+  ['deploy', { label: 'app_deploy', min: 'app:deploy', fn: el => DP.deploy(el), pub: true }],
 ]);
 // Navigation hubs: related pages share one menu entry and show tabs at the top
 const HUBS = [
@@ -92,7 +94,7 @@ function header() {
   let fab2 = $('#fab2');
   if (!fab2) { fab2 = document.createElement('button'); fab2.id = 'fab2'; fab2.className = 'fab fab2'; fab2.type = 'button'; document.body.appendChild(fab2); fab2.onclick = () => MS.startNew(); }
   fab2.innerHTML = `<span aria-hidden="true">▶</span> ${esc(t('mg_new_btn'))}`;
-  fab2.hidden = !(signed && can('tracker')) || r === 'login' || r.startsWith('live/') || r.startsWith('game/') || r.startsWith('listbuilder') || r.startsWith('agenda') || ['missions', 'score', 'mathhammer', 'pairtrain', 'recipes'].includes(r);
+  fab2.hidden = !(signed && can('tracker')) || r === 'login' || r.startsWith('live/') || r.startsWith('game/') || r.startsWith('listbuilder') || r.startsWith('deploy') || r.startsWith('agenda') || ['missions', 'score', 'mathhammer', 'pairtrain', 'recipes'].includes(r);
   requestAnimationFrame(() => { fab2.style.right = fab.hidden ? '' : `calc(max(18px, env(safe-area-inset-right)) + ${fab.offsetWidth + 10}px)`; });
   const fl = ([k, l]) => `<a href="#/${k}"${r === k ? ' aria-current="page"' : ''}>${esc(t(l))}</a>`;
   $('.foot-in').innerHTML = `<div class="foot-brand"><a href="#/home" class="lockup" aria-label="Monolith 40k"><img src="assets/logo-mark-light.svg" alt="" width="130" height="250"><span class="wm">MONOLITH</span></a>

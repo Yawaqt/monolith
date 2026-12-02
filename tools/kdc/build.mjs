@@ -52,6 +52,14 @@ function optText(o) {
   const choices = o.replacement_choice ? o.replacement_choice.map(bundle) : o.replacement ? [bundle(o.replacement)] : [];
   return { t: head + (choices.length > 1 ? ' one of the following:' : ':'), c: choices };
 }
+// models with their bases: [name, min, max, shape r|o|h|?, width mm, length mm, hull id]
+function modelBases(u) {
+  const c = comp.get(u.id); const ms = c ? c.models || [] : [];
+  const one = (m, b) => { b = b || {}; const sh = b.shape === 'round' ? 'r' : b.shape === 'oval' || b.shape === 'flying-base' ? 'o' : b.shape === 'hull' ? 'h' : '?';
+    return [m.name || u.name, m.min ?? 1, m.max ?? m.min ?? 1, sh, b.diameter || b.width || 0, b.diameter || b.length || 0, m.hull_shape_id || null]; };
+  if (ms.length) return ms.map(m => one(m, m.base_size_mm || u.base_size_mm));
+  const mc = u.model_count || {}; return [one({ name: u.name, min: mc.min || 1, max: mc.max || mc.min || 1 }, u.base_size_mm)];
+}
 function compLines(c) {
   if (!c) return [];
   return (c.models || []).map(m => `${m.min === m.max ? m.min : `${m.min}–${m.max}`} ${m.name}`);
@@ -73,6 +81,7 @@ function sheet(u) {
     c: pointsRows(u),
     wg: (u.wargear_costs || []).map(x => [wName(x.item_id), x.cost]),
     pv: !!u.points_provisional,
+    mb: modelBases(u),
   };
 }
 
@@ -95,5 +104,32 @@ for (const f of facs) {
   index.factions.push({ id: f.id, name: f.name, parent: f.parent_faction_id || null, units: ds.length, dets: det.length });
 }
 index.factions.sort((a, b) => a.name.localeCompare(b.name));
+
+// ---------- deployment planner: 11th edition terrain layouts (board space, inches, y down, 60 × 44) and vehicle hull outlines
+const r2 = v => Math.round(v * 100) / 100;
+// Douglas–Peucker: the curvy terrain outlines have hundreds of points; 0.04" is far below what anyone sees on the board
+function simplify(a, eps = 0.04) {
+  if (a.length < 4) return a;
+  const d = (p, s, e) => { const dx = e.x - s.x, dy = e.y - s.y, L = Math.hypot(dx, dy) || 1e-9; return Math.abs(dy * p.x - dx * p.y + e.x * s.y - e.y * s.x) / L; };
+  const rec = (lo, hi, out) => { let mx = 0, ix = -1; for (let i = lo + 1; i < hi; i++) { const v = d(a[i], a[lo], a[hi]); if (v > mx) { mx = v; ix = i; } }
+    if (mx > eps) { rec(lo, ix, out); rec(ix, hi, out); } else out.push(a[lo]); };
+  const out = []; rec(0, a.length - 1, out); out.push(a[a.length - 1]); return out;
+}
+const pts = (a, simp) => (simp ? simplify(a) : a).map(p => [r2(p.x), r2(p.y)]);
+const pats = new Map(all(K.deploymentPatterns).map(p => [p.id, p]));
+const tpls = all(K.terrainTemplates);
+const shapePts = (z) => (z.shape && z.shape.points ? z.shape.points : []).map(p => ({ x: p.x + ((z.position || {}).x || 0), y: p.y + ((z.position || {}).y || 0) }));
+const layouts = all(K.terrainLayouts).filter(l => l.mission_matchup_id).map(l => {
+  const pat = pats.get(l.deployment_pattern_id) || {}; let pieces = [];
+  try { pieces = K.resolveLayout(l, tpls).map(p => ({ t: p.piece_type === 'feature' ? 'f' : 'a', c: p.terrain_category || '', fl: p.floor || 0, v: pts(p.vertices, true), w: (p.walls || []).map(w => ({ p: pts(w.points, true), th: w.thickness || 0.5 })) })); } catch (e) { console.warn('layout', l.id, e.message); }
+  const objs = (l.pieces || []).filter(p => p.is_objective && p.objective).map(p => [r2(p.objective.position.x), r2(p.objective.position.y), p.objective_role || '']);
+  return { id: l.id, name: l.name, mu: l.mission_matchup_id, v: l.variant, dp: pat.id || l.deployment_pattern_id, dpn: pat.name || '',
+    zones: (pat.zones || []).map(z => ({ pl: z.player, n: z.name, p: pts(shapePts(z)) })), ter: (pat.territories || []).map(z => ({ pl: z.player, p: pts(shapePts(z)) })),
+    obj: objs.length ? objs : pts(pat.objectives || []).map(p => [...p, '']), pieces };
+});
+const mus = all(K.missionMatchups).map(m => ({ id: m.id, a: fdName.get(m.disposition) || m.disposition, b: fdName.get(m.opponent_disposition) || m.opponent_disposition, mission: m.mission_id }));
+const hulls = Object.fromEntries(all(K.hullShapes).map(h => [h.id, { n: h.name, p: pts(h.points, true) }]));
+writeFileSync(new URL('deploy.json', OUT), JSON.stringify({ layouts, matchups: mus, hulls }));
+index.layouts = layouts.length;
 writeFileSync(new URL('index.json', OUT), JSON.stringify(index, null, 1));
 console.log(`40kdc ${pkgVersion}: ${index.factions.length} factions, ${index.factions.reduce((a, f) => a + f.units, 0)} units`);

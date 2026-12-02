@@ -1,8 +1,8 @@
 // Admin: content of the public team page – "about us" text and group photos (captains and admins).
-import { db } from './db.js?v=202612020901';
-import { t } from './i18n.js?v=202612020901';
-import { state, esc, $, act, toast, pageHead, resizeImage, safeImg, confirmBox } from './core.js?v=202612020901';
-import { md } from './pages-news.js?v=202612020901';
+import { db } from './db.js?v=202612020915';
+import { t } from './i18n.js?v=202612020915';
+import { state, esc, $, act, toast, pageHead, resizeImage, safeImg, confirmBox } from './core.js?v=202612020915';
+import { md } from './pages-news.js?v=202612020915';
 
 const site = () => (state.pub && state.pub.site) || {};
 const save = (key, value) => act(() => db.upsert('site_content', { key, value, updated_at: new Date().toISOString() }), ['site_content']);
