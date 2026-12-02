@@ -1,8 +1,9 @@
 // Team events (5s / 8s): line-up with rule checks, prediction heatmap, pairings, results, live sharing.
-import { db } from './db.js?v=202612021025';
-import { t } from './i18n.js?v=202612021025';
-import { state, can, myPlayer, esc, $, $$, opts, players, playerById, pname, fmtDate, act, modal, confirmBox, empty, pageHead, toast, resultBadge, loadData, setting, evRange } from './core.js?v=202612021025';
-import { FACTIONS, MATRIX_COLS, DISPOSITIONS, gp, resultOf, scoreStr, records, avg, fmt1, today } from './data.js?v=202612021025';
+import { db } from './db.js?v=202612021027';
+import { t } from './i18n.js?v=202612021027';
+import { state, can, myPlayer, esc, $, $$, opts, players, playerById, pname, fmtDate, act, modal, confirmBox, empty, pageHead, toast, resultBadge, loadData, setting, evRange } from './core.js?v=202612021027';
+import { roundGames, liveScore } from './pages-missions.js?v=202612021027';
+import { FACTIONS, MATRIX_COLS, DISPOSITIONS, gp, resultOf, scoreStr, records, avg, fmt1, today } from './data.js?v=202612021027';
 
 const D = () => state.data;
 const CHAPTERS = ['Black Templars', 'Blood Angels', 'Dark Angels', 'Deathwatch', 'Imperial Fists', 'Iron Hands', 'Raven Guard', 'Salamanders', 'Space Wolves', 'Ultramarines', 'White Scars'];
@@ -200,7 +201,7 @@ function detail(el) {
   if (!can('captain')) $$('[data-slot] select', el).forEach(x => { x.disabled = true; });
   if (ro) {
     $$('input, select, textarea', el).forEach(x => { if (x.dataset.allcols === undefined) x.disabled = true; });
-    $$('[data-oppadd],[data-oppdel],[data-mxfill],[data-mxreset],[data-apply],[data-usepair],[data-tolog],[data-addround],[data-oppround]', el).forEach(b => b.remove());
+    $$('[data-mkgames],[data-oppadd],[data-oppdel],[data-mxfill],[data-mxreset],[data-apply],[data-usepair],[data-tolog],[data-addround],[data-oppround]', el).forEach(b => b.remove());
   }
 }
 const TAB_ICONS = { lineup: '👥', matrix: '▦', opps: '⚔', rounds: '⇄' };
@@ -245,7 +246,30 @@ function oppsView(e, lineup) {
     <button type="button" class="btn ghost" data-oppadd>+ ${esc(t('opp_add'))}</button>`;
 }
 
+// pairing set → a tracker game for each paired player (debounced, quiet unless new games were created); live scores polled while the round is open
+let agT = null;
+function autoGames(e, rd) { if (rd.logged) return; clearTimeout(agT); agT = setTimeout(() => roundGames(e, rd, true), 1200); }
+let liveT = null;
+function liveRound(e, lineup, rd) {
+  clearInterval(liveT);
+  const fill = async () => {
+    const box = document.querySelector(`[data-liveround="${rd.id}"] [data-livebox]`); if (!box) return clearInterval(liveT);
+    let rows = []; try { rows = (await db.rpc('mg_round_live', { p_tround: rd.id })) || []; } catch (err) { box.innerHTML = `<p class="err small">${esc(err.message)}</p>`; return; }
+    const bySlot = new Map(); for (const g of rows) { const k = (g.meta || {}).slot; if (k == null) continue; const cur = bySlot.get(k); if (!cur || (!g.done && cur.done) || g.updated_at > cur.updated_at) bySlot.set(k, g); }
+    let us = 0, them = 0, n = 0;
+    const tr = lineup.map((l, o) => { const g = bySlot.get(o); const p = (rd.pairings || []).find(x => x.o === o); const x = p && p.t !== '' && p.t != null ? (rd.opp || [])[+p.t] || {} : null;
+      let cell = `<span class="mute">${esc(x ? t('lr_nogame') : t('unpaired'))}</span>`, gpc = '';
+      if (g) { const sc = liveScore(g.state); if (sc.started || g.done) { const v = gp(sc.a, sc.b); us += v[0]; them += v[1]; n++; gpc = `<span class="tag ${v[0] > 10 ? 'win' : v[0] < 10 ? 'loss' : ''}">${v[0]}–${v[1]}</span>`; }
+        cell = `<a href="#/watch/${g.id}" class="lr-sc"><b class="num">${sc.a} : ${sc.b}</b> <small class="mute">${esc(g.done ? t('lr_done') : sc.started ? `${t('round')} ${sc.round}` : t('lr_notstarted'))}</small></a>`; }
+      return `<tr><th>${esc(l.player_id ? pname(l.player_id) : t('te_slot') + ' ' + (o + 1))}<br><small class="mute">${esc(l.faction || '–')}</small></th><td>${x ? `${esc(x.name || '')}<br><small class="mute">${esc(x.faction || '–')}</small>` : '–'}</td><td>${cell}</td><td>${gpc}</td></tr>`; }).join('');
+    box.innerHTML = `<div class="scroll"><table class="pairs"><thead><tr><th>${esc(t('player'))}</th><th>${esc(t('te_vs'))}</th><th>${esc(t('lr_score'))}</th><th>${esc(t('te_actual'))}</th></tr></thead><tbody>${tr}</tbody>
+      <tfoot><tr><th colspan="3">${esc(t('lr_team'))} <small class="mute">(${n}/${lineup.length})</small></th><td><b class="num">${n ? `${us}–${them}` : '–'}</b></td></tr></tfoot></table></div><p class="mute small">${esc(t('lr_hint'))}</p>`;
+  };
+  fill(); liveT = setInterval(() => { if (document.visibilityState === 'visible') fill(); }, 8000);
+}
+
 function roundView(e, lineup, rd) {
+  setTimeout(() => liveRound(e, lineup, rd), 0);
   const size = e.size;
   const opp = [...Array(size)].map((_, i) => Object.assign({ faction: '', disposition: '', name: '' }, (rd.opp || [])[i] || {}));
   const pred = rd.predictions || {}; const pairs = rd.pairings || [];
@@ -294,6 +318,8 @@ function roundView(e, lineup, rd) {
       <div class="scroll"><table class="pairs"><thead><tr><th>${esc(t('player'))}</th><th>${esc(t('te_vs'))}</th><th>${esc(t('te_pred'))}</th><th>${esc(t('te_scores'))}</th><th>${esc(t('te_actual'))}</th><th>${esc(t('te_delta'))}</th></tr></thead><tbody>${rows}</tbody>
       <tfoot><tr><th colspan="2">${esc(t('te_total'))}</th><td class="num" data-tot="pred">${predN ? fmt1(predTot).replace('.0', '') : '–'}</td><td></td><td><b class="num" data-tot="act">${done ? `${ourTot}–${theirTot}` : '–'}</b></td><td class="num" data-tot="delta"></td></tr></tfoot></table></div>
       <div class="form-actions">${rd.logged ? `<span class="tag">✓ ${esc(t('te_logged'))}</span>` : can('captain') ? `<button class="btn primary sm" data-tolog ${allDone ? '' : 'disabled'}>${esc(t('te_to_log'))}</button>` : `<small class="mute">${esc(t('te_log_captain'))}</small>`}</div></section>
+    <section class="card live-round" data-liveround="${rd.id}"><div class="block-head"><h2><span class="wt-dot"></span>Live</h2><span class="row-actions"><a class="btn ghost sm" href="#/watch">${esc(t('lr_all'))}</a>${rd.logged ? '' : `<button type="button" class="btn ghost sm" data-mkgames>${esc(t('lr_make'))}</button>`}</span></div>
+      <div data-livebox><p class="mute small">${esc(t('loading'))}</p></div></section>
     <section class="card"><h2>${esc(t('rd_notes'))}</h2><textarea class="notes" data-rdnotes rows="4" maxlength="8000" placeholder="${esc(t('rd_notes_ph'))}">${esc(rd.notes || '')}</textarea></section>`;
 }
 
@@ -341,7 +367,8 @@ function bind(el, e, lineup, rd, ro) {
     if (b.dataset.oppround) return roundForOpp(e, lineup, b.dataset.oppround);
     if (b.dataset.usepair && rd) { const map = b.dataset.usepair.split(',').map(Number); const old = rd.pairings || [];
       const pairs = map.map((j, o) => { const p = old.find(x => x.o === o && +x.t === j) || {}; return { o, t: j, us: p.us ?? '', them: p.them ?? '' }; });
-      patchRound(rd, { pairings: pairs }); return state.render(); }
+      patchRound(rd, { pairings: pairs }); autoGames(e, rd); return state.render(); }
+    if (b.dataset.mkgames !== undefined && rd) { roundGames(e, rd); return; }
     if (b.dataset.round) { roundSel = +b.dataset.round; return state.render(); }
     if (b.dataset.settings !== undefined) return editEvent(e);
     if (b.dataset.share !== undefined) return share(e);
@@ -389,7 +416,7 @@ function bind(el, e, lineup, rd, ro) {
     if (os && s.dataset.of && s.tagName === 'SELECT') { const opp = (rd.opp || []).map(x => Object.assign({}, x)); while (opp.length < e.size) opp.push({ faction: '', disposition: '', name: '' }); opp[+os.dataset.oslot][s.dataset.of] = s.value; patchRound(rd, { opp }); return state.render(); }
     if (s.dataset.pred) { const pred = Object.assign({}, rd.predictions); if (s.value === '') delete pred[s.dataset.pred]; else pred[s.dataset.pred] = +s.value; patchRound(rd, { predictions: pred }); return state.render(); }
     if (s.dataset.pair !== undefined) { const o = +s.dataset.pair; const pairs = (rd.pairings || []).filter(p => p.o !== o); const old = (rd.pairings || []).find(p => p.o === o) || {};
-      if (s.value !== '') pairs.push({ o, t: +s.value, us: old.us ?? '', them: old.them ?? '' }); patchRound(rd, { pairings: pairs.sort((a, b) => a.o - b.o) }); return state.render(); }
+      if (s.value !== '') pairs.push({ o, t: +s.value, us: old.us ?? '', them: old.them ?? '' }); patchRound(rd, { pairings: pairs.sort((a, b) => a.o - b.o) }); autoGames(e, rd); return state.render(); }
     if (s.dataset.us !== undefined || s.dataset.them !== undefined) { scoreInput(s, rd); return; }
   };
   el.oninput = ev => {

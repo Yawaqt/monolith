@@ -1,5 +1,5 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202612021025';
+import { CONFIG } from './config.js?v=202612021027';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news', 'training_seats'];
@@ -164,6 +164,11 @@ const demo = {
     if (name.startsWith('mg_') || name === 'mission_texts') {
       const MK = 'monolith.demo.mg'; const all = (() => { try { return JSON.parse(localStorage.getItem(MK) || '{}'); } catch (e) { return {}; } })(); const keep = () => localStorage.setItem(MK, JSON.stringify(all));
       const g = all[args.p_token]; const now = Date.now();
+      if (name === 'mg_round_games') { let c = 0, u = 0, k = 0; for (const g of args.p_games || []) { const ex = Object.values(all).find(e => !e.done && e.meta && e.meta.tround_id === args.p_tround && e.meta.slot === g.meta.slot);
+          if (ex) { if (ex.state && ex.state.started) k++; else { ex.state = g.state; ex.meta = g.meta; ex.version++; u++; } }
+          else { const tk = Math.random().toString(36).slice(2, 12); all[tk] = { id: Object.keys(all).length + 1, state: g.state, meta: g.meta, version: 1, own: g.player_id === 2, owner_name: (store.tables.players || []).find(x => x.id === g.player_id)?.name || '?', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }; c++; } }
+        keep(); return { created: c, updated: u, kept: k, no_account: 0 }; }
+      if (name === 'mg_round_live') return Object.values(all).filter(e => e.meta && e.meta.tround_id === args.p_tround && !e.deleted).map(e => ({ id: e.id, owner_name: e.owner_name || 'Miki', meta: e.meta, state: e.state, done: !!e.done, updated_at: e.updated_at }));
       if (name === 'mg_create') { const tk = Math.random().toString(36).slice(2, 12); all[tk] = { id: Object.keys(all).length + 1, state: args.p_state, meta: args.p_meta || {}, version: 1, guest: args.p_guest, ended: false, own: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }; keep(); return tk; }
       if (name === 'mg_pull') { if (!g) return { missing: true }; if (args.p_side) g['seen_' + args.p_side] = now; keep(); return { version: g.version, ended: g.ended, state: g.version > (args.p_since || 0) ? g.state : null, online_a: now - (g.seen_a || 0) < 12000, online_b: now - (g.seen_b || 0) < 12000, owner_name: 'Miki', guest_name: g.guest ? 'David' : null, is_owner: args.p_side === 'a' }; }
       if (name === 'mg_push') { if (!g) return { ok: false, missing: true }; if (g.version !== args.p_base || g.ended) return { ok: false, version: g.version, state: g.state, ended: g.ended }; g.state = args.p_state; g.version++; g.updated_at = new Date().toISOString(); keep(); return { ok: true, version: g.version }; }

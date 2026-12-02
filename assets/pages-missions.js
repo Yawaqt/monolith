@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612021025';
-import { t, getLang } from './i18n.js?v=202612021025';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612021025';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612021025';
-import qrcode from './qr.js?v=202612021025';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612021025';
+import { db, DEMO } from './db.js?v=202612021027';
+import { t, getLang } from './i18n.js?v=202612021027';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612021027';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612021027';
+import qrcode from './qr.js?v=202612021027';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612021027';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -712,3 +712,20 @@ async function all() {
   return `<h1>${esc(L('Live im Team', 'Live in the team'))}</h1><p class="intro">${esc(L('Laufende Spiele der Teammitglieder – tippe auf ein Spiel für Punkte pro Runde, Karten und Log.', 'Running games of team members – tap a game for points per round, cards and log.'))}</p>
     ${[...rounds].map(roundHtml).join('')}${rest.length ? `<section class="wt-round"><div class="wt-grid">${rest.map(card).join('')}</div></section>` : ''}`;
 }
+
+// ================= team tournament rounds: a tracker game for every paired team member, and live scores for the round view
+export async function roundGames(ev, rd, quiet) {
+  const games = [];
+  for (const p of rd.pairings || []) {
+    if (p.t === '' || p.t == null) continue; const l = (ev.lineup || [])[p.o]; if (!l || !l.player_id) continue; const x = (rd.opp || [])[+p.t] || {};
+    const st = { ...fresh(90), started: false };
+    st.a.name = pname(l.player_id); st.a.army = l.faction || ''; st.a.disp = dispId(l.disposition);
+    st.b.name = x.name || L('Gegner', 'Opponent'); st.b.army = x.faction || ''; st.b.disp = dispId(x.disposition);
+    games.push({ player_id: l.player_id, state: st, meta: { kind: 'Team Tournament', tevent_id: ev.id, tround_id: rd.id, title: ev.title, round: rd.round_no, opp_team: rd.opp_name || '', slot: p.o } });
+  }
+  if (!games.length) return null;
+  try { const r = await db.rpc('mg_round_games', { p_tround: rd.id, p_games: games });
+    if (!quiet || r.created) toast(L(`Missions-Tracker: ${r.created} Spiele angelegt${r.updated ? `, ${r.updated} angepasst` : ''}${r.no_account ? ` · ${r.no_account} ohne Konto` : ''}.`, `Mission tracker: ${r.created} games created${r.updated ? `, ${r.updated} updated` : ''}${r.no_account ? ` · ${r.no_account} without account` : ''}.`));
+    return r; } catch (e) { if (!quiet) toast(e.message, true); return null; }
+}
+export const liveScore = st => { st = st || {}; const [a, b] = liveTotals(st); return { a, b, round: st.round || 1, started: !!st.started }; };
