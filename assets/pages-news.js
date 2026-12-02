@@ -1,7 +1,7 @@
 // News: public blog pages and the editor for members (Team role and above).
-import { db } from './db.js?v=202612021221';
-import { t, getLang } from './i18n.js?v=202612021221';
-import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById, modal } from './core.js?v=202612021221';
+import { db } from './db.js?v=202612021223';
+import { t, getLang } from './i18n.js?v=202612021223';
+import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById, modal } from './core.js?v=202612021223';
 
 const D = () => state.data;
 const PUBN = () => (state.pub && state.pub.news) || [];
@@ -47,8 +47,12 @@ const statusTag = n => !n.published ? `<span class="tag">${esc(t('news_draft'))}
 // public pages show only the date; the editor list also shows who wrote it
 const byline = (n, author) => `${esc(longDate(pubDate(n)))}${author && n.author_name ? ' · ' + esc(n.author_name) : ''}`;
 
+// small copy next to every uploaded picture (…-t.jpg, 480 px) for cards and grids; older pictures without one fall back to the original
+async function upThumb(path, file, blob) { const url = await db.upload(path, blob); try { await db.upload(path.replace(/\.jpg$/, '-t.jpg'), await resizeImage(file, 480)); } catch (_) {} return url; }
+export const thumb = u => /\/storage\/v1\/object\/public\/media\/news\/\d+-[a-z0-9]+\.jpg$/.test(u || '') ? u.replace(/\.jpg$/, '-t.jpg') : u;
+const timg = (u, cls, alt = '') => `<img${cls ? ` class="${cls}"` : ''} src="${esc(thumb(u))}" data-full="${esc(u)}" onerror="if(this.src!==this.dataset.full){this.src=this.dataset.full}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
 const firstImg = n => safeImg(n.cover_url) || (n.images || []).map(safeImg).find(Boolean) || '';
-export const newsCard = n => `<a class="ncard" href="#/news/${n.id}">${firstImg(n) ? `<img class="ncard-img" src="${esc(firstImg(n))}" alt="" loading="lazy">` : ''}<div class="ncard-b"><p class="mute small"><span class="cat cat-${catKey(n.category)}">${esc(catLabel(n.category || 'News'))}</span> ${byline(n)}</p><h3>${esc(n.title)}</h3><p>${esc(excerpt(n.body))}</p></div></a>`;
+export const newsCard = n => `<a class="ncard" href="#/news/${n.id}">${firstImg(n) ? timg(firstImg(n), 'ncard-img') : ''}<div class="ncard-b"><p class="mute small"><span class="cat cat-${catKey(n.category)}">${esc(catLabel(n.category || 'News'))}</span> ${byline(n)}</p><h3>${esc(n.title)}</h3><p>${esc(excerpt(n.body))}</p></div></a>`;
 
 // ---------- Public
 const catKey = c => ({ 'Tournament Recap': 'recap', Advertisement: 'ad', Member: 'member' }[c] || 'news');
@@ -69,7 +73,7 @@ export function article(el, id) {
     <p class="cat-line"><span class="cat cat-${catKey(n.category)}">${esc(catLabel(n.category || 'News'))}</span>${(n.tournaments || []).map(x => ` <a class="chip" href="#/gallery" data-gt="${esc(x)}">🏆 ${esc(x)}</a>`).join('')}</p>
     <h1>${esc(n.title)}</h1><p class="mute">${byline(n)}${isLive(n) ? '' : ` · ${statusTag(n)}`}</p>
     ${cover(n, 'post-cover')}<div class="post-body">${md(n.body)}</div>
-    ${(n.images || []).filter(safeImg).length ? `<div class="pgal">${n.images.filter(safeImg).map((u, i) => `<button type="button" class="pgal-i" data-lb="${i}" aria-label="${esc(t('news_image'))} ${i + 1}"><img src="${esc(u)}" alt="${esc(t('photo_of', { name: g.name, n: i + 1 }))}" loading="lazy" decoding="async"></button>`).join('')}</div>` : ''}
+    ${(n.images || []).filter(safeImg).length ? `<div class="pgal">${n.images.filter(safeImg).map((u, i) => `<button type="button" class="pgal-i" data-lb="${i}" aria-label="${esc(t('news_image'))} ${i + 1}">${timg(u, '', `${n.title} ${i + 1}`)}</button>`).join('')}</div>` : ''}
     <p class="post-acts">${isLive(n) ? `<button type="button" class="btn ghost sm" data-sharelink>🔗 ${esc(t('news_share'))}</button>` : ''}${canEdit(n) ? `<a class="btn ghost sm" href="#/newsedit" data-goedit="${n.id}">${esc(t('edit'))}</a>` : ''}</p></article>`;
   el.onclick = async e => { if (e.target.closest('[data-sharelink]')) return shareLink(n); const g = e.target.closest('[data-goedit]'); if (g) editing = +g.dataset.goedit;
     const lb = e.target.closest('[data-lb]'); if (lb) lightbox(n.images.filter(safeImg), +lb.dataset.lb);
@@ -155,7 +159,7 @@ function form(el) {
   const up = async (file, kind) => {
     const blob = await resizeImage(file, kind === 'cover' ? 1600 : 1400);
     toast(t('uploading'));
-    return db.upload(`news/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`, blob);
+    return upThumb(`news/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`, file, blob);
   };
   f.onclick = async e => {
     const tb = e.target.closest('[data-tool]');
@@ -181,8 +185,8 @@ function form(el) {
   f.onchange = async e => {
     if (e.target.matches('[data-tour]')) { sync(); const v = e.target.value; draft.tournaments = e.target.checked ? [...new Set([...draft.tournaments, v])] : draft.tournaments.filter(x => x !== v); return form(el); }
     if (e.target.matches('[data-imgs]') && e.target.files.length) { sync(); const files = [...e.target.files];
-      try { for (const [i, file] of files.entries()) { toast(`${t('uploading')} (${i + 1}/${files.length})`); const blob = await resizeImage(file, 2000);
-        draft.images.push(await db.upload(`news/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`, blob)); } } catch (err) { toast(t('error') + ': ' + err.message, true); }
+      try { for (const [i, file] of files.entries()) { toast(`${t('uploading')} (${i + 1}/${files.length})`); const blob = await resizeImage(file, 1600);
+        draft.images.push(await upThumb(`news/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`, file, blob)); } } catch (err) { toast(t('error') + ': ' + err.message, true); }
       return form(el); }
     if (e.target.matches('[data-cover]') && e.target.files[0]) { sync(); try { draft.cover_url = await up(e.target.files[0], 'cover'); form(el); } catch (err) { toast(t('error') + ': ' + err.message, true); } }
     if (e.target.matches('[data-bodyimg]') && e.target.files[0]) { try { const u = await up(e.target.files[0], 'body'); insertBlock(`![](${u})`); } catch (err) { toast(t('error') + ': ' + err.message, true); } }
@@ -295,7 +299,7 @@ export function gallery(el) {
   el.innerHTML = pageHead(t('p_gallery'), t('gallery_intro')) +
     (list.length > 1 ? `<div class="chips cat-filter"><button type="button" class="chip${galSel ? '' : ' on'}" data-gs="">${esc(t('all'))}</button>${list.map(g => `<button type="button" class="chip${galSel === g.name ? ' on' : ''}" data-gs="${esc(g.name)}">${esc(g.name)}</button>`).join('')}</div>` : '') +
     (shown.length ? shown.map((g, gi) => `<section class="gal-group"><div class="block-head"><h2>${esc(g.name)}</h2><span class="mute">${esc(fmtDate(g.date, { month: 'long', year: 'numeric' }))} · ${esc(t('n_photos', { n: g.pics.length }))}</span></div>
-      <div class="pgal">${g.pics.map((u, i) => `<button type="button" class="pgal-i" data-g="${gi}" data-i="${i}" aria-label="${esc(g.name)} ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>
+      <div class="pgal">${g.pics.map((u, i) => `<button type="button" class="pgal-i" data-g="${gi}" data-i="${i}" aria-label="${esc(g.name)} ${i + 1}">${timg(u)}</button>`).join('')}</div>
       <p class="small">${g.posts.map(p => `<a href="#/news/${p.id}">${esc(p.title)} →</a>`).join(' · ')}</p></section>`).join('') : empty(t('gallery_none')));
   el.onclick = e => { const s2 = e.target.closest('[data-gs]'); if (s2) { galSel = s2.dataset.gs; return gallery(el); }
     const b = e.target.closest('[data-g]'); if (b) lightbox(shown[+b.dataset.g].pics, +b.dataset.i); };

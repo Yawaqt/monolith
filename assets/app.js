@@ -1,24 +1,24 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612021221';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612021221';
-import { t, setLang, getLang } from './i18n.js?v=202612021221';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612021221';
-import * as T from './pages-team.js?v=202612021221';
-import * as A from './pages-analysis.js?v=202612021221';
-import * as P from './pages-public.js?v=202612021221';
-import * as TE from './pages-teams.js?v=202612021221';
-import { FACTIONS } from './data.js?v=202612021221';
-import * as SITE from './pages-site.js?v=202612021221';
-import * as H from './pages-history.js?v=202612021221';
-import * as LG from './pages-legal.js?v=202612021221';
-import * as AP from './pages-apps.js?v=202612021221';
-import * as MS from './pages-missions.js?v=202612021221';
-import * as LB from './pages-listbuilder.js?v=202612021221';
-import * as AG from './pages-agenda.js?v=202612021221';
-import * as N from './pages-news.js?v=202612021221';
-import * as AA from './pages-appsadmin.js?v=202612021221';
-import * as NT from './notify.js?v=202612021221';
-import * as DP from './pages-deploy.js?v=202612021221';
+import { CONFIG } from './config.js?v=202612021223';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612021223';
+import { t, setLang, getLang } from './i18n.js?v=202612021223';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612021223';
+import * as T from './pages-team.js?v=202612021223';
+import * as A from './pages-analysis.js?v=202612021223';
+import * as P from './pages-public.js?v=202612021223';
+import * as TE from './pages-teams.js?v=202612021223';
+import { FACTIONS } from './data.js?v=202612021223';
+import * as SITE from './pages-site.js?v=202612021223';
+import * as H from './pages-history.js?v=202612021223';
+import * as LG from './pages-legal.js?v=202612021223';
+import * as AP from './pages-apps.js?v=202612021223';
+import * as MS from './pages-missions.js?v=202612021223';
+import * as LB from './pages-listbuilder.js?v=202612021223';
+import * as AG from './pages-agenda.js?v=202612021223';
+import * as N from './pages-news.js?v=202612021223';
+import * as AA from './pages-appsadmin.js?v=202612021223';
+import * as NT from './notify.js?v=202612021223';
+import * as DP from './pages-deploy.js?v=202612021223';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -306,6 +306,7 @@ async function deleteMe() {
   if (!r) return;
   if ((r.confirm || '').trim().toUpperCase() !== t('delete_word')) return toast(t('delete_word_wrong'), true);
   try { await db.rpc('delete_my_account'); } catch (e) { return toast(t('error') + ': ' + e.message, true); }
+  try { navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage('clear-data'); } catch (_) {}
   H.resetHistory(); await db.signOut().catch(() => {}); state.session = null; state.me = null; state.data = {}; location.hash = '#/home'; render(); toast(t('account_deleted'));
 }
 
@@ -508,6 +509,13 @@ document.addEventListener('click', e => {
   if (b.id === 'menuBtn') { const o = document.body.classList.toggle('nav-open'); b.setAttribute('aria-expanded', o); }
 });
 // Installable app: service worker + remember the install prompt (Android/Chrome) for the profile page
+// "Install as app": Android/Chrome hand over the install prompt; on iPhone it goes through Share → Add to Home Screen
+let installEv = null; window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; document.body.classList.add('can-install'); });
+window.addEventListener('appinstalled', () => { installEv = null; document.body.classList.remove('can-install'); toast(t('pwa_done')); });
+export const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+document.addEventListener('click', async e => { if (!e.target.closest('[data-install]')) return;
+  if (installEv) { installEv.prompt(); try { await installEv.userChoice; } catch (_) {} installEv = null; document.body.classList.remove('can-install'); return; }
+  modal(t('pwa_title'), `<p>${esc(/iphone|ipad|ipod/i.test(navigator.userAgent) ? t('pwa_ios') : t('pwa_other'))}</p>`, { submit: t('close'), single: true }); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });

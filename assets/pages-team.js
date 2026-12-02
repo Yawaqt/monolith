@@ -1,13 +1,13 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202612021221';
-import { db, DEMO } from './db.js?v=202612021221';
-import { t } from './i18n.js?v=202612021221';
-import { notesFor } from './notify.js?v=202612021221';
-import { liveScore } from './pages-missions.js?v=202612021221';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612021221';
-import { resetHistory } from './pages-history.js?v=202612021221';
-import { showGameDetail } from './pages-missions.js?v=202612021221';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612021221';
+import { CONFIG } from './config.js?v=202612021223';
+import { db, DEMO } from './db.js?v=202612021223';
+import { t } from './i18n.js?v=202612021223';
+import { notesFor } from './notify.js?v=202612021223';
+import { liveScore } from './pages-missions.js?v=202612021223';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612021223';
+import { resetHistory } from './pages-history.js?v=202612021223';
+import { showGameDetail } from './pages-missions.js?v=202612021223';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612021223';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -59,6 +59,7 @@ export function home(el) {
       <section class="card"><h2>${esc(t('recent'))}</h2>${recent.length ? `<ul class="list">${recent.map(m => {
         return `<li><span><b>${esc(pname(m.player_id))}</b> <span class="mute">${esc(m.army)} ${esc(t('vs'))} ${esc(m.opp_faction)}</span><br><small class="mute">${esc(fmtDate(m.played_on))}${m.tournament ? ' · ' + esc(m.tournament) : ''}</small></span><span class="nowrap">${resultHtml(m)}</span></li>`; }).join('')}</ul>` : empty()}<a class="more" href="#/archive">${esc(t('nav_archive'))} →</a></section>
     </div>`;
+  if (!(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)) el.insertAdjacentHTML('beforeend', `<section class="card pwa-card"><div><b>📱 ${esc(t('pwa_btn'))}</b><p class="mute small">${esc(t('pwa_why'))}</p></div><button type="button" class="btn ghost sm" data-install>${esc(t('pwa_btn'))}</button></section>`);
   setTimeout(homeMine, 0);
   el.onclick = async e => { const og = e.target.closest('[data-opengame]'); if (og) { sessionStorage.setItem('monolith.missions.open', og.dataset.opengame); location.hash = '#/missions'; return; }
     const s2 = e.target.closest('[data-sit],[data-seat-edit]'); if (s2) return seatClick(s2); const b = e.target.closest('[data-rsvp]'); if (b) setRsvp(+b.dataset.e, myPlayer(), b.dataset.rsvp); };
