@@ -1,5 +1,6 @@
 // Builds one static page per published news article (news/<id>-<slug>/index.html) plus news/index.html and sitemap.xml,
 // so articles show up on Google and shared links get a proper preview (title, text, picture). Run by .github/workflows/news-pages.yml.
+// Started right away by the database when an article is published or changed (news_pages_kick), otherwise every 30 minutes.
 // Reads only what the public website shows (published articles, via the public key in assets/config.js).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, existsSync } from 'node:fs';
 

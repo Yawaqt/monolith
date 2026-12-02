@@ -1,0 +1,3 @@
+-- Publishing / changing / unpublishing a news article starts the GitHub workflow news-pages.yml right away.
+-- Needs a fine-grained GitHub token (this repo only, Actions: read and write) in lb_settings key 'gh_token' (stored by the owner, never in the repo).
+-- See migration "news_pages_dispatch" (2026-12-02): functions news_pages_kick() and tg_news_pages(), trigger news_pages on public.news.
