@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://monolith40k.at/sitemap.xml
