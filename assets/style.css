@@ -1007,3 +1007,7 @@ body.tv-on{overflow:hidden}body.tv-on .fab,body.tv-on #bbar{display:none!importa
 .lb-ab li{white-space:pre-line}
 .ig-pics{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px}.ig-pics img{height:96px;aspect-ratio:4/5;object-fit:cover;border-radius:8px;flex:none}
 .ig-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.aa-list{display:grid;gap:10px;margin-bottom:18px}.aa-app{padding:14px 16px}.aa-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.aa-t{display:flex;flex-direction:column;gap:2px}.aa-t small{font-size:13px}.aa-a{display:flex;gap:6px;align-items:center}
+.aa-b{display:grid;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.aa-g .chips{margin:6px 0 8px}.aa-f{display:flex;gap:8px;flex-wrap:wrap}
+.chip-x{border:0;background:none;padding:0 0 0 6px;font-size:16px;line-height:1;cursor:pointer;color:inherit}.aa-sub{margin-top:24px}

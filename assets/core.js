@@ -1,6 +1,6 @@
 // Shared state and UI helpers.
-import { db, TABLES } from './db.js?v=202612020852';
-import { t } from './i18n.js?v=202612020852';
+import { db, TABLES } from './db.js?v=202612020901';
+import { t } from './i18n.js?v=202612020901';
 
 export const state = { session: null, me: null, data: {}, loadedAt: 0, render: () => {} };
 const RANK = { anon: 0, guest: 1, team: 2, honorary: 2, captain: 3, admin: 4 };
@@ -8,7 +8,27 @@ export const role = () => (state.me && state.me.role) || (state.session ? 'guest
 // "Content" is an extra switch on top of the role: it only adds news rights (write and edit all news).
 export const isContent = () => !!(state.me && state.me.content);
 // "agenda": the discussion lists – owners and the team members added to a list (state.agenda, checked by the database)
-export const can = min => min === 'tracker' ? (RANK[role()] >= RANK.admin || (RANK[role()] >= RANK.team && !!myPlayer())) : min === 'news' ? (RANK[role()] >= RANK.team || isContent()) : min === 'agenda' ? !!state.agenda : RANK[role()] >= RANK[min];
+// ---------- apps: the catalogue and the admin settings (app_settings: level, order, own title/description, test badge; app_grants: single accounts)
+export const APPS = [
+  { key: 'collection', href: 'apps/collection/', icon: 'list', title: 'nav_collection', desc: 'collection_desc', min: 'anon' },
+  { key: 'history', href: '#/history', icon: 'chart', title: 'nav_history', desc: 'history_desc', min: 'guest' },
+  { key: 'score', href: '#/score', icon: 'lab', title: 'app_score', desc: 'score_desc', min: 'guest' },
+  { key: 'mathhammer', href: '#/mathhammer', icon: 'lab', title: 'app_mathhammer', desc: 'mathhammer_desc', min: 'guest' },
+  { key: 'missions', href: '#/missions', icon: 'lab', title: 'app_missions', desc: 'missions_desc', min: 'tracker' },
+  { key: 'pairtrain', href: '#/pairtrain', icon: 'lab', title: 'app_pairtrain', desc: 'pairtrain_desc', min: 'admin', test: true },
+  { key: 'listbuilder', href: '#/listbuilder', icon: 'lab', title: 'app_listbuilder', desc: 'listbuilder_desc', min: 'admin', test: true },
+];
+export const appDef = k => APPS.find(a => a.key === k) || { key: k, min: 'admin' };
+export const appCfg = k => (state.apps && state.apps.cfg && state.apps.cfg[k]) || {};
+export const appMin = k => appCfg(k).min || appDef(k).min;
+export function appOk(k) {
+  const r = RANK[role()] || 0;
+  if (r >= RANK.admin) return true;
+  if (state.apps && state.apps.grants && state.apps.grants.has(k)) return true;
+  const m = appMin(k);
+  return m === 'off' ? false : m === 'anon' ? true : m === 'guest' ? !!state.session : m === 'tracker' ? (r >= RANK.team && !!myPlayer()) : r >= (RANK[m] ?? 9);
+}
+export const can = min => typeof min === 'string' && min.startsWith('app:') ? appOk(min.slice(4)) : min === 'tracker' ? appOk('missions') : min === 'news' ? (RANK[role()] >= RANK.team || isContent()) : min === 'agenda' ? !!state.agenda : RANK[role()] >= RANK[min];
 export const myPlayer = () => state.me && state.me.player_id;
 export const isMe = pid => pid != null && pid === myPlayer();
 

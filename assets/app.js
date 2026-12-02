@@ -1,21 +1,22 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612020852';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612020852';
-import { t, setLang, getLang } from './i18n.js?v=202612020852';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612020852';
-import * as T from './pages-team.js?v=202612020852';
-import * as A from './pages-analysis.js?v=202612020852';
-import * as P from './pages-public.js?v=202612020852';
-import * as TE from './pages-teams.js?v=202612020852';
-import { FACTIONS } from './data.js?v=202612020852';
-import * as SITE from './pages-site.js?v=202612020852';
-import * as H from './pages-history.js?v=202612020852';
-import * as LG from './pages-legal.js?v=202612020852';
-import * as AP from './pages-apps.js?v=202612020852';
-import * as MS from './pages-missions.js?v=202612020852';
-import * as LB from './pages-listbuilder.js?v=202612020852';
-import * as AG from './pages-agenda.js?v=202612020852';
-import * as N from './pages-news.js?v=202612020852';
+import { CONFIG } from './config.js?v=202612020901';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612020901';
+import { t, setLang, getLang } from './i18n.js?v=202612020901';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612020901';
+import * as T from './pages-team.js?v=202612020901';
+import * as A from './pages-analysis.js?v=202612020901';
+import * as P from './pages-public.js?v=202612020901';
+import * as TE from './pages-teams.js?v=202612020901';
+import { FACTIONS } from './data.js?v=202612020901';
+import * as SITE from './pages-site.js?v=202612020901';
+import * as H from './pages-history.js?v=202612020901';
+import * as LG from './pages-legal.js?v=202612020901';
+import * as AP from './pages-apps.js?v=202612020901';
+import * as MS from './pages-missions.js?v=202612020901';
+import * as LB from './pages-listbuilder.js?v=202612020901';
+import * as AG from './pages-agenda.js?v=202612020901';
+import * as N from './pages-news.js?v=202612020901';
+import * as AA from './pages-appsadmin.js?v=202612020901';
 
 // Public pages (top navigation)
 const PUBLIC = [['home', 'p_home', P.home], ['news', 'p_news', N.list], ['gallery', 'p_gallery', N.gallery], ['team', 'p_team', P.team], ['results', 'p_results', P.results], ['upcoming', 'p_events', P.upcoming], ['apps', 'p_apps', P.apps]];
@@ -28,7 +29,7 @@ const PORTAL = [
   { group: 'nav_team', items: [['matches', 'nav_matches', 'team', T.matches], ['archive', 'nav_archive', 'team', T.archive], ['events', 'nav_events', 'team', T.events], ['calendar', 'nav_calendar', 'team', T.calendar],
     ['teams', 'nav_teams', 'team', TE.teams], ['newsedit', 'nav_newsedit', 'news', N.editor], ['profile', 'nav_profile', 'guest', profile], ['roster', 'nav_roster', 'team', T.roster]] },
   { group: 'nav_analysis', items: [['matrix', 'nav_matrix', 'team', A.matrix], ['stats', 'nav_stats', 'team', A.stats]] },
-  { group: 'nav_admin', items: [['site', 'nav_site', 'captain', SITE.editor], ['members', 'nav_members', 'admin', members], ['log', 'nav_log', 'admin', activityLog], ['traffic', 'nav_traffic', 'admin', traffic]] },
+  { group: 'nav_admin', items: [['site', 'nav_site', 'captain', SITE.editor], ['members', 'nav_members', 'admin', members], ['log', 'nav_log', 'admin', activityLog], ['traffic', 'nav_traffic', 'admin', traffic], ['appsadmin', 'nav_appsadmin', 'admin', el => AA.appsAdmin(el)]] },
   // members and up: the general tools (match history, data) sit at the very end
   { group: 'nav_tools', items: [['history', 'nav_history', 'team', H.history], ['data', 'nav_data', 'team', H.data]] },
 ];
@@ -37,12 +38,12 @@ const ROUTES = Object.fromEntries([
   ...PORTAL.flatMap(g => g.items).filter(it => it[4] !== undefined || !['history', 'data'].includes(it[0])).map(([k, label, min, fn]) => [k, { label, min: ['history', 'data'].includes(k) ? 'guest' : min, fn }]),
   ['privacy', { label: 'p_privacy', min: 'anon', fn: LG.privacy, pub: true }],
   ['recipes', { label: 'app_recipes', min: 'anon', fn: AP.recipes, pub: true }],
-  ['score', { label: 'app_score', min: 'guest', fn: AP.score, pub: true }],
-  ['mathhammer', { label: 'app_mathhammer', min: 'guest', fn: AP.mathhammer, pub: true }],
-  ['pairtrain', { label: 'app_pairtrain', min: 'admin', fn: AP.pairtrain, pub: true }],
-  ['missions', { label: 'app_missions', min: 'tracker', fn: MS.missions, pub: true }],
+  ['score', { label: 'app_score', min: 'app:score', fn: AP.score, pub: true }],
+  ['mathhammer', { label: 'app_mathhammer', min: 'app:mathhammer', fn: AP.mathhammer, pub: true }],
+  ['pairtrain', { label: 'app_pairtrain', min: 'app:pairtrain', fn: AP.pairtrain, pub: true }],
+  ['missions', { label: 'app_missions', min: 'app:missions', fn: MS.missions, pub: true }],
   ['agenda', { label: 'nav_agenda', min: 'agenda', fn: el => AG.agenda(el) }],
-  ['listbuilder', { label: 'app_listbuilder', min: 'admin', fn: el => LB.listbuilder(el), pub: true }],
+  ['listbuilder', { label: 'app_listbuilder', min: 'app:listbuilder', fn: el => LB.listbuilder(el), pub: true }],
 ]);
 // Navigation hubs: related pages share one menu entry and show tabs at the top
 const HUBS = [
@@ -54,7 +55,7 @@ const HUBS = [
   { key: 'news', label: 'nav_newsedit', icon: 'pen', routes: ['newsedit'] },
   { key: 'profile', label: 'nav_profile', icon: 'user', routes: ['profile', 'roster'] },
   { key: 'tools', label: 'nav_history', icon: 'list', routes: ['history', 'data'] },
-  { key: 'admin', label: 'nav_admin', icon: 'gear', routes: ['members', 'site', 'log', 'traffic', 'agenda'] },
+  { key: 'admin', label: 'nav_admin', icon: 'gear', routes: ['members', 'appsadmin', 'site', 'log', 'traffic', 'agenda'] },
 ];
 const visibleRoutes = h => h.routes.filter(k => ROUTES[k] && can(ROUTES[k].min));
 const hubOf = r => HUBS.find(h => h.routes.includes(r) || h.routes.includes(String(r).split('/')[0]));
@@ -166,13 +167,14 @@ export function render() {
   }
   if (r.startsWith('news/')) { document.body.dataset.area = 'public'; return N.article(el, r.slice(5)); }
   if (r.startsWith('game/')) { document.title = `${t('app_missions')} · ${CONFIG.TEAM_NAME || 'Monolith'}`; return MS.missions(el, { token: r.slice(5) }); }
-  if (r.startsWith('listbuilder/')) { if (!state.session) return login(el); if (!can('admin')) { el.innerHTML = `<div class="notice">${esc(t('no_access'))}</div>`; return; } document.title = `List Builder · ${CONFIG.TEAM_NAME || 'Monolith'}`; return LB.listbuilder(el, r.slice(12)); }
+  if (r.startsWith('listbuilder/')) { if (!state.session) return login(el); if (!can('app:listbuilder')) { el.innerHTML = `<div class="notice">${esc(t('no_access'))}</div>`; return; } document.title = `List Builder · ${CONFIG.TEAM_NAME || 'Monolith'}`; return LB.listbuilder(el, r.slice(12)); }
   if (r.startsWith('agenda/')) { if (!state.session) return login(el); if (!can('agenda')) { el.innerHTML = `<div class="notice">${esc(t('no_access'))}</div>`; return; } document.title = `${t('nav_agenda')} · ${CONFIG.TEAM_NAME || 'Monolith'}`; const tb = visibleRoutes(hubOf('agenda')); if (tb.length > 1) { el.innerHTML = hubTabs(hubOf('agenda'), tb, 'agenda'); curTab(); return AG.agenda($('#hubpage'), r.slice(7)); } return AG.agenda(el, r.slice(7)); }
   if (r.startsWith('live/')) { document.body.dataset.area = 'public'; document.title = `${t('live_title')} · ${CONFIG.TEAM_NAME || 'Monolith'}`; return TE.live(el, r.slice(5)); }
   const R = ROUTES[r];
   if (!R) { location.hash = '#/home'; return; }
-  if (R.min !== 'anon' && !state.session) return login(el);
-  if (R.min !== 'anon' && !can(R.min)) { el.innerHTML = pageHead(t(R.label), '') + `<div class="notice">${esc(t('no_access'))}</div>`; return; }
+  const open = R.min === 'anon' || (String(R.min).startsWith('app:') && can(R.min));
+  if (!open && !state.session) return login(el);
+  if (!open && !can(R.min)) { el.innerHTML = pageHead(t(R.label), '') + `<div class="notice">${esc(t('no_access'))}</div>`; return; }
   const hub = hubOf(r), tabs = hub ? visibleRoutes(hub) : [];
   let page = el;
   if (tabs.length > 1) {
@@ -427,8 +429,9 @@ function drawMembers(el) {
 
 // ---------------------------------------------------------------- Boot
 async function loadPublic() {
-  const [players, results, events, news, siteRows] = await Promise.all([...['public_players', 'public_results', 'public_events'].map(n => db.rpc(n).catch(() => [])),
-    db.list('news', ['created_at', 'desc']).catch(() => []), db.list('site_content').catch(() => [])]);
+  const [players, results, events, news, siteRows, appRows] = await Promise.all([...['public_players', 'public_results', 'public_events'].map(n => db.rpc(n).catch(() => [])),
+    db.list('news', ['created_at', 'desc']).catch(() => []), db.list('site_content').catch(() => []), db.list('app_settings').catch(() => [])]);
+  state.apps = { ...(state.apps || {}), cfg: Object.fromEntries((appRows || []).map(r => [r.key, r])) };
   const site = Object.fromEntries((siteRows || []).map(r => [r.key, r.value]));
   state.pub = { players, results, events, news: news.filter(N.isLive).sort((a, b) => String(N.pubDate(b)).localeCompare(String(N.pubDate(a)))), site };
 }
@@ -436,6 +439,7 @@ state.reloadPublic = loadPublic;
 async function refreshMe() {
   if (!state.session) { state.me = null; return; }
   try { state.me = await db.me(state.session.user.id); } catch (e) { state.me = null; }
+  try { const g = await db.list('app_grants'); state.apps = { ...(state.apps || {}), grants: new Set((g || []).filter(x => x.user_id === state.session.user.id).map(x => x.app_key)) }; } catch (e) { state.apps = { ...(state.apps || {}), grants: new Set() }; }
   if (DEMO && state.me) state.me.role = demoRole();
   if (state.me && state.me.lang) { setLang(state.me.lang); try { localStorage.setItem('monolith.lang', state.me.lang); } catch (_) {} }
   await loadPending();
