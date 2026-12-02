@@ -1,10 +1,10 @@
 // Deployment planner (admins, in test): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { db, DEMO } from './db.js?v=202612020925';
-import { getLang } from './i18n.js?v=202612020925';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612020925';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612020925';
+import { db, DEMO } from './db.js?v=202612020930';
+import { getLang } from './i18n.js?v=202612020930';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612020930';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612020930';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -82,11 +82,17 @@ function shapeSvg(m, attrs) {
   return `<polygon points="${s.pts.map(p => p.join(',')).join(' ')}" ${attrs}/>`;
 }
 const poly = (p, a) => `<polygon points="${p.map(x => x.join(',')).join(' ')}" ${a}/>`;
-function shadows(o) { // simplified line of sight: dense walls block, cast their shadow away from the observer
+// simplified line of sight: terrain footprints and dense walls block and cast their shadow away from the observer.
+// A footprint the observer stands on (centre of its base inside) does not block that observer's view.
+const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+function shadows(o) {
   const lay = layout(); if (!lay) return ''; const far = 200; const q = [];
-  for (const pc of lay.pieces) { if (pc.c !== 'dense') continue;
-    for (const w of pc.w) for (let i = 0; i < w.p.length - 1; i++) { const A = w.p[i], B = w.p[i + 1];
-      const pa = [A[0] + (A[0] - o.x) * far, A[1] + (A[1] - o.y) * far], pb = [B[0] + (B[0] - o.x) * far, B[1] + (B[1] - o.y) * far]; q.push(poly([A, B, pb, pa], '')); } }
+  const cast = (A, B) => { const pa = [A[0] + (A[0] - o.x) * far, A[1] + (A[1] - o.y) * far], pb = [B[0] + (B[0] - o.x) * far, B[1] + (B[1] - o.y) * far]; q.push(poly([A, B, pb, pa], '')); };
+  for (const pc of lay.pieces) {
+    if (pc.t === 'a') { if (inPoly(o.x, o.y, pc.v)) continue; for (let i = 0; i < pc.v.length; i++) cast(pc.v[i], pc.v[(i + 1) % pc.v.length]); continue; }
+    if (pc.c !== 'dense') continue;
+    for (const w of pc.w) for (let i = 0; i < w.p.length - 1; i++) cast(w.p[i], w.p[i + 1]);
+  }
   return `<g class="dp-los" opacity=".42" fill="#0e1012">${q.join('')}</g>`;
 }
 function board() {
@@ -146,7 +152,7 @@ function draw() {
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
         ${[['ter', L('Gelände', 'Terrain')], ['obj', L('Missionsziele (3″)', 'Objectives (3″)')], ['move', L('Bewegung (M)', 'Movement (M)')], ['threat', L('Bedrohung (M + 12″ Angriff)', 'Threat (M + 12″ charge)')], ['aura', L('Aura', 'Aura')], ['los', L('Sichtlinie (vereinfacht)', 'Line of sight (simplified)')]].map(([k, l]) => `<label class="lb-chk dp-chk"><input type="checkbox" data-show="${k}"${P.show[k] ? ' checked' : ''}><span>${esc(l)}</span></label>${k === 'aura' ? `<span class="dp-aurab"><input type="number" class="dp-aura" data-aura min="1" max="24" value="${P.aura}" aria-label="${esc(L('Aura in Zoll', 'Aura in inches'))}">″</span>` : ''}`).join('')}
-        <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: nur dichte Wände blockieren, ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: only dense walls block, no heights.'))}</p></section>
+        <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: Footprints und dichte Wände blockieren – außer dem Footprint, auf dem das Modell steht. Ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: footprints and dense walls block – except the footprint the model stands on. No heights.'))}</p></section>
       <section class="dp-card">${tray('a')}${tray('b')}</section>
       <section class="dp-card"><h3>${esc(L('Speichern', 'Save'))}</h3><div class="dp-save"><button type="button" class="btn primary sm" data-save>${esc(PLAN ? L('Speichern', 'Save') : L('Am Konto speichern', 'Save to account'))}</button>${PLAN ? `<button type="button" class="btn ghost sm" data-saveas>${esc(L('Als neue speichern', 'Save as new'))}</button>` : ''}<button type="button" class="btn ghost sm" data-jpg>${esc(L('Als JPEG', 'As JPEG'))}</button><button type="button" class="btn ghost sm" data-new>${esc(L('Neu', 'New'))}</button></div>
         ${PLAN ? `<p class="mute small">${esc(L('Geöffnet', 'Open'))}: „${esc(PLAN.name)}“</p>` : ''}${plansHtml()}</section>
