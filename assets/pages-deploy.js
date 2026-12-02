@@ -1,10 +1,11 @@
 // Deployment planner (admins, in test): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { db, DEMO } from './db.js?v=202612021301';
-import { getLang } from './i18n.js?v=202612021301';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612021301';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612021301';
+import { parseAny, guessFaction, matchDs, sizeFor } from './dp-import.js?v=202612021304';
+import { db, DEMO } from './db.js?v=202612021304';
+import { getLang } from './i18n.js?v=202612021304';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612021304';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612021304';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -26,7 +27,7 @@ let S = { sel: null, mode: 'move', unitDrag: true, ruler: [], place: null, vb: n
 let PLANS = null; // saved plans of this account (list for the save panel)
 let el0 = null;
 
-const fresh = () => ({ name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [], steps: [], step: -1,
+const fresh = () => ({ name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [], steps: [], step: 0,
   show: { obj: true, ter: true, move: true, threat: false, aura: false, los: false, deny: false, names: true }, aura: 6 });
 
 export async function deploy(el) {
@@ -37,7 +38,10 @@ export async function deploy(el) {
   draw();
 }
 const head = () => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${esc(L('Deployment-Planer', 'Deployment planner'))} <span class="tag">${esc(L('Test · nur Admins', 'Test · admins only'))}</span></p>`;
-const keep = () => { try { localStorage.setItem('monolith.deploy.v1', JSON.stringify({ ...P, _plan: PLAN })); } catch {} };
+// fixed rounds: 0 = deployment, 1–5 = battle rounds; whatever is moved is stored in the round that is selected
+const RN = i => i ? L(`Runde ${i}`, `Round ${i}`) : L('Aufstellung', 'Deployment');
+function rounds() { if (!Array.isArray(P.steps)) P.steps = []; P.steps = P.steps.slice(0, 6).map(x => x && x.pos ? { pos: x.pos } : null); while (P.steps.length < 6) P.steps.push(null); if (!(P.step >= 0 && P.step < 6)) P.step = 0; }
+const keep = () => { try { if (P && P.steps && P.steps.length === 6 && !S.playing && !anim) P.steps[P.step] = snap(); } catch {} try { localStorage.setItem('monolith.deploy.v1', JSON.stringify({ ...P, _plan: PLAN })); } catch {} };
 
 // ---------- layout of the current matchup
 const matchup = () => { const a = slug(P.me), b = slug(P.opp); return D.matchups.find(m => (slug(m.a) === a && slug(m.b) === b) || (slug(m.a) === b && slug(m.b) === a)); };
@@ -254,19 +258,23 @@ function animateTo(st, ms = 800) {
   });
 }
 async function play() {
-  if (!P.steps.length || S.playing) return; S.playing = true; draw();
-  for (let i = 0; i < P.steps.length && S.playing; i++) { P.step = i; await animateTo(P.steps[i], i ? 900 : 300); markStep(); await new Promise(r => setTimeout(r, 650)); }
+  const idx = P.steps.map((x, i) => x ? i : -1).filter(i => i >= 0); if (idx.length < 2 || S.playing) return; S.playing = true; draw();
+  for (let j = 0; j < idx.length && S.playing; j++) { P.step = idx[j]; markStep(); await animateTo(P.steps[idx[j]], j ? 900 : 300); await new Promise(r => setTimeout(r, 700)); }
   S.playing = false; keep(); draw();
+}
+async function goRound(i) {
+  if (S.playing || i < 0 || i > 5) return; let src = P.steps[i];
+  if (!src) for (let k = i - 1; k >= 0 && !src; k--) src = P.steps[k]; // empty round: start from the last stored one
+  P.step = i; markStep(); if (src) await animateTo(src, 500); P.steps[i] = snap(); keep(); draw();
 }
 function markStep() { el0.querySelectorAll('[data-step]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.step === P.step))); }
 function stepsHtml() {
-  const st = P.steps || [];
-  return `<div class="dp-steps"><span class="lbl">${esc(L('Schritte', 'Steps'))}</span>
-    <div class="dp-steps-l">${st.map((x, i) => `<button type="button" class="dp-step" data-step="${i}" aria-pressed="${P.step === i}">${i + 1}. ${esc(x.n)}</button>`).join('') || `<span class="mute small">${esc(L('Noch keine – Stand speichern, dann bewegen und den nächsten Schritt speichern.', 'None yet – save the position, move, then save the next step.'))}</span>`}</div>
-    <div class="dp-steps-a"><button type="button" class="btn ghost sm" data-stadd>+ ${esc(L('Schritt speichern', 'Save step'))}</button>
-      ${st.length ? `<button type="button" class="icon" data-stnav="-1" aria-label="${esc(L('Vorheriger Schritt', 'Previous step'))}"${P.step > 0 ? '' : ' disabled'}>◀</button><button type="button" class="icon" data-stnav="1" aria-label="${esc(L('Nächster Schritt', 'Next step'))}"${P.step < st.length - 1 ? '' : ' disabled'}>▶</button>
-        <button type="button" class="btn ${S.playing ? 'primary' : 'ghost'} sm" data-stplay>${esc(S.playing ? L('■ Stopp', '■ Stop') : L('▶ Abspielen', '▶ Play'))}</button>` : ''}
-      ${P.step >= 0 && st[P.step] ? `<button type="button" class="btn ghost sm" data-stset title="${esc(L('Aktuelle Positionen in diesen Schritt übernehmen', 'Store the current positions in this step'))}">${esc(L('Schritt überschreiben', 'Overwrite step'))}</button><button type="button" class="btn ghost sm" data-stren>${esc(L('Umbenennen', 'Rename'))}</button><button type="button" class="icon" data-stdel aria-label="${esc(L('Schritt löschen', 'Delete step'))}">🗑</button>` : ''}</div></div>`;
+  rounds(); const n = P.steps.filter(Boolean).length;
+  return `<div class="dp-steps"><span class="lbl">${esc(L('Runde', 'Round'))}</span>
+    <div class="dp-steps-l">${P.steps.map((x, i) => `<button type="button" class="dp-step${x ? ' has' : ''}" data-step="${i}" aria-pressed="${P.step === i}" title="${esc(RN(i))}">${i ? i : esc(L('Aufst.', 'Depl.'))}</button>`).join('')}</div>
+    <div class="dp-steps-a">${n > 1 ? `<button type="button" class="btn ${S.playing ? 'primary' : 'ghost'} sm" data-stplay>${esc(S.playing ? L('■ Stopp', '■ Stop') : L('▶ Abspielen', '▶ Play'))}</button>` : ''}
+      ${P.step > 0 && P.steps[P.step] ? `<button type="button" class="btn ghost sm" data-stdel>${esc(L('Runde leeren', 'Clear round'))}</button>` : ''}</div>
+    <p class="mute small dp-steps-h">${esc(L(`${RN(P.step)}: Bewegungen werden in dieser Runde gespeichert. Eine leere Runde übernimmt den Stand der Runde davor.`, `${RN(P.step)}: moves are stored in this round. An empty round starts from the round before.`))}</p></div>`;
 }
 
 // ---------- units from 40kdc datasheets
@@ -282,16 +290,41 @@ function unitFrom(ds, size, side, fac) {
 }
 async function factionDoc(key) { const ix = await json('assets/data/kdc/index.json'); const fac = kdcFactions(ix).find(f => f.key === kdcKey(key)); if (!fac) return null;
   const [own, par] = await Promise.all([json(`assets/data/kdc/${fac.kdc}.json`), fac.parent ? json(`assets/data/kdc/${fac.parent}.json`) : null]); return { fac, doc: kdcMerge(fac, own, par, ix) }; }
+// load an army: file (NewRecruit JSON / text), pasted text from the GW app or NewRecruit, or a list from our list builder
 async function importList(side) {
-  if (DEMO) return toast(L('In der Demo gibt es keine gespeicherten Listen – „+ Einheit“ nutzen.', 'No saved lists in the demo – use “+ Unit”.'), true);
-  let lists = []; try { lists = await db.list('lb_lists', ['updated_at', 'desc']); } catch (e) { return toast(e.message, true); }
-  if (!lists.length) return toast(L('Noch keine Listen im List Builder.', 'No lists in the list builder yet.'), true);
-  const v = await modal(L('Liste laden', 'Load list'), `<label>${esc(L('Liste aus dem List Builder', 'List from the list builder'))}<select name="id">${lists.map(l => `<option value="${l.id}">${esc(l.name)} · ${l.points} ${esc(L('Pkt', 'pts'))}</option>`).join('')}</select></label>
-    <p class="mute small">${esc(L('Die Einheiten kommen in die Ablage und werden dann einzeln aufgestellt.', 'Units go to reserves and are deployed one by one.'))}</p>`, { submit: L('Laden', 'Load') });
-  if (!v) return; const row = lists.find(l => +l.id === +v.id); const f = await factionDoc(row.faction); if (!f) return toast(L('Fraktion nicht gefunden.', 'Faction not found.'), true);
-  const by = new Map(f.doc.ds.map(d => [d.i, d])); let n = 0;
-  for (const u of (row.data && row.data.units) || []) { const ds = by.get(u.key); if (!ds) continue; P.units.push(unitFrom(ds, u.size, side, f.fac.name)); n++; }
-  keep(); toast(L(`${n} Einheiten geladen.`, `${n} units loaded.`)); draw();
+  const ix = await json('assets/data/kdc/index.json'); const facs = kdcFactions(ix);
+  let lists = []; if (!DEMO) { try { lists = await db.list('lb_lists', ['updated_at', 'desc']); } catch (_) {} }
+  const v = await modal(L('Armeeliste laden', 'Load army list'), `
+    <div class="dp-drop" data-drop tabindex="0"><b>${esc(L('Datei hierher ziehen', 'Drop a file here'))}</b><span>${esc(L('oder tippen zum Auswählen – NewRecruit JSON oder Text (.json, .txt)', 'or tap to choose – NewRecruit JSON or text (.json, .txt)'))}</span><input type="file" accept=".json,.txt,.ros,application/json,text/plain" hidden data-file></div>
+    <label>${esc(L('…oder Liste einfügen (GW App: „Liste teilen → Text kopieren“, NewRecruit: „Export → Text/JSON“)', '…or paste a list (GW app: “Share list → copy text”, NewRecruit: “Export → text/JSON”)'))}<textarea name="txt" rows="6" placeholder="Necron Warriors (90 Points)&#10;  • 10x Necron Warrior"></textarea></label>
+    <label>${esc(L('Fraktion', 'Faction'))}<select name="f"><option value="">${esc(L('automatisch erkennen', 'detect automatically'))}</option>${facs.map(f => `<option value="${f.key}">${esc(f.name)}</option>`).join('')}</select></label>
+    ${lists.length ? `<label>${esc(L('…oder aus dem List Builder', '…or from the list builder'))}<select name="id"><option value="">–</option>${lists.map(l => `<option value="${l.id}">${esc(l.name)} · ${l.points} ${esc(L('Pkt', 'pts'))}</option>`).join('')}</select></label>` : ''}
+    <p class="mute small">${esc(L('Die Einheiten kommen in die Ablage und werden dann einzeln aufgestellt.', 'Units go to reserves and are deployed one by one.'))}</p>`, { submit: L('Laden', 'Load'), onOpen: f => {
+      const dz = f.querySelector('[data-drop]'), fi = f.querySelector('[data-file]'), ta = f.querySelector('[name=txt]');
+      const read = async file => { if (!file) return; if (file.size > 3e6) return toast(L('Datei zu groß.', 'File too large.'), true); ta.value = await file.text(); dz.classList.add('ok'); dz.querySelector('b').textContent = file.name;
+        const g = guessFaction(parseAny(ta.value)?.factionText || ta.value, facs); if (g) f.querySelector('[name=f]').value = g; };
+      dz.addEventListener('click', () => fi.click()); dz.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } });
+      fi.addEventListener('change', () => read(fi.files[0]));
+      ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+      ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
+      dz.addEventListener('drop', e => read(e.dataTransfer.files[0]));
+      ta.addEventListener('input', () => { const g = guessFaction(parseAny(ta.value)?.factionText || ta.value, facs); if (g) f.querySelector('[name=f]').value = g; });
+    } });
+  if (!v) return;
+  if (v.id && !String(v.txt || '').trim()) { // list builder
+    const row = lists.find(l => +l.id === +v.id); const f = await factionDoc(row.faction); if (!f) return toast(L('Fraktion nicht gefunden.', 'Faction not found.'), true);
+    const by = new Map(f.doc.ds.map(d => [d.i, d])); let n = 0;
+    for (const u of (row.data && row.data.units) || []) { const ds = by.get(u.key); if (!ds) continue; P.units.push(unitFrom(ds, u.size, side, f.fac.name)); n++; }
+    keep(); toast(L(`${n} Einheiten geladen.`, `${n} units loaded.`)); return draw();
+  }
+  const res = parseAny(v.txt); if (!res || !res.units.length) return toast(L('In der Liste wurden keine Einheiten erkannt.', 'No units found in the list.'), true);
+  const fk = v.f || guessFaction(res.factionText, facs); if (!fk) return toast(L('Fraktion nicht erkannt – bitte auswählen.', 'Faction not detected – please choose it.'), true);
+  const f = await factionDoc(fk); if (!f) return toast(L('Fraktion nicht gefunden.', 'Faction not found.'), true);
+  S.lastFac = fk; let n = 0; const miss = [];
+  for (const u of res.units) { const ds = matchDs(u.name, f.doc.ds); if (!ds) { miss.push(u.name); continue; } P.units.push(unitFrom(ds, sizeFor(u, ds), side, f.fac.name)); n++; }
+  keep(); draw();
+  if (miss.length) await modal(L(`${n} Einheiten geladen`, `${n} units loaded`), `<p>${esc(L('Diese Einträge wurden nicht gefunden und fehlen – über „+ Einheit“ ergänzen:', 'These entries were not found – add them with “+ Unit”:'))}</p><ul>${miss.map(m => `<li>${esc(m)}</li>`).join('')}</ul>`, { submit: 'OK', single: true });
+  else toast(L(`${n} Einheiten geladen.`, `${n} units loaded.`));
 }
 async function addUnit(side) {
   const ix = await json('assets/data/kdc/index.json'); const facs = kdcFactions(ix);
@@ -368,13 +401,9 @@ function bind() {
     if (q('[data-off]')) { const u = P.units.find(x => x.uid === q('[data-off]').dataset.off); u.models.forEach(m => { m.on = false; }); if (S.sel?.u === u.uid) S.sel = null; keep(); return draw(); }
     if (q('[data-del]')) { const id = q('[data-del]').dataset.del; P.units = P.units.filter(u => u.uid !== id); if (S.sel?.u === id) S.sel = null; keep(); return draw(); }
     if (q('[data-res]')) { if (!S.sel) return; placeOff(S.sel.u, +q('[data-res]').dataset.res); keep(); return draw(); }
-    if (q('[data-stadd]')) { const n = P.steps.length ? L(`Zug ${P.steps.length}`, `Turn ${P.steps.length}`) : L('Aufstellung', 'Deployment'); P.steps.push({ n, ...snap() }); P.step = P.steps.length - 1; keep(); toast(L(`Schritt „${n}“ gespeichert.`, `Step “${n}” saved.`)); return draw(); }
-    if (q('[data-step]')) { const i = +q('[data-step]').dataset.step; if (S.playing) return; P.step = i; markStep(); await animateTo(P.steps[i]); keep(); return draw(); }
-    if (q('[data-stnav]')) { const i = P.step + +q('[data-stnav]').dataset.stnav; if (i < 0 || i >= P.steps.length || S.playing) return; P.step = i; markStep(); await animateTo(P.steps[i]); keep(); return draw(); }
+    if (q('[data-step]')) return goRound(+q('[data-step]').dataset.step);
     if (q('[data-stplay]')) { if (S.playing) { S.playing = false; return; } return play(); }
-    if (q('[data-stset]')) { const st = P.steps[P.step]; if (!st) return; Object.assign(st, snap()); keep(); toast(L(`„${st.n}“ überschrieben.`, `“${st.n}” overwritten.`)); return; }
-    if (q('[data-stren]')) { const st = P.steps[P.step]; if (!st) return; const v = await modal(L('Schritt umbenennen', 'Rename step'), `<label>${esc(L('Name', 'Name'))}<input name="n" maxlength="40" value="${esc(st.n)}"></label>`, { submit: L('Speichern', 'Save') }); if (v && v.n.trim()) { st.n = v.n.trim(); keep(); draw(); } return; }
-    if (q('[data-stdel]')) { P.steps.splice(P.step, 1); P.step = Math.min(P.step, P.steps.length - 1); keep(); return draw(); }
+    if (q('[data-stdel]')) { if (P.step > 0) P.steps[P.step] = null; P.step = Math.max(0, P.step - 1); if (P.steps[P.step]) await animateTo(P.steps[P.step], 400); keep(); return draw(); }
     if (q('[data-save]')) return save();
     if (q('[data-saveas]')) return save(true);
     if (q('[data-jpg]')) return exportJpeg().catch(err => { console.error(err); toast(L('Export fehlgeschlagen: ', 'Export failed: ') + (err && err.message || err), true); });
