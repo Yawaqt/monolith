@@ -1005,3 +1005,5 @@ body.tv-on{overflow:hidden}body.tv-on .fab,body.tv-on #bbar{display:none!importa
 }
 .pcard.sheet .ptitle{margin:3px 0 0;color:var(--mute);font-size:14px;font-weight:500}
 .lb-ab li{white-space:pre-line}
+.ig-pics{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px}.ig-pics img{height:96px;aspect-ratio:4/5;object-fit:cover;border-radius:8px;flex:none}
+.ig-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}

@@ -1,7 +1,7 @@
 // News: public blog pages and the editor for members (Team role and above).
-import { db } from './db.js?v=202612020737';
-import { t, getLang } from './i18n.js?v=202612020737';
-import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById } from './core.js?v=202612020737';
+import { db } from './db.js?v=202612020852';
+import { t, getLang } from './i18n.js?v=202612020852';
+import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById, modal } from './core.js?v=202612020852';
 
 const D = () => state.data;
 const PUBN = () => (state.pub && state.pub.news) || [];
@@ -142,6 +142,7 @@ function form(el) {
         <button type="button" class="btn primary" data-pub="sched">${esc(t('news_sched_btn'))}</button></div>
       <div class="form-actions"><button type="button" class="btn ghost" data-cancel>${esc(t('cancel'))}</button>
         <button type="button" class="btn ghost" data-pub="draft">${esc(draft.published ? t('news_unpublish') : t('news_save_draft'))}</button>
+        <button type="button" class="btn ghost" data-insta>${esc(t('ig_btn'))}</button>
         <button type="button" class="btn ghost" data-schedtoggle aria-expanded="${schedOpen}">🕒 ${esc(t('news_schedule'))}</button>
         <button type="button" class="btn primary" data-pub="now">${esc(n && isLive(n) ? t('news_update') : t('news_publish_now'))}</button></div></div></form>`;
   const f = $('#nf'), ta = f.body;
@@ -174,6 +175,7 @@ function form(el) {
     if (e.target.closest('[data-tadd]')) { sync(); const inp = $('[data-tnew]', f); const v = (inp.value || '').trim(); if (v && !draft.tournaments.includes(v)) draft.tournaments.push(v); return form(el); }
     if (e.target.closest('[data-cancel]')) { editing = null; draft = null; schedOpen = false; state.render(); }
     if (e.target.closest('[data-schedtoggle]')) { schedOpen = !schedOpen; const box = $('.npub-sched', f); box.hidden = !schedOpen; e.target.closest('[data-schedtoggle]').setAttribute('aria-expanded', schedOpen); if (schedOpen) f.when.focus(); }
+    if (e.target.closest('[data-insta]')) { sync(); return instaShare(draft); }
     const pb = e.target.closest('[data-pub]'); if (pb) saveAs(pb.dataset.pub);
   };
   f.onchange = async e => {
@@ -201,6 +203,51 @@ function form(el) {
     const ok = await act(() => n ? db.update('news', { id: n.id }, row) : db.insert('news', Object.assign(row, { author_id: uid(), author_name: authorName(), created_at: new Date().toISOString() })), ['news'], mode === 'sched' ? t('news_sched_done', { d: whenTxt(draft.publish_at) }) : mode === 'now' ? t('news_live_done') : t('news_draft_done'));
     if (ok) { editing = null; draft = null; schedOpen = false; state.render(); }
   };
+}
+
+// ---------- Instagram (test): photos of the article + the text as caption, shared through the phone's share sheet.
+// Instagram ignores text handed over by the share sheet, so the caption is copied to the clipboard to paste it there.
+export function igCaption(n, tags = '#warhammer40k #40k #wh40k #monolith40k') {
+  const txt = String(n.body || '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')                      // pictures
+    .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1')               // links → their text (Instagram does not link anyway)
+    .replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/^#{1,3}\s+/gm, '').replace(/^[-*]\s+/gm, '• ')
+    .replace(/\n{3,}/g, '\n\n').trim();
+  return [String(n.title || '').trim(), txt, tags].filter(Boolean).join('\n\n').slice(0, 2200);
+}
+async function instaShare(n) {
+  const pics = [safeImg(n.cover_url), ...(n.images || []).map(safeImg)].filter(Boolean).slice(0, 20);
+  if (!pics.length) return toast(t('ig_nopics'), true);
+  // load the photos right away, so the share button can open the share sheet straight from the tap (Safari needs that)
+  let files = null; const load = Promise.all(pics.map(async (u, i) => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); const b = await r.blob();
+    return new File([b], `monolith-${i + 1}.jpg`, { type: b.type || 'image/jpeg' }); })).then(f => { files = f; return f; });
+  load.catch(() => {});
+  const canFiles = f => !!(navigator.canShare && navigator.share && navigator.canShare({ files: f }));
+  const body = `<p class="mute small">${esc(t('ig_how'))}</p>
+    <div class="ig-pics">${pics.map((u, i) => `<img src="${esc(u)}" alt="${esc(t('news_image'))} ${i + 1}">`).join('')}</div>
+    <label>${esc(t('ig_caption'))} <small class="mute" data-iglen></small><textarea name="cap" rows="9" maxlength="2200">${esc(igCaption(n))}</textarea></label>
+    <div class="ig-acts"><button type="button" class="btn primary" data-igshare>${esc(t('ig_share'))}</button><button type="button" class="btn ghost" data-igcopy>${esc(t('ig_copy'))}</button><button type="button" class="btn ghost" data-igdl>${esc(t('ig_dl'))}</button></div>`;
+  const p = modal(t('ig_title'), body, { submit: t('close'), single: true, wide: true });
+  const box = document.querySelector('#modal'); if (!box) return p;
+  const ta = box.querySelector('textarea[name=cap]'), len = box.querySelector('[data-iglen]');
+  const upd = () => { len.textContent = `${ta.value.length}/2200`; }; upd(); ta.addEventListener('input', upd);
+  const copy = async () => { try { await navigator.clipboard.writeText(ta.value); return true; } catch { ta.select(); try { return document.execCommand('copy'); } catch { return false; } } };
+  box.addEventListener('click', async e => {
+    if (e.target.closest('[data-igcopy]')) { toast(await copy() ? t('ig_copied') : t('error'), false); }
+    if (e.target.closest('[data-igshare]')) {
+      const copied = await copy();
+      if (!files) { toast(t('ig_loading')); try { await load; } catch { return toast(t('ig_loadfail'), true); } }
+      if (!canFiles(files)) return toast(t('ig_noshare'), true);
+      try { await navigator.share({ files, text: ta.value }); toast(copied ? t('ig_paste') : t('ig_copyfirst')); }
+      catch (err) { if (err && err.name !== 'AbortError') toast(t('error') + ': ' + err.message, true); }
+    }
+    if (e.target.closest('[data-igdl]')) {
+      try { const f = files || await load; for (const x of f) { const a = document.createElement('a'); a.href = URL.createObjectURL(x); a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); await new Promise(r => setTimeout(r, 250)); }
+        toast(t('ig_dldone')); } catch { toast(t('ig_loadfail'), true); }
+    }
+  });
+  return p;
 }
 
 // ---------- Lightbox: big picture, arrows, swipe, Esc
