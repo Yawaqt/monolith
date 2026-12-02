@@ -1,11 +1,11 @@
 // Deployment planner (admins, in test): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor } from './dp-import.js?v=202612021304';
-import { db, DEMO } from './db.js?v=202612021304';
-import { getLang } from './i18n.js?v=202612021304';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612021304';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612021304';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612021315';
+import { db, DEMO } from './db.js?v=202612021315';
+import { getLang } from './i18n.js?v=202612021315';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612021315';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612021315';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -53,6 +53,7 @@ const myRole = () => P.flip ? 'defender' : 'attacker';
 const inch = mm => mm / MM;
 function shapeOf(m) {
   if (m.sh === 'h' && D.hulls[m.hull]) return { k: 'p', pts: D.hulls[m.hull].p };
+  if (m.sh === 'q') { const a = inch(m.w || 60) / 2, b = inch(m.l || 100) / 2; return { k: 'p', pts: [[-a, -b], [a, -b], [a, b], [-a, b]] }; } // hull entered by hand (rectangle, mm)
   if (m.sh === 'o') return { k: 'e', a: inch(m.w) / 2, b: inch(m.l) / 2 };
   return { k: 'c', r: inch(m.w || 32) / 2 };
 }
@@ -144,8 +145,8 @@ function draw() {
     return `<div class="dp-army"><div class="dp-army-h"><b style="color:${SIDE[side].ink}">${esc(SIDE[side].name())}</b><span><button type="button" class="btn ghost sm" data-imp="${side}">${esc(L('Liste laden', 'Load list'))}</button><button type="button" class="btn ghost sm" data-addu="${side}">+ ${esc(L('Einheit', 'Unit'))}</button></span></div>
       ${us.length ? `<ul class="dp-ul">${us.map(u => { const on = u.models.filter(m => m.on).length;
         const co = on ? coherency(u) : { ok: true };
-        return `<li class="${S.sel?.u === u.uid ? 'sel' : ''}${S.place === u.uid ? ' placing' : ''}"><button type="button" class="dp-un" data-pick="${u.uid}"><b>${esc(u.name)}</b><small>${u.models.length} ${esc(L('Modelle', 'models'))} · M ${u.M}″${on ? '' : ' · ' + esc(L('nicht aufgestellt', 'not deployed'))}</small>${co.ok ? '' : `<small class="dp-bad">⚠ ${esc(co.far ? L('nicht in Kohärenz (über 9″ auseinander)', 'out of coherency (over 9″ apart)') : L('nicht in Kohärenz (2″)', 'out of coherency (2″)'))}</small>`}</button>
-          <span class="dp-ua">${on ? `<button type="button" class="icon xs" data-off="${u.uid}" title="${esc(L('Zurück in die Ablage', 'Back to reserves'))}" aria-label="${esc(L('Zurück in die Ablage', 'Back to reserves'))}">↩</button>` : `<button type="button" class="btn ghost sm" data-place="${u.uid}">${esc(L('Aufstellen', 'Deploy'))}</button>`}<button type="button" class="icon xs" data-del="${u.uid}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></span></li>`; }).join('')}</ul>` : `<p class="mute small">${esc(L('Noch keine Einheiten.', 'No units yet.'))}</p>`}</div>`; };
+        return `<li class="${S.sel?.u === u.uid ? 'sel' : ''}${S.place === u.uid ? ' placing' : ''}"><button type="button" class="dp-un" data-pick="${u.uid}"><b>${esc(u.name)}</b><small>${u.models.length} ${esc(L('Modelle', 'models'))} · M ${u.M}″${on ? '' : ' · ' + esc(L('nicht aufgestellt', 'not deployed'))}</small>${needsHull(u) ? `<small class="dp-bad">⚠ ${esc(L('Frame: Hull-Maße fehlen – ⬚ tippen', 'Frame: hull size missing – tap ⬚'))}</small>` : ''}${co.ok ? '' : `<small class="dp-bad">⚠ ${esc(co.far ? L('nicht in Kohärenz (über 9″ auseinander)', 'out of coherency (over 9″ apart)') : L('nicht in Kohärenz (2″)', 'out of coherency (2″)'))}</small>`}</button>
+          <span class="dp-ua">${on ? `<button type="button" class="icon xs" data-off="${u.uid}" title="${esc(L('Zurück in die Ablage', 'Back to reserves'))}" aria-label="${esc(L('Zurück in die Ablage', 'Back to reserves'))}">↩</button>` : `<button type="button" class="btn ghost sm" data-place="${u.uid}">${esc(L('Aufstellen', 'Deploy'))}</button>`}<button type="button" class="icon xs${needsHull(u) ? ' warn' : ''}" data-base="${u.uid}" title="${esc(L('Base / Hull ändern', 'Change base / hull'))}" aria-label="${esc(L('Base / Hull ändern', 'Change base / hull'))}">⬚</button><button type="button" class="icon xs" data-del="${u.uid}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></span></li>`; }).join('')}</ul>` : `<p class="mute small">${esc(L('Noch keine Einheiten.', 'No units yet.'))}</p>`}</div>`; };
   el0.innerHTML = head() + `<div class="dp">
     <div class="dp-bar">
       <input class="dp-name" data-name value="${esc(P.name)}" maxlength="80" aria-label="${esc(L('Name', 'Name'))}">
@@ -277,6 +278,29 @@ function stepsHtml() {
     <p class="mute small dp-steps-h">${esc(L(`${RN(P.step)}: Bewegungen werden in dieser Runde gespeichert. Eine leere Runde übernimmt den Stand der Runde davor.`, `${RN(P.step)}: moves are stored in this round. An empty round starts from the round before.`))}</p></div>`;
 }
 
+// ---------- own bases / hulls: Frame models measure to their hull, which 40kdc often lacks → enter it by hand; remembered per model name
+const BASES_KEY = 'monolith.deploy.bases';
+const baseStore = () => { try { return JSON.parse(localStorage.getItem(BASES_KEY)) || {}; } catch { return {}; } };
+const needsHull = u => u.frame && u.models.some(m => m.sh !== 'h' && m.sh !== 'q');
+async function editBases(u) {
+  const types = [...new Map(u.models.map(m => [m.n, m])).values()];
+  const SH = [['r', L('Rund', 'Round')], ['o', L('Oval', 'Oval')], ['q', L('Rechteck (Hull)', 'Rectangle (hull)')]];
+  const v = await modal(L('Base / Hull', 'Base / hull'), `${u.frame ? `<p class="small">${esc(L('Diese Einheit hat das Keyword Frame: gemessen wird zur Hull. Maße des Modells (meist ein Rechteck) in Millimetern eingeben.', 'This unit has the Frame keyword: measure to the hull. Enter the model’s size (usually a rectangle) in millimetres.'))}</p>` : ''}
+    ${types.map((m, i) => `<fieldset class="dp-basef"><legend>${esc(m.n)}</legend><input type="hidden" name="n${i}" value="${esc(m.n)}">
+      <label>${esc(L('Form', 'Shape'))}<select name="sh${i}" data-bsh="${i}">${SH.map(([k, l]) => `<option value="${k}"${m.sh === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}${m.hull && D.hulls[m.hull] ? `<option value="h"${m.sh === 'h' ? ' selected' : ''}>${esc(L('Hull aus 40kdc', 'Hull from 40kdc'))}</option>` : ''}</select></label>
+      <div class="dp-basewl"><label>${esc(L('Breite (mm)', 'Width (mm)'))}<input name="w${i}" type="number" min="10" max="400" step="1" value="${m.sh === 'h' ? 80 : (m.w || 32)}"></label>
+      <label data-bl="${i}"${m.sh === 'r' ? ' hidden' : ''}>${esc(L('Länge (mm)', 'Length (mm)'))}<input name="l${i}" type="number" min="10" max="400" step="1" value="${m.sh === 'h' ? 120 : (m.l || m.w || 32)}"></label></div></fieldset>`).join('')}
+    <label class="chk"><input type="checkbox" name="keep" checked> ${esc(L('Für diese Modelle merken (auch in neuen Aufstellungen)', 'Remember for these models (also in new deployments)'))}</label>`,
+    { onOpen: f => f.querySelectorAll('[data-bsh]').forEach(sel => sel.addEventListener('change', () => { const i = sel.dataset.bsh; f.querySelector(`[data-bl="${i}"]`).hidden = sel.value === 'r'; f.querySelector(`[name=w${i}]`).closest('.dp-basewl').hidden = sel.value === 'h'; })) });
+  if (!v) return; const st = baseStore();
+  types.forEach((t, i) => { const sh = v['sh' + i]; const w = Math.min(400, Math.max(10, +v['w' + i] || 32)); const l = sh === 'r' ? w : Math.min(400, Math.max(10, +v['l' + i] || w));
+    const o = sh === 'h' ? { sh: 'h' } : { sh, w, l };
+    for (const m of u.models) if (m.n === t.n) Object.assign(m, o);
+    if (v.keep) { if (sh === 'h') delete st[nk(t.n)]; else st[nk(t.n)] = o; } });
+  if (v.keep) try { localStorage.setItem(BASES_KEY, JSON.stringify(st)); } catch {}
+  keep(); draw();
+}
+
 // ---------- units from 40kdc datasheets
 const mOf = ds => { const v = parseInt(String((ds.m && ds.m[0] && ds.m[0][1]) || '6'), 10); return isNaN(v) ? 0 : v; };
 function unitFrom(ds, size, side, fac) {
@@ -286,7 +310,8 @@ function unitFrom(ds, size, side, fac) {
   for (const i of types.map((t, i) => i).sort((a, b) => (types[b].max - types[b].min) - (types[a].max - types[a].min))) { const add = Math.min(left, types[i].max - cnt[i]); cnt[i] += add; left -= add; }
   const models = []; types.forEach((t, i) => { for (let k = 0; k < cnt[i]; k++) models.push({ id: uid(), n: t.n, sh: t.sh === '?' ? 'r' : t.sh, w: t.sh === '?' ? 40 : t.w, l: t.sh === '?' ? 40 : t.l, hull: t.hull, x: 0, y: 0, rot: 0, on: false }); });
   const wr = []; for (const w of ds.w || []) { if (w[2] === 'Melee') continue; const r = parseInt(String(w[1]), 10); if (!r || wr.some(x => x[0] === w[0])) continue; wr.push([w[0], r]); }
-  return { uid: uid(), side, fac: fac || '', name: ds.n, M: mOf(ds), models, wr: wr.sort((a, b) => b[1] - a[1]), wsel: [] };
+  const ov = baseStore(); for (const m of models) { const o = ov[nk(m.n)]; if (o) Object.assign(m, o); }
+  return { uid: uid(), side, fac: fac || '', name: ds.n, M: mOf(ds), models, wr: wr.sort((a, b) => b[1] - a[1]), wsel: [], frame: (ds.kw || []).some(k => /^frame$/i.test(k)) };
 }
 async function factionDoc(key) { const ix = await json('assets/data/kdc/index.json'); const fac = kdcFactions(ix).find(f => f.key === kdcKey(key)); if (!fac) return null;
   const [own, par] = await Promise.all([json(`assets/data/kdc/${fac.kdc}.json`), fac.parent ? json(`assets/data/kdc/${fac.parent}.json`) : null]); return { fac, doc: kdcMerge(fac, own, par, ix) }; }
@@ -399,6 +424,7 @@ function bind() {
     if (q('[data-place]')) { S.place = q('[data-place]').dataset.place; S.mode = 'move'; return draw(); }
     if (q('[data-pick]')) { const u = P.units.find(x => x.uid === q('[data-pick]').dataset.pick); if (!u) return; if (!u.models.some(m => m.on)) { S.place = u.uid; return draw(); } S.sel = { u: u.uid, m: u.models.find(m => m.on).id }; return draw(); }
     if (q('[data-off]')) { const u = P.units.find(x => x.uid === q('[data-off]').dataset.off); u.models.forEach(m => { m.on = false; }); if (S.sel?.u === u.uid) S.sel = null; keep(); return draw(); }
+    if (q('[data-base]')) { const u = P.units.find(x => x.uid === q('[data-base]').dataset.base); if (u) return editBases(u); return; }
     if (q('[data-del]')) { const id = q('[data-del]').dataset.del; P.units = P.units.filter(u => u.uid !== id); if (S.sel?.u === id) S.sel = null; keep(); return draw(); }
     if (q('[data-res]')) { if (!S.sel) return; placeOff(S.sel.u, +q('[data-res]').dataset.res); keep(); return draw(); }
     if (q('[data-step]')) return goRound(+q('[data-step]').dataset.step);
