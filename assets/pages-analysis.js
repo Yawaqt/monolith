@@ -1,9 +1,9 @@
 // Analysis pages: live matrix, statistics, master matrix, master team, pairing.
-import { db } from './db.js?v=202612021219';
-import { t } from './i18n.js?v=202612021219';
-import { quickCta, state, can, myPlayer, isMe, esc, $, $$, opts, players, playerById, pname, setting, act, modal, confirmBox, gpClass, empty, pageHead, toast } from './core.js?v=202612021219';
-import { ownGames } from './pages-history.js?v=202612021219';
-import { FACTIONS, MATRIX_COLS, DISPOSITIONS, RATING_LEGEND, records, summarize, groupBy, avg, fmt1, pct, matrixCell, typeLabel } from './data.js?v=202612021219';
+import { db } from './db.js?v=202612021221';
+import { t } from './i18n.js?v=202612021221';
+import { quickCta, state, can, myPlayer, isMe, esc, $, $$, opts, players, playerById, pname, setting, act, modal, confirmBox, gpClass, empty, pageHead, toast } from './core.js?v=202612021221';
+import { ownGames } from './pages-history.js?v=202612021221';
+import { FACTIONS, MATRIX_COLS, DISPOSITIONS, RATING_LEGEND, records, summarize, groupBy, avg, fmt1, pct, matrixCell, typeLabel } from './data.js?v=202612021221';
 
 const D = () => state.data;
 const short = f => f.replace('Adeptus ', 'A. ').replace('Adepta ', 'A. ').replace('Chaos Space Marines', 'CSM').replace('Space Marines', 'SM').replace('Leagues of Votann', 'Votann').replace('Genestealer Cults', 'GSC').replace("Emperor's Children", 'EC').replace('Imperial Knights', 'Imp. Knights');
@@ -74,6 +74,8 @@ export function stats(el) {
     <section class="card"><h2>${esc(t('armies'))}</h2><div class="scroll"><table class="stack"><thead><tr><th>${esc(t('army'))}</th><th class="r">${esc(t('as_ours'))}</th><th class="r">${esc(t('wins'))}</th><th class="r">${esc(t('draws'))}</th><th class="r">${esc(t('losses'))}</th><th class="r">${esc(t('winrate'))}</th><th class="r">${esc(t('avg_gp'))}</th><th class="r">${esc(t('avg_diff'))}</th><th class="r">${esc(t('vs_faction'))}</th><th class="r">${esc(t('our_gp_vs'))}</th><th class="r">${esc(t('avg_diff'))}</th></tr></thead><tbody>
       ${armies.map(a => { const s = summarize(byA.get(a) || []), v = summarize(vsF.get(a) || []); return `<tr><td><b>${esc(a)}</b></td><td class="r num">${s.n}</td><td class="r num">${s.w}</td><td class="r num">${s.d}</td><td class="r num">${s.l}</td><td class="r num">${pct(s.rate)}</td><td class="r num ${gpClass(s.avgGp)}">${fmt1(s.avgGp)}</td><td class="r num ${dCls(s.avgDiff)}">${fmtD(s.avgDiff)}</td><td class="r num">${v.n}</td><td class="r num ${gpClass(v.avgGp)}">${fmt1(v.avgGp)}</td><td class="r num ${dCls(v.avgDiff)}">${fmtD(v.avgDiff)}</td></tr>`; }).join('')}
     </tbody></table></div></section>
+    ${playerDetail(recs, byP)}
+    ${trendSection(t('st_trend_team'), recs.filter(r => !r.mirrored))}
     ${wgwSection(recs)}
     ${gapSection(recs)}
     ${closeSection(prow.map(({ p }) => [p.name, byP.get(p.id) || [], isMe(p.id)]))}
@@ -81,7 +83,40 @@ export function stats(el) {
       ${[...pairs.entries()].map(([k, list]) => { const [a, b] = k.split('-').map(Number); const mine = records(list.map(r => r.m)).filter(r => r.player_id === a); const s = summarize(mine);
         return `<tr><td><b>${esc(pname(a))}</b> ${esc(t('vs'))} <b>${esc(pname(b))}</b></td><td class="r num">${s.n}</td><td class="num">${s.w}-${s.d}-${s.l}</td><td class="r num">${fmt1(s.avgGp)} : ${fmt1(20 - s.avgGp)}</td><td class="r num">${fmtD(s.avgDiff)}</td></tr>`; }).join('')}</tbody></table>` : empty()}</section>`;
   const f = $('#sf'); f.addEventListener('change', () => { SF.type = f.type.value; SF.since = f.since.value; stats(el); });
+  const pd = el.querySelector('[data-pd]'); if (pd) pd.addEventListener('change', () => { PD = +pd.value; stats(el); });
 }
+
+// ---------------------------------------------------------------- one player in detail: armies, factions they struggle against, season trend
+let PD = null;
+function playerDetail(recs, byP) {
+  const ps = players(true).filter(p => (byP.get(p.id) || []).length); if (!ps.length) return '';
+  if (!ps.some(p => p.id === PD)) PD = ps.some(p => isMe(p.id)) ? ps.find(p => isMe(p.id)).id : ps[0].id;
+  const list = byP.get(PD) || [];
+  const vs = [...groupBy(list, r => r.opp)].map(([k, l]) => [k, summarize(l)]).filter(([, x]) => x.n >= 3);
+  const weak = vs.filter(([, x]) => x.rate != null && x.rate < 0.5).sort((a, b) => a[1].rate - b[1].rate || b[1].n - a[1].n).slice(0, 5);
+  const strong = vs.filter(([, x]) => x.rate != null && x.rate >= 0.6).sort((a, b) => b[1].rate - a[1].rate || b[1].n - a[1].n).slice(0, 5);
+  const chips = (arr, cls) => arr.length ? arr.map(([k, x]) => `<span class="chip ${cls}">${esc(k)} · ${pct(x.rate)} <small>(${x.n})</small></span>`).join('') : `<span class="mute small">${esc(t('st_none3'))}</span>`;
+  return `<section class="card"><div class="block-head"><h2>${esc(t('st_pdetail'))}</h2><select data-pd aria-label="${esc(t('player'))}">${ps.map(p => `<option value="${p.id}"${p.id === PD ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+    <div class="grid2"><div><h3>${esc(t('my_factions'))}</h3>${statRows(groupBy(list, r => r.army), t('army'))}</div>
+      <div><h3>${esc(t('st_weak'))}</h3><div class="chips">${chips(weak, 'down')}</div><h3>${esc(t('st_strong'))}</h3><div class="chips">${chips(strong, 'up')}</div><p class="mute small">${esc(t('st_min3'))}</p></div></div>
+    ${trendBlock(list)}</section>`;
+}
+// win rate per month (line) and games per month (bars), from the first to the last game in the filter
+function trendBlock(list) {
+  const by = groupBy(list.filter(r => r.m && r.m.played_on), r => r.m.played_on.slice(0, 7)); const ks = [...by.keys()].sort(); if (ks.length < 2) return `<p class="mute small">${esc(t('st_trend_few'))}</p>`;
+  const months = []; for (let d = new Date(ks[0] + '-01T12:00:00'); d.toISOString().slice(0, 7) <= ks[ks.length - 1]; d.setMonth(d.getMonth() + 1)) months.push(d.toISOString().slice(0, 7));
+  const pts = months.map(k => { const x = summarize(by.get(k) || []); return { k, n: x.n, r: x.n ? x.rate : null }; });
+  const W = 640, H = 170, P = 28, mx = Math.max(...pts.map(p => p.n), 1), X = i => P + i * (W - 2 * P) / Math.max(1, pts.length - 1), Y = r => H - P - r * (H - 2 * P);
+  const line = pts.map((p, i) => p.r == null ? null : `${X(i).toFixed(1)},${Y(p.r).toFixed(1)}`).filter(Boolean);
+  const lab = k => new Date(k + '-01T12:00:00').toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
+  return `<h3>${esc(t('st_trend'))}</h3><div class="scroll"><svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('st_trend'))}">
+    <line x1="${P}" y1="${Y(.5)}" x2="${W - P}" y2="${Y(.5)}" class="tr-mid"/><text x="4" y="${Y(.5) + 4}" class="tr-t">50%</text><text x="4" y="${Y(1) + 4}" class="tr-t">100%</text><text x="4" y="${Y(0) + 4}" class="tr-t">0%</text>
+    ${pts.map((p, i) => `<rect x="${X(i) - 7}" y="${H - P - p.n / mx * 30}" width="14" height="${p.n / mx * 30}" class="tr-bar"><title>${esc(lab(p.k))}: ${p.n} ${esc(t('games'))}</title></rect>`).join('')}
+    <polyline points="${line.join(' ')}" class="tr-line"/>${pts.map((p, i) => p.r == null ? '' : `<circle cx="${X(i)}" cy="${Y(p.r)}" r="4" class="tr-dot"><title>${esc(lab(p.k))}: ${pct(p.r)} (${p.n})</title></circle>`).join('')}
+    ${pts.map((p, i) => (pts.length <= 12 || i % Math.ceil(pts.length / 12) === 0) ? `<text x="${X(i)}" y="${H - 8}" class="tr-t" text-anchor="middle">${esc(lab(p.k))}</text>` : '').join('')}</svg></div>
+    <p class="mute small">${esc(t('st_trend_hint'))}</p>`;
+}
+const trendSection = (title, list) => `<section class="card"><h2>${esc(title)}</h2>${trendBlock(list)}</section>`;
 
 // ---------------------------------------------------------------- My statistics (own games only)
 const MF = { type: '', since: '' };

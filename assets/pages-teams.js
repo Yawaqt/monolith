@@ -1,9 +1,9 @@
 // Team events (5s / 8s): line-up with rule checks, prediction heatmap, pairings, results, live sharing.
-import { db } from './db.js?v=202612021219';
-import { t } from './i18n.js?v=202612021219';
-import { state, can, myPlayer, esc, $, $$, opts, players, playerById, pname, fmtDate, act, modal, confirmBox, empty, pageHead, toast, resultBadge, loadData, setting, evRange } from './core.js?v=202612021219';
-import { roundGames, liveScore } from './pages-missions.js?v=202612021219';
-import { FACTIONS, MATRIX_COLS, DISPOSITIONS, gp, resultOf, scoreStr, records, avg, fmt1, today } from './data.js?v=202612021219';
+import { db } from './db.js?v=202612021221';
+import { t } from './i18n.js?v=202612021221';
+import { state, can, myPlayer, esc, $, $$, opts, players, playerById, pname, fmtDate, act, modal, confirmBox, empty, pageHead, toast, resultBadge, loadData, setting, evRange } from './core.js?v=202612021221';
+import { roundGames, liveScore } from './pages-missions.js?v=202612021221';
+import { FACTIONS, MATRIX_COLS, DISPOSITIONS, gp, resultOf, scoreStr, records, avg, fmt1, today } from './data.js?v=202612021221';
 
 const D = () => state.data;
 const CHAPTERS = ['Black Templars', 'Blood Angels', 'Dark Angels', 'Deathwatch', 'Imperial Fists', 'Iron Hands', 'Raven Guard', 'Salamanders', 'Space Wolves', 'Ultramarines', 'White Scars'];
@@ -126,16 +126,21 @@ export function teams(el) {
   detail(el);
 }
 
+// finished: its calendar event is over, or (without event) every round is logged
+function isFinished(e) { const ev = (D().events || []).find(x => x.id === e.event_id); if (ev) return (ev.ends_on || ev.starts_on) < today(); const rs = rounds(e.id); return rs.length > 0 && rs.every(r => r.logged); }
+function teamResult(e) { let w = 0, d = 0, l = 0, us = 0, them = 0;
+  for (const r of rounds(e.id)) { let a = 0, b = 0, n = 0; for (const p of r.pairings || []) { const g = gp(p.us, p.them); if (g) { a += g[0]; b += g[1]; n++; } } if (!n) continue; us += a; them += b; if (a > b) w++; else if (a < b) l++; else d++; }
+  return { w, d, l, us, them }; }
 function listView(el, list) {
+  const cur = list.filter(e => !isFinished(e)), arch = list.filter(isFinished);
+  const card = e => { const ev = (D().events || []).find(x => x.id === e.event_id); const rs = rounds(e.id); const errs = checkLineup(e.lineup || [], e.rules); const fin = isFinished(e); const tr = fin ? teamResult(e) : null;
+    return `<button class="te-card${fin ? ' fin' : ''}" data-open="${e.id}"${fin ? ' data-summary' : ''}><b>${esc(e.title)}</b><span class="mute">${e.size}er Team${ev ? ' · ' + esc(fmtDate(ev.starts_on)) : ''} · ${rs.length} ${esc(t('te_rounds'))}</span>
+      ${fin ? `<span class="tag">${tr.w}-${tr.d}-${tr.l} · ${tr.us}:${tr.them}</span>` : `<span class="tag${errs.length ? ' warn-tag' : ''}">${errs.length ? '⚠ ' + errs.length : '✓'} ${esc(t('te_lineup'))}</span>`}${inLineup(e) ? ` <span class="tag team">${esc(t('te_you_tag'))}</span>` : ''}</button>`; };
   el.innerHTML = pageHead(t('nav_teams'), t('teams_intro'), can('captain') ? `<button class="btn primary" data-new>${esc(t('new_tevent'))}</button>` : '') +
-    (list.length ? `<div class="te-list">${list.map(e => { const ev = (D().events || []).find(x => x.id === e.event_id); const rs = rounds(e.id);
-      const errs = checkLineup(e.lineup || [], e.rules);
-      return `<button class="te-card" data-open="${e.id}"><b>${esc(e.title)}</b><span class="mute">${e.size}er Team${ev ? ' · ' + esc(fmtDate(ev.starts_on)) : ''} · ${rs.length} ${esc(t('te_rounds'))}</span>
-        <span class="tag${errs.length ? ' warn-tag' : ''}">${errs.length ? '⚠ ' + errs.length : '✓'} ${esc(t('te_lineup'))}</span>${inLineup(e) ? ` <span class="tag team">${esc(t('te_you_tag'))}</span>` : ''}</button>`; }).join('')}</div>` : empty(t('te_none')));
-  el.onclick = e => {
-    const o = e.target.closest('[data-open]'); if (o) { sel = +o.dataset.open; roundSel = 1; step = 'lineup'; state.render(); return; }
-    if (e.target.closest('[data-new]')) editEvent(null);
-  };
+    (cur.length ? `<div class="te-list">${cur.map(card).join('')}</div>` : (arch.length ? '' : empty(t('te_none')))) +
+    (arch.length ? `<h2 class="te-arch-h">${esc(t('te_archive'))} <small class="mute">${arch.length}</small></h2><div class="te-list">${arch.map(card).join('')}</div>` : '');
+  el.onclick = e => { const o = e.target.closest('[data-open]'); if (o) { sel = +o.dataset.open; roundSel = 1; step = o.hasAttribute('data-summary') ? 'summary' : 'lineup'; state.render(); return; }
+    if (e.target.closest('[data-new]')) editEvent(null); };
 }
 
 async function editEvent(ev) {
@@ -172,7 +177,7 @@ function detail(el) {
   const ev = (D().events || []).find(x => x.id === e.event_id);
   const opps = e.opponents || [];
   const filled = lineup.filter(l => l.player_id && l.faction).length;
-  const steps = [['lineup', t('st_lineup'), filled === size && !errs.length], ['matrix', t('st_matrix'), Object.keys(e.matrix || {}).length > 0], ['opps', t('st_opps'), opps.length > 0], ['rounds', t('st_rounds'), rs.some(r => r.logged)]];
+  const steps = [['summary', t('st_summary'), false], ['lineup', t('st_lineup'), filled === size && !errs.length], ['matrix', t('st_matrix'), Object.keys(e.matrix || {}).length > 0], ['opps', t('st_opps'), opps.length > 0], ['rounds', t('st_rounds'), rs.some(r => r.logged)]];
   const rulesTxt = [e.rules?.no_dup && t('rule_no_dup'), e.rules?.chapters_as_sm && t('rule_chapters'), e.rules?.disp_max && `${t('rule_disp_max')}: ${e.rules.disp_max}`].filter(Boolean);
   let body = '';
   if (step === 'lineup') body = `<section class="card"><h2>${esc(t('te_lineup'))}</h2>
@@ -184,6 +189,7 @@ function detail(el) {
           <select data-f="disposition" aria-label="${esc(t('disposition'))} ${i + 1}">${opts(DISPOSITIONS, l.disposition, t('disposition'))}</select></div>`; }).join('')}</div>
       <div class="rule-msgs" aria-live="polite">${errs.length ? errs.map(x => `<p class="rule-err">⚠ ${esc(x.msg)}</p>`).join('') : `<p class="rule-ok">✓ ${esc(t('te_ok'))}</p>`}</div></section>
     <section class="card"><h2>${esc(t('te_notes'))}</h2><textarea class="notes" data-evnotes rows="4" maxlength="8000" placeholder="${esc(t('te_notes_ph'))}">${esc(e.notes || '')}</textarea></section>`;
+  if (step === 'summary') body = summaryView(e, lineup);
   if (step === 'matrix') body = matrixView(e, lineup);
   if (step === 'opps') body = oppsView(e, lineup);
   if (step === 'rounds') body = `<div class="round-tabs" role="tablist">${rs.map(r => `<button role="tab" type="button" data-round="${r.round_no}" aria-selected="${r.round_no === roundSel}">${esc(t('round'))} ${r.round_no}${r.opp_name ? ` · ${esc(r.opp_name)}` : ''}${r.logged ? ' ✓' : ''}</button>`).join('')}
@@ -204,7 +210,7 @@ function detail(el) {
     $$('[data-mkgames],[data-oppadd],[data-oppdel],[data-mxfill],[data-mxreset],[data-apply],[data-usepair],[data-tolog],[data-addround],[data-oppround]', el).forEach(b => b.remove());
   }
 }
-const TAB_ICONS = { lineup: '👥', matrix: '▦', opps: '⚔', rounds: '⇄' };
+const TAB_ICONS = { summary: '☰', lineup: '👥', matrix: '▦', opps: '⚔', rounds: '⇄' };
 
 function matrixCols(e) {
   const fromOpps = [...new Set((e.opponents || []).flatMap(o => o.players.map(p => p.faction)).filter(Boolean))];
@@ -244,6 +250,21 @@ function oppsView(e, lineup) {
       <label>${esc(t('opp_team_note'))}<textarea class="notes" data-onote rows="3" maxlength="2000">${esc(o.note || '')}</textarea></label>
       <div class="form-actions"><button type="button" class="btn primary sm" data-oppround="${o.id}"${factions.length ? '' : ' disabled'}>${esc(t('opp_to_round'))}</button>${can('captain') ? `<button type="button" class="btn ghost sm" data-oppdel="${o.id}">${esc(t('delete'))}</button>` : ''}</div></details>`; }).join('')}
     <button type="button" class="btn ghost" data-oppadd>+ ${esc(t('opp_add'))}</button>`;
+}
+
+// overview / archive: every round with opponent team, pairings, scores and notes – read-only
+function summaryView(e, lineup) {
+  const rs = rounds(e.id); const tr = teamResult(e); const ev = (D().events || []).find(x => x.id === e.event_id);
+  const rows = r => { const opp = r.opp || []; return (r.pairings || []).slice().sort((a, b) => a.o - b.o).map(p => { const l = lineup[p.o] || {}; const x = opp[+p.t] || {}; const g = gp(p.us, p.them);
+    return `<tr><td><b>${esc(l.player_id ? pname(l.player_id) : t('te_slot') + ' ' + (p.o + 1))}</b><br><small class="mute">${esc(l.faction || '–')}</small></td><td>${esc(x.name || '')}<br><small class="mute">${esc(x.faction || '–')}</small></td><td class="num">${p.us !== '' && p.us != null ? `${esc(p.us)} : ${esc(p.them)}` : '–'}</td><td>${g ? `<span class="tag ${g[0] > 10 ? 'win' : g[0] < 10 ? 'loss' : ''}">${g[0]}–${g[1]}</span>` : ''}</td></tr>`; }).join(''); };
+  const tot = r => { let a = 0, b = 0, n = 0; for (const p of r.pairings || []) { const g = gp(p.us, p.them); if (g) { a += g[0]; b += g[1]; n++; } } return n ? [a, b] : null; };
+  return `<section class="card te-sum"><div class="tiles">
+      <div class="tile main"><div class="tile-l">${esc(t('te_sum_rec'))}</div><div class="tile-big num">${tr.w}-${tr.d}-${tr.l}</div><div class="tile-s">${esc(t('te_sum_gp'))} ${tr.us}:${tr.them}</div></div>
+      <div class="tile"><div class="tile-l">${esc(t('te_rounds'))}</div><div class="tile-big num">${rs.length}</div><div class="tile-s">${ev ? esc(evRange(ev)) : ''}</div></div></div>
+    ${e.notes ? `<h3>${esc(t('te_notes'))}</h3><p class="te-note">${esc(e.notes)}</p>` : ''}</section>
+    ${rs.map(r => { const tt = tot(r); return `<section class="card"><div class="block-head"><h2>${esc(t('round'))} ${r.round_no}${r.opp_name ? ' · vs ' + esc(r.opp_name) : ''}</h2>${tt ? `<b class="num te-rt ${tt[0] > tt[1] ? 'win' : tt[0] < tt[1] ? 'loss' : ''}">${tt[0]} : ${tt[1]}</b>` : ''}</div>
+      ${(r.pairings || []).length ? `<div class="scroll"><table class="pairs"><thead><tr><th>${esc(t('player'))}</th><th>${esc(t('te_vs'))}</th><th>${esc(t('te_scores'))}</th><th>${esc(t('te_actual'))}</th></tr></thead><tbody>${rows(r)}</tbody></table></div>` : `<p class="mute small">${esc(t('te_sum_nopair'))}</p>`}
+      ${r.notes ? `<p class="te-note">${esc(r.notes)}</p>` : ''}</section>`; }).join('') || empty()}`;
 }
 
 // pairing set → a tracker game for each paired player (debounced, quiet unless new games were created); live scores polled while the round is open
