@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, existsSync
 const ROOT = new URL('../../', import.meta.url); const SITE = 'https://monolith40k.at';
 const cfg = readFileSync(new URL('assets/config.js', ROOT), 'utf8');
 const URL_ = cfg.match(/SUPABASE_URL:\s*'([^']+)'/)[1], KEY = cfg.match(/SUPABASE_ANON_KEY:\s*'([^']+)'/)[1];
-const r = process.env.NEWS_FILE ? { ok: true, json: async () => JSON.parse(readFileSync(process.env.NEWS_FILE, 'utf8')) } : await fetch(`${URL_}/rest/v1/news?published=eq.true&select=id,title,body,cover_url,images,category,created_at,publish_at,updated_at&order=created_at.desc`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
+const r = process.env.NEWS_FILE ? { ok: true, json: async () => JSON.parse(readFileSync(process.env.NEWS_FILE, 'utf8')) } : await fetch(`${URL_}/rest/v1/news?published=eq.true&select=id,title,body,cover_url,images,category,created_at,publish_at,published_at,updated_at&order=created_at.desc`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
 if (!r.ok) { console.error('news', r.status, await r.text()); process.exit(1); }
 const now = new Date();
 const news = (await r.json()).filter(n => !n.publish_at || new Date(n.publish_at) <= now);
@@ -32,7 +32,7 @@ function md(src) {
 }
 const plain = s => (s || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^\s*(#{1,6}|[-*])\s+/gm, '').replace(/\*\*?([^*]+)\*\*?/g, '$1').replace(/\s+/g, ' ').trim();
 const excerpt = s => { const p = plain(s); return p.length > 160 ? p.slice(0, 157).replace(/\s\S*$/, '') + ' …' : p; };
-const date = n => n.publish_at || n.created_at;
+const date = n => (n.publish_at && (!n.published_at || n.publish_at > n.published_at)) ? n.publish_at : (n.published_at || n.created_at);
 const longDate = iso => new Date(iso).toLocaleDateString('de-AT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Vienna' });
 
 const CSS = `*{box-sizing:border-box}body{margin:0;font:17px/1.65 Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#111315;background:#fff}a{color:#147a5a}

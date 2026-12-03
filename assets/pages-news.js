@@ -1,7 +1,7 @@
 // News: public blog pages and the editor for members (Team role and above).
-import { db } from './db.js?v=202612021325';
-import { t, getLang } from './i18n.js?v=202612021325';
-import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById, modal } from './core.js?v=202612021325';
+import { db } from './db.js?v=202612030949';
+import { t, getLang } from './i18n.js?v=202612030949';
+import { state, can, isContent, esc, $, $$, fmtDate, act, confirmBox, empty, pageHead, toast, resizeImage, safeImg, myPlayer, playerById, modal } from './core.js?v=202612030949';
 
 const D = () => state.data;
 const PUBN = () => (state.pub && state.pub.news) || [];
@@ -40,7 +40,8 @@ const excerpt = s => { const p = plain(s); return p.length > 180 ? p.slice(0, 17
 const cover = (n, cls) => safeImg(n.cover_url) ? `<img class="${cls}" src="${esc(safeImg(n.cover_url))}" alt="" loading="lazy">` : '';
 // a published article with publish_at in the future is scheduled: hidden from visitors until then
 export const isLive = n => !!n.published && (!n.publish_at || new Date(n.publish_at) <= new Date());
-export const pubDate = n => n.publish_at || n.created_at;
+// the day it went live: when it was switched to published, or the scheduled time if that came later
+export const pubDate = n => (n.publish_at && (!n.published_at || n.publish_at > n.published_at)) ? n.publish_at : (n.published_at || n.created_at);
 const isScheduled = n => !!n.published && !!n.publish_at && new Date(n.publish_at) > new Date();
 const whenTxt = iso => new Date(iso).toLocaleString(getLang() === 'de' ? 'de-AT' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const statusTag = n => !n.published ? `<span class="tag">${esc(t('news_draft'))}</span>` : isScheduled(n) ? `<span class="tag sched">🕒 ${esc(t('news_sched_for', { d: whenTxt(n.publish_at) }))}</span>` : '';
