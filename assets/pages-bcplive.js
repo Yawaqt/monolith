@@ -1,8 +1,8 @@
 // Public live tracker for a BCP event: chosen players, their opponent and result per round. Refreshes every 5 minutes.
-import { esc, $ } from './core.js?v=202612031353';
-import { CONFIG } from './config.js?v=202612031353';
-import { db } from './db.js?v=202612031353';
-import { getLang } from './i18n.js?v=202612031353';
+import { esc, $ } from './core.js?v=202612031405';
+import { CONFIG } from './config.js?v=202612031405';
+import { db } from './db.js?v=202612031405';
+import { getLang } from './i18n.js?v=202612031405';
 const L = (de, en) => getLang() === 'en' ? en : de;
 let timer = null, tick = null;
 const ago = iso => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? L('gerade eben', 'just now') : L(`vor ${m} Min.`, `${m} min ago`); };
@@ -14,8 +14,8 @@ export async function bcpLive(el, id) {
   clearInterval(timer); clearInterval(tick);
   el.innerHTML = `<div class="bl"><p class="mute">${esc(L('Lade Daten von Best Coast Pairings …', 'Loading from Best Coast Pairings …'))}</p></div>`;
   let round = null, data = null, lastPlayed = 0;
-  const load = async () => {
-    try { const r = await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/bcp-live?event=${encodeURIComponent(id)}`); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); data = j; }
+  const load = async (fresh = false) => {
+    try { const r = await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/bcp-live?event=${encodeURIComponent(id)}${fresh ? '&fresh=1' : ''}`, { cache: 'no-store' }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); data = j; }
     catch (e) { if (!data) { el.innerHTML = `<div class="notice">${esc(L('Für dieses Event gibt es keinen Live-Tracker oder BCP ist gerade nicht erreichbar.', 'No live tracker for this event, or BCP is not reachable right now.'))}</div>`; return; } }
     draw();
   };
@@ -42,7 +42,7 @@ export async function bcpLive(el, id) {
           <div class="bl-o">${g.bye ? '' : `<b>${esc(g.opp || '?')}</b><small>${esc(g.oppFaction || '')}${g.table ? ` · ${esc(L('Tisch', 'Table'))} ${g.table}` : ''}${lk(g.oppList)}</small>`}</div></div>`; }).join('')}</section>
       <p class="mute small">${esc(L('Daten: Best Coast Pairings', 'Data: Best Coast Pairings'))} · <a href="https://www.bestcoastpairings.com/event/${esc(id)}" target="_blank" rel="noopener">${esc(L('Event auf BCP öffnen', 'Open event on BCP'))}</a></p></div>`;
   };
-  el.onclick = e => { const b = e.target.closest('[data-rd]'); if (b) { round = +b.dataset.rd; draw(); } if (e.target.closest('[data-reload]')) load(); };
+  el.onclick = e => { const b = e.target.closest('[data-rd]'); if (b) { round = +b.dataset.rd; draw(); } const rb = e.target.closest('[data-reload]'); if (rb) { rb.disabled = true; rb.textContent = L('lädt …', 'loading …'); load(true); } };
   await load();
   timer = setInterval(() => { if (!location.hash.startsWith('#/bcp/')) { clearInterval(timer); clearInterval(tick); return; } load(); }, 5 * 60e3);
   tick = setInterval(() => { const a = $('[data-ago]'); if (a && data) a.textContent = ago(data.fetchedAt); }, 30e3);

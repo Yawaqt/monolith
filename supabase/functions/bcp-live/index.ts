@@ -4,7 +4,7 @@
 // Uses the same public JSON the BCP website loads (no login). Opponent names here come from BCP's public pairings.
 const BCP = "https://newprod-api.bestcoastpairings.com";
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, OPTIONS" };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "public, max-age=60" } });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const H = { accept: "application/json", "client-id": "web-app", env: "bcp", origin: "https://www.bestcoastpairings.com", referer: "https://www.bestcoastpairings.com/", "user-agent": "Mozilla/5.0 (compatible; Monolith40k-live/1.0; +https://monolith40k.at)" };
 async function get(path: string) { const r = await fetch(BCP + path, { headers: H }); let data: any = null; try { data = await r.json(); } catch (_) {} return { ok: r.ok, status: r.status, data }; }
 const rows = (p: any): any[] => Array.isArray(p) ? p : Array.isArray(p?.data) ? p.data : Array.isArray(p?.active) ? p.active : Array.isArray(p?.results) ? p.results : [];
@@ -33,7 +33,7 @@ async function fetchAll(id: string) {
 }
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  const id = new URL(req.url).searchParams.get("event") || "";
+  const q = new URL(req.url).searchParams; const id = q.get("event") || ""; const maxAge = q.get("fresh") ? 60e3 : 4 * 60e3; // "refresh now": at most once a minute
   if (!/^[A-Za-z0-9]{6,20}$/.test(id)) return json({ error: "bad_event" }, 400);
   const base = Deno.env.get("SUPABASE_URL")!, key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const sb = (path: string, init: RequestInit = {}) => fetch(`${base}/rest/v1/${path}`, { ...init, headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(init.headers || {}) } });
@@ -42,7 +42,7 @@ Deno.serve(async (req: Request) => {
   const names: string[] = tr[0].names || [];
   const cached = await (await sb(`bcp_live?event_id=eq.${id}&select=data,fetched_at`)).json();
   let data = cached?.[0]?.data, at = cached?.[0]?.fetched_at;
-  if (!data || data.v !== 3 || Date.now() - Date.parse(at) > 4 * 60e3) {
+  if (!data || data.v !== 3 || Date.now() - Date.parse(at) > maxAge) {
     const fresh: any = await fetchAll(id);
     if (!("error" in fresh)) { fresh.v = 3; data = fresh; at = new Date().toISOString(); await sb("bcp_live", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ event_id: id, data, fetched_at: at }) }); }
     else if (!data) return json(fresh, 502);
