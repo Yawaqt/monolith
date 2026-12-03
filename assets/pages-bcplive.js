@@ -1,11 +1,13 @@
 // Public live tracker for a BCP event: chosen players, their opponent and result per round. Refreshes every 5 minutes.
-import { esc, $ } from './core.js?v=202612031026';
-import { CONFIG } from './config.js?v=202612031026';
-import { getLang } from './i18n.js?v=202612031026';
+import { esc, $ } from './core.js?v=202612031032';
+import { CONFIG } from './config.js?v=202612031032';
+import { getLang } from './i18n.js?v=202612031032';
 const L = (de, en) => getLang() === 'en' ? en : de;
 let timer = null, tick = null;
 const ago = iso => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? L('gerade eben', 'just now') : L(`vor ${m} Min.`, `${m} min ago`); };
 const res = g => g.bye ? ['bye', L('Freilos', 'Bye')] : !g.done ? ['open', L('läuft', 'playing')] : g.result === 2 ? ['w', L('Sieg', 'Win')] : g.result === 0 ? ['l', L('Niederlage', 'Loss')] : g.result === 1 ? ['d', L('Remis', 'Draw')] : ['open', L('fertig', 'done')];
+const LIST = id => id ? `https://www.bestcoastpairings.com/list/${encodeURIComponent(id)}` : '';
+const lk = (id, txt) => id ? ` <a class="bl-list" href="${LIST(id)}" target="_blank" rel="noopener">${esc(txt || L('Liste', 'List'))}</a>` : '';
 const score = g => g.score != null && g.oppScore != null && (g.done || g.score || g.oppScore) ? `${g.score} : ${g.oppScore}` : '';
 export async function bcpLive(el, id) {
   clearInterval(timer); clearInterval(tick);
@@ -30,13 +32,13 @@ export async function bcpLive(el, id) {
       <section class="card bl-stand"><h2>${esc(L('Aktueller Stand', 'Standings'))}</h2>
         <table class="bl-t"><thead><tr>${anyRank ? `<th class="num">#</th>` : ''}<th>${esc(L('Spieler', 'Player'))}</th><th class="num">${esc(L('S-U-N', 'W-D-L'))}</th><th class="num hide-s">${esc(L('Punkte', 'Points'))}</th></tr></thead><tbody>
         ${list.map(p => p.missing ? `<tr><td${anyRank ? ' colspan="2"' : ''}>${esc(p.name)} <small class="mute">${esc(L('nicht im Event gefunden', 'not found in the event'))}</small></td><td></td><td class="hide-s"></td></tr>`
-          : `<tr>${anyRank ? `<td class="num">${p.rank ?? '–'}</td>` : ''}<td><b>${esc(p.name)}</b><small class="mute">${esc(p.faction || '')}</small></td><td class="num"><b>${p.w}-${p.d}-${p.l}</b></td><td class="num hide-s">${p.pts}</td></tr>`).join('')}
+          : `<tr>${anyRank ? `<td class="num">${p.rank ?? '–'}</td>` : ''}<td><b>${esc(p.name)}</b><small class="mute">${esc(p.faction || '')}${lk(p.list)}</small></td><td class="num"><b>${p.w}-${p.d}-${p.l}</b></td><td class="num hide-s">${p.pts}</td></tr>`).join('')}
         </tbody></table>${anyRank ? `<p class="mute small">${esc(L(`# = berechnete Platzierung unter ${data.total} Spielern (nach Siegen, dann Punkten). BCP blendet die offizielle Platzierung bei diesem Event aus.`, `# = calculated placing among ${data.total} players (by wins, then points). BCP hides the official placings for this event.`))}</p>` : ''}</section>
       <div class="seg bl-rounds" role="tablist">${Array.from({ length: rounds || 1 }, (_, i) => i + 1).map(n => `<button type="button" data-rd="${n}" aria-pressed="${n === round}"${n > played ? ' disabled' : ''}><span class="hide-s">${esc(L('Runde', 'Round'))} </span><span class="show-s">R</span>${n}</button>`).join('')}</div>
       <section class="bl-games">${list.filter(p => !p.missing).map(p => { const g = (p.games || []).find(x => x.round === round); if (!g) return `<div class="bl-g"><div class="bl-n"><b>${esc(p.name)}</b></div><div class="mute small">${esc(L('noch keine Paarung', 'not paired yet'))}</div></div>`;
-          const [k, lbl] = res(g); return `<div class="bl-g bl-${k}"><div class="bl-n"><b>${esc(p.name)}</b><small>${esc(p.faction || '')}</small></div>
+          const [k, lbl] = res(g); return `<div class="bl-g bl-${k}"><div class="bl-n"><b>${esc(p.name)}</b><small>${esc(p.faction || '')}${lk(p.list)}</small></div>
           <div class="bl-vs"><span class="bl-res">${esc(lbl)}</span>${score(g) ? `<span class="bl-sc">${esc(score(g))}</span>` : ''}</div>
-          <div class="bl-o">${g.bye ? '' : `<b>${esc(g.opp || '?')}</b><small>${esc(g.oppFaction || '')}${g.table ? ` · ${esc(L('Tisch', 'Table'))} ${g.table}` : ''}</small>`}</div></div>`; }).join('')}</section>
+          <div class="bl-o">${g.bye ? '' : `<b>${esc(g.opp || '?')}</b><small>${esc(g.oppFaction || '')}${g.table ? ` · ${esc(L('Tisch', 'Table'))} ${g.table}` : ''}${lk(g.oppList)}</small>`}</div></div>`; }).join('')}</section>
       <p class="mute small">${esc(L('Daten: Best Coast Pairings', 'Data: Best Coast Pairings'))} · <a href="https://www.bestcoastpairings.com/event/${esc(id)}" target="_blank" rel="noopener">${esc(L('Event auf BCP öffnen', 'Open event on BCP'))}</a></p></div>`;
   };
   el.onclick = e => { const b = e.target.closest('[data-rd]'); if (b) { round = +b.dataset.rd; draw(); } if (e.target.closest('[data-reload]')) load(); };

@@ -18,14 +18,15 @@ function side(x: any, n: 1 | 2) {
 }
 async function fetchAll(id: string) {
   const ev = await get(`/v1/events/${id}`); if (!ev.ok) return { error: ev.status === 404 ? "not_found" : "bcp_error", status: ev.status };
-  const pl = await get(`/v1/events/${id}/players?limit=499&expand%5B%5D=army`);
+  // players: without a limit BCP returns all of them (with limit it caps at 499)
+  const pl = await get(`/v1/events/${id}/players`); const plist = rows(pl.data);
   const pairs: any[] = []; let next = "";
   for (let page = 0; page < 10; page++) {
     const pr = await get(`/v1/pairings?eventId=${id}&limit=499&pairingType=Pairing&expand%5B%5D=player1&expand%5B%5D=player2&expand%5B%5D=player1Game&expand%5B%5D=player2Game${next ? `&nextKey=${encodeURIComponent(next)}` : ""}`);
     if (!pr.ok) break; pairs.push(...rows(pr.data)); next = pr.data?.nextKey || ""; if (!next) break;
   }
   const e = ev.data || {};
-  const players = rows(pl.data).map((p: any) => ({ id: String(p.id ?? ""), name: nameOf(p), faction: fac(p), group: p.extendedGroupName ?? p.groupName ?? null, team: p.team?.name ?? null, dropped: !!(p.dropped ?? p.isDropped), placing: num(p.placing, p.rank, p.place), wins: num(p.wins, p.numWins), losses: num(p.losses), draws: num(p.draws, p.ties), points: num(p.battlePoints, p.points, p.totalPoints) }));
+  const players = plist.map((p: any) => ({ id: String(p.id ?? ""), name: nameOf(p), faction: fac(p), group: p.extendedGroupName ?? p.groupName ?? null, list: p.listId ?? null, det: p.subFaction?.name ?? null, team: p.team?.name ?? null, dropped: !!(p.dropped ?? p.isDropped), placing: num(p.placing, p.rank, p.place), wins: num(p.wins, p.numWins), losses: num(p.losses), draws: num(p.draws, p.ties), points: num(p.battlePoints, p.points, p.totalPoints) }));
   const games = pairs.map((x: any) => ({ round: num(x.round, x.roundNumber), table: num(x.table, x.tableNum), done: !!x.isDone, p1: side(x, 1), p2: side(x, 2), bye: !x.player1 || !x.player2 })).filter((g: any) => g.p1 || g.p2);
   if (pairs.some((x: any) => x.isDone) && !(globalThis as any).__logged) { (globalThis as any).__logged = 1; const p0 = pairs.find((x: any) => x.isDone); console.log("bcp-live done-shape", id, JSON.stringify(p0).slice(0, 1500)); }
   return { event: { id, name: e.name ?? null, start: String(e.eventDate ?? e.startDate ?? "").slice(0, 10) || null, rounds: num(e.numberOfRounds, e.status?.numberOfRounds), currentRound: num(e.currentRound, e.status?.currentRound, e.round), ended: !!(e.ended ?? e.isEnded) }, players, games };
@@ -41,19 +42,21 @@ Deno.serve(async (req: Request) => {
   const names: string[] = tr[0].names || [];
   const cached = await (await sb(`bcp_live?event_id=eq.${id}&select=data,fetched_at`)).json();
   let data = cached?.[0]?.data, at = cached?.[0]?.fetched_at;
-  if (!data || Date.now() - Date.parse(at) > 4 * 60e3) {
-    const fresh = await fetchAll(id);
-    if (!("error" in fresh)) { data = fresh; at = new Date().toISOString(); await sb("bcp_live", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ event_id: id, data, fetched_at: at }) }); }
+  if (!data || data.v !== 3 || Date.now() - Date.parse(at) > 4 * 60e3) {
+    const fresh: any = await fetchAll(id);
+    if (!("error" in fresh)) { fresh.v = 3; data = fresh; at = new Date().toISOString(); await sb("bcp_live", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ event_id: id, data, fetched_at: at }) }); }
     else if (!data) return json(fresh, 502);
   }
   // standings from the games (W/D/L and points), placing among all players by wins then points
+  const byId = new Map<string, any>(data.players.map((p: any) => [p.id, p])), byName = new Map<string, any>(data.players.map((p: any) => [nk(p.name), p]));
+  const pOf = (x: any) => x ? (byId.get(x.id) || byName.get(nk(x.name)) || null) : null;
   const st = new Map<string, any>();
   for (const p of data.players) st.set(p.id, { ...p, w: 0, d: 0, l: 0, pts: 0, games: [] as any[] });
   for (const g of data.games) for (const [a, b] of [[g.p1, g.p2], [g.p2, g.p1]]) {
-    if (!a) continue; const s = st.get(a.id) || (st.set(a.id, { id: a.id, name: a.name, faction: a.faction, w: 0, d: 0, l: 0, pts: 0, games: [] }), st.get(a.id));
+    if (!a) continue; const s = st.get(a.id) || st.get(pOf(a)?.id) || (st.set(a.id, { id: a.id, name: a.name, faction: a.faction, w: 0, d: 0, l: 0, pts: 0, games: [] }), st.get(a.id));
     const done = !!g.done || (a.result !== null && (b ? b.result !== null : true));
     if (done && a.result === null && b && a.score !== null && b.score !== null) a.result = a.score > b.score ? 2 : a.score < b.score ? 0 : 1;
-    s.games.push({ round: g.round, table: g.table, opp: b ? b.name : null, oppFaction: b ? b.faction : null, score: a.score, oppScore: b ? b.score : null, result: a.result, done, bye: !b });
+    s.games.push({ round: g.round, table: g.table, opp: b ? b.name : null, oppFaction: b ? b.faction : null, oppList: pOf(b)?.list ?? null, oppDet: pOf(b)?.det ?? null, score: a.score, oppScore: b ? b.score : null, result: a.result, done, bye: !b });
     if (done) { if (a.result === 2) s.w++; else if (a.result === 1) s.d++; else if (a.result === 0) s.l++; s.pts += a.score || 0; }
   }
   const all = [...st.values()].filter((s) => !s.dropped);
@@ -62,6 +65,6 @@ Deno.serve(async (req: Request) => {
   ranked.forEach((s, i) => { s.rank = s.placing ?? (anyDone ? i + 1 : null); });
   const want = names.map(nk);
   const tracked = names.map((n, i) => { const s = all.find((x) => nk(x.name) === want[i]) || [...st.values()].find((x) => nk(x.name) === want[i]) || all.find((x) => nk(x.name).includes(want[i]) || want[i].includes(nk(x.name)));
-    return s ? { name: n, bcpName: s.name, faction: s.faction, group: s.group || null, team: s.team || null, rank: s.rank, w: s.w, d: s.d, l: s.l, pts: s.pts, games: s.games.sort((a: any, b: any) => a.round - b.round) } : { name: n, missing: true }; });
+    return s ? { name: n, bcpName: s.name, faction: s.faction, det: s.det || null, list: s.list || null, group: s.group || null, team: s.team || null, rank: s.rank, w: s.w, d: s.d, l: s.l, pts: s.pts, games: s.games.sort((a: any, b: any) => a.round - b.round) } : { name: n, missing: true }; });
   return json({ event: data.event, title: tr[0].title, total: all.length, fetchedAt: at, tracked });
 });
