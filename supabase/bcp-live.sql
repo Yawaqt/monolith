@@ -8,3 +8,5 @@ grant select, insert, update on public.bcp_trackers, public.bcp_live to service_
 grant select, insert, update, delete on public.bcp_trackers to authenticated;
 -- add or change a tracker:
 -- insert into public.bcp_trackers (event_id, title, names) values ('<id>', null, array['Name 1','Name 2']) on conflict (event_id) do update set names = excluded.names;
+-- friends: tracker for friends of the team (not our players) – wording on banner and page
+alter table public.bcp_trackers add column if not exists friends boolean not null default false;

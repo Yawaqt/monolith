@@ -37,7 +37,7 @@ Deno.serve(async (req: Request) => {
   if (!/^[A-Za-z0-9]{6,20}$/.test(id)) return json({ error: "bad_event" }, 400);
   const base = Deno.env.get("SUPABASE_URL")!, key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const sb = (path: string, init: RequestInit = {}) => fetch(`${base}/rest/v1/${path}`, { ...init, headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(init.headers || {}) } });
-  const tr = await (await sb(`bcp_trackers?event_id=eq.${id}&select=title,names`)).json();
+  const tr = await (await sb(`bcp_trackers?event_id=eq.${id}&select=title,names,friends`)).json();
   if (!Array.isArray(tr) || !tr.length) return json({ error: "not_tracked" }, 404);
   const names: string[] = tr[0].names || [];
   const cached = await (await sb(`bcp_live?event_id=eq.${id}&select=data,fetched_at`)).json();
@@ -66,5 +66,5 @@ Deno.serve(async (req: Request) => {
   const want = names.map(nk);
   const tracked = names.map((n, i) => { const s = all.find((x) => nk(x.name) === want[i]) || [...st.values()].find((x) => nk(x.name) === want[i]) || all.find((x) => nk(x.name).includes(want[i]) || want[i].includes(nk(x.name)));
     return s ? { name: n, bcpName: s.name, faction: s.faction, det: s.det || null, list: s.list || null, group: s.group || null, team: s.team || null, rank: s.rank, w: s.w, d: s.d, l: s.l, pts: s.pts, games: s.games.sort((a: any, b: any) => a.round - b.round) } : { name: n, missing: true }; });
-  return json({ event: data.event, title: tr[0].title, total: all.length, fetchedAt: at, tracked });
+  return json({ event: data.event, title: tr[0].title, friends: !!tr[0].friends, total: all.length, fetchedAt: at, tracked });
 });

@@ -1,8 +1,8 @@
 // Public live tracker for a BCP event: chosen players, their opponent and result per round. Refreshes every 5 minutes.
-import { esc, $ } from './core.js?v=202612031034';
-import { CONFIG } from './config.js?v=202612031034';
-import { db } from './db.js?v=202612031034';
-import { getLang } from './i18n.js?v=202612031034';
+import { esc, $ } from './core.js?v=202612031353';
+import { CONFIG } from './config.js?v=202612031353';
+import { db } from './db.js?v=202612031353';
+import { getLang } from './i18n.js?v=202612031353';
 const L = (de, en) => getLang() === 'en' ? en : de;
 let timer = null, tick = null;
 const ago = iso => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? L('gerade eben', 'just now') : L(`vor ${m} Min.`, `${m} min ago`); };
@@ -28,7 +28,7 @@ export async function bcpLive(el, id) {
     const anyRank = list.some(p => p.rank != null);
     document.title = `Live · ${data.title || data.event.name || 'BCP'}`;
     el.innerHTML = `<div class="bl">
-      <div class="page-head"><p class="kicker">${esc(L('Live-Tracker', 'Live tracker'))}</p><h1>${esc(data.title || data.event.name || 'BCP Event')}</h1>
+      <div class="page-head"><p class="kicker">${esc(data.friends ? L('Live-Tracker · Freunde des Teams', 'Live tracker · friends of the team') : L('Live-Tracker · Team Monolith', 'Live tracker · Team Monolith'))}</p><h1>${esc(data.title || data.event.name || 'BCP Event')}</h1>
         <p class="mute small"><span class="bl-dot" aria-hidden="true"></span>${esc(L('Stand', 'Updated'))}: <span data-ago>${esc(ago(data.fetchedAt))}</span> · ${esc(L('aktualisiert sich alle 5 Minuten', 'refreshes every 5 minutes'))} · <button type="button" class="linkbtn" data-reload>${esc(L('jetzt aktualisieren', 'refresh now'))}</button></p></div>
       <section class="card bl-stand"><h2>${esc(L('Aktueller Stand', 'Standings'))}</h2>
         <table class="bl-t"><thead><tr>${anyRank ? `<th class="num">#</th>` : ''}<th>${esc(L('Spieler', 'Player'))}</th><th class="num">${esc(L('S-U-N', 'W-D-L'))}</th><th class="num hide-s">${esc(L('Punkte', 'Points'))}</th></tr></thead><tbody>
@@ -52,5 +52,5 @@ export async function bcpLive(el, id) {
 export async function liveTrackers(box) {
   if (!box) return; let list = []; try { list = await db.rpc('public_bcp_trackers'); } catch (_) { return; }
   if (!list.length || !box.isConnected) return;
-  box.innerHTML = list.map(x => `<a class="bl-banner" href="#/bcp/${esc(x.event_id)}"><span class="bl-dot" aria-hidden="true"></span><span><b>${esc(getLang() === 'en' ? 'Live now' : 'Jetzt live')}: ${esc(x.title || x.name || 'BCP Event')}</b><small>${esc(getLang() === 'en' ? 'Our players, opponents and results per round' : 'Unsere Spieler, Gegner und Ergebnisse pro Runde')}</small></span><span class="bl-go" aria-hidden="true">→</span></a>`).join('');
+  box.innerHTML = list.map(x => `<a class="bl-banner" href="#/bcp/${esc(x.event_id)}"><span class="bl-dot" aria-hidden="true"></span><span><b>${esc(getLang() === 'en' ? 'Live now' : 'Jetzt live')}: ${esc(x.title || x.name || 'BCP Event')}</b><small>${esc(x.friends ? (getLang() === 'en' ? 'Our friends: opponents and results per round' : 'Unsere Freunde: Gegner und Ergebnisse pro Runde') : (getLang() === 'en' ? 'Our players, opponents and results per round' : 'Unsere Spieler, Gegner und Ergebnisse pro Runde'))}</small></span><span class="bl-go" aria-hidden="true">→</span></a>`).join('');
 }
