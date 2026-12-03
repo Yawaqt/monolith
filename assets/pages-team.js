@@ -1,13 +1,14 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { CONFIG } from './config.js?v=202612031032';
-import { db, DEMO } from './db.js?v=202612031032';
-import { t } from './i18n.js?v=202612031032';
-import { notesFor } from './notify.js?v=202612031032';
-import { liveScore } from './pages-missions.js?v=202612031032';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612031032';
-import { resetHistory } from './pages-history.js?v=202612031032';
-import { showGameDetail } from './pages-missions.js?v=202612031032';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612031032';
+import { liveTrackers } from './pages-bcplive.js?v=202612031034';
+import { CONFIG } from './config.js?v=202612031034';
+import { db, DEMO } from './db.js?v=202612031034';
+import { t } from './i18n.js?v=202612031034';
+import { notesFor } from './notify.js?v=202612031034';
+import { liveScore } from './pages-missions.js?v=202612031034';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612031034';
+import { resetHistory } from './pages-history.js?v=202612031034';
+import { showGameDetail } from './pages-missions.js?v=202612031034';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612031034';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -44,7 +45,7 @@ export function home(el) {
   const trains = upcomingEvents().filter(isTrain).slice(0, 3), tours = upcomingEvents().filter(e => !isTrain(e)).slice(0, 3);
   const recent = (D().matches || []).slice().sort((a, b) => b.played_on.localeCompare(a.played_on) || b.id - a.id).slice(0, 6);
   el.innerHTML = pageHead(`${t('hello')} ${name}`, '', `<a class="btn primary" href="#/matches">${esc(t('open_games'))}</a>`) +
-    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') + `<div id="home-mine"></div>` + upNext(pid, trains) +
+    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') + `<div data-livebcp></div><div id="home-mine"></div>` + upNext(pid, trains) +
     `<div class="tiles">
       ${pid ? tile(t('my_tour'), `${mineT.w}-${mineT.d}-${mineT.l}`, mineT.n ? `${pct(mineT.rate)} ${t('winrate')} · ${t('n_games', { n: mineT.n })}` : t('no_games_yet'), 'main') : ''}
       ${pid ? tile(t('my_practice'), `${mineP.w}-${mineP.d}-${mineP.l}`, mineP.n ? `${pct(mineP.rate)} · ${t('avg_gp')} ${fmt1(mineP.avgGp)}` : t('no_games_yet'), 'minor') : ''}
@@ -66,6 +67,7 @@ export function home(el) {
 }
 // personal: my open tracker games and what is new for me (notifications)
 async function homeMine() {
+  liveTrackers(document.querySelector('[data-livebcp]'));
   const box = document.getElementById('home-mine'); if (!box) return;
   let games = []; if (can('tracker')) { try { games = ((await db.rpc('mg_list')) || []).filter(g => !g.done); } catch (_) {} }
   const notes = notesFor().filter(n => !n.read_at).slice(0, 4);
@@ -113,14 +115,14 @@ async function fillInvites() {
 // "Spielen": one place for everything at the table – tracker, results, team tournaments, deployment planner
 export function play(el) {
   const tile = (href, ico, title, sub, attr = '') => `<a class="play-tile" href="${href}"${attr}><span class="play-ico" aria-hidden="true">${ico}</span><span><b>${esc(title)}</b><small>${esc(sub)}</small></span></a>`;
-  el.innerHTML = pageHead(t('nav_hub_play'), t('play_intro')) + `<div id="mg-invites"></div><div class="play-grid">
+  el.innerHTML = pageHead(t('nav_hub_play'), t('play_intro')) + `<div data-livebcp></div><div id="mg-invites"></div><div class="play-grid">
     ${can('tracker') ? tile('#/missions', '🎯', t('app_missions'), t('play_tracker')) : ''}
     ${tile('#/matches', '＋', t('plus_res_t'), t('play_result'), ' data-playres')}
     ${tile('#/teams', '⚔', t('nav_teams'), t('play_teams'))}
     ${can('app:deploy') ? tile('#/deploy', '🗺', t('app_deploy'), t('play_deploy')) : ''}
     ${can('team') ? tile('#/watch', '👁', t('lr_all'), t('play_live')) : ''}
     ${can('app:listbuilder') ? tile('#/listbuilder', '📜', 'List Builder', t('play_lists')) : ''}</div>`;
-  setTimeout(fillInvites, 0);
+  setTimeout(fillInvites, 0); liveTrackers(el.querySelector('[data-livebcp]'));
   el.onclick = e => { if (e.target.closest('[data-playres]')) { e.preventDefault(); quickResult(); } };
 }
 export function appsCards() {

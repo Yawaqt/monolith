@@ -1,11 +1,11 @@
 // Public pages: visible to everyone, built only from the safe public data.
-import { t, getLang } from './i18n.js?v=202612031032';
-import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202612031032';
-import { newsCard, md, showGalleryFor } from './pages-news.js?v=202612031032';
-import { typeLabel, pct } from './data.js?v=202612031032';
-import { appsCards } from './pages-team.js?v=202612031032';
-import { db } from './db.js?v=202612031032';
-import { CONFIG } from './config.js?v=202612031032';
+import { t, getLang } from './i18n.js?v=202612031034';
+import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202612031034';
+import { newsCard, md, showGalleryFor } from './pages-news.js?v=202612031034';
+import { typeLabel, pct } from './data.js?v=202612031034';
+import { appsCards } from './pages-team.js?v=202612031034';
+import { liveTrackers } from './pages-bcplive.js?v=202612031034';
+import { CONFIG } from './config.js?v=202612031034';
 const IG_ICON = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>';
 
 const PUB = () => state.pub || { players: [], results: [], events: [] };
@@ -69,12 +69,6 @@ function tourCard(r) {
 }
 
 const APPS_ICON = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
-// running BCP live trackers (public): a banner on the home and tournaments page
-async function liveTrackers(box) {
-  if (!box) return; let list = []; try { list = await db.rpc('public_bcp_trackers'); } catch (_) { return; }
-  if (!list.length || !box.isConnected) return;
-  box.innerHTML = list.map(x => `<a class="bl-banner" href="#/bcp/${esc(x.event_id)}"><span class="bl-dot" aria-hidden="true"></span><span><b>${esc(getLang() === 'en' ? 'Live now' : 'Jetzt live')}: ${esc(x.title || x.name || 'BCP Event')}</b><small>${esc(getLang() === 'en' ? 'Our players, opponents and results per round' : 'Unsere Spieler, Gegner und Ergebnisse pro Runde')}</small></span><span class="bl-go" aria-hidden="true">→</span></a>`).join('');
-}
 export function home(el) {
   const { players, results, events } = PUB();
   const all = sum(results); const tours = tournaments();

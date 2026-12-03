@@ -1,6 +1,6 @@
 // Imprint (Offenlegung § 25 MedienG) and privacy policy (DSGVO). German is the binding version.
-import { t, getLang } from './i18n.js?v=202612031032';
-import { state, esc } from './core.js?v=202612031032';
+import { t, getLang } from './i18n.js?v=202612031034';
+import { state, esc } from './core.js?v=202612031034';
 
 const legal = () => (state.pub && state.pub.site && state.pub.site.legal) || {};
 const fill = (v, what) => v ? esc(v) : `<span class="todo">[${esc(what)}]</span>`;

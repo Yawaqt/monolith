@@ -1,7 +1,8 @@
 // Public live tracker for a BCP event: chosen players, their opponent and result per round. Refreshes every 5 minutes.
-import { esc, $ } from './core.js?v=202612031032';
-import { CONFIG } from './config.js?v=202612031032';
-import { getLang } from './i18n.js?v=202612031032';
+import { esc, $ } from './core.js?v=202612031034';
+import { CONFIG } from './config.js?v=202612031034';
+import { db } from './db.js?v=202612031034';
+import { getLang } from './i18n.js?v=202612031034';
 const L = (de, en) => getLang() === 'en' ? en : de;
 let timer = null, tick = null;
 const ago = iso => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? L('gerade eben', 'just now') : L(`vor ${m} Min.`, `${m} min ago`); };
@@ -45,4 +46,11 @@ export async function bcpLive(el, id) {
   await load();
   timer = setInterval(() => { if (!location.hash.startsWith('#/bcp/')) { clearInterval(timer); clearInterval(tick); return; } load(); }, 5 * 60e3);
   tick = setInterval(() => { const a = $('[data-ago]'); if (a && data) a.textContent = ago(data.fetchedAt); }, 30e3);
+}
+
+// running BCP live trackers (public): a banner on the home and tournaments page
+export async function liveTrackers(box) {
+  if (!box) return; let list = []; try { list = await db.rpc('public_bcp_trackers'); } catch (_) { return; }
+  if (!list.length || !box.isConnected) return;
+  box.innerHTML = list.map(x => `<a class="bl-banner" href="#/bcp/${esc(x.event_id)}"><span class="bl-dot" aria-hidden="true"></span><span><b>${esc(getLang() === 'en' ? 'Live now' : 'Jetzt live')}: ${esc(x.title || x.name || 'BCP Event')}</b><small>${esc(getLang() === 'en' ? 'Our players, opponents and results per round' : 'Unsere Spieler, Gegner und Ergebnisse pro Runde')}</small></span><span class="bl-go" aria-hidden="true">→</span></a>`).join('');
 }
