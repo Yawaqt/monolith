@@ -16,6 +16,17 @@ function side(x: any, n: 1 | 2) {
   const p = x[`player${n}`]; const g = x[`player${n}Game`] || {}; const md = x.metaData || {};
   return p ? { id: String(p.id ?? ""), name: nameOf(p), faction: fac(p), score: num(g.points, g.battlePoints, g.gamePoints, md[`p${n}-gamePoints`], md[`p${n}-points`], x[`player${n}Score`]), result: num(g.gameResult, md[`p${n}-gameResult`]) } : null;
 }
+// global ranking (e.g. Warhammer Global Rankings) – a big list, so it is fetched at most once a day and kept in bcp_ranks as { userId: [placing, points] }
+async function fetchRanks(league: string) {
+  const out: Record<string, [number, number]> = {}; let next = "", name = null;
+  for (let page = 0; page < 20; page++) {
+    const r = await get(`/v1/placings?limit=3000&placingsType=player&leagueId=${league}&sortAscending=false${next ? `&nextKey=${encodeURIComponent(next)}` : ""}`);
+    if (!r.ok) break; const rows0 = rows(r.data);
+    for (const x of rows0) { const u = x.userId ?? x.user?.id; const pl = num(x.placing); if (u && pl) out[u] = [pl, Math.round((num(x.totalPoints, x.ITCPoints) || 0) * 10) / 10]; name = name || x.league?.name || null; }
+    next = r.data?.nextKey || ""; if (!next || !rows0.length) break;
+  }
+  return { name, data: out, n: Object.keys(out).length };
+}
 async function fetchAll(id: string) {
   const ev = await get(`/v1/events/${id}`); if (!ev.ok) return { error: ev.status === 404 ? "not_found" : "bcp_error", status: ev.status };
   // players: without a limit BCP returns all of them (with limit it caps at 499)
@@ -26,7 +37,7 @@ async function fetchAll(id: string) {
     if (!pr.ok) break; pairs.push(...rows(pr.data)); next = pr.data?.nextKey || ""; if (!next) break;
   }
   const e = ev.data || {};
-  const players = plist.map((p: any) => ({ id: String(p.id ?? ""), name: nameOf(p), faction: fac(p), group: p.extendedGroupName ?? p.groupName ?? null, list: p.listId ?? null, det: p.subFaction?.name ?? null, team: p.team?.name ?? null, dropped: !!(p.dropped ?? p.isDropped), placing: num(p.placing, p.rank, p.place), wins: num(p.wins, p.numWins), losses: num(p.losses), draws: num(p.draws, p.ties), points: num(p.battlePoints, p.points, p.totalPoints) }));
+  const players = plist.map((p: any) => ({ id: String(p.id ?? ""), uid: String(p.userId ?? p.user?.id ?? ""), name: nameOf(p), faction: fac(p), group: p.extendedGroupName ?? p.groupName ?? null, list: p.listId ?? null, det: p.subFaction?.name ?? null, team: p.team?.name ?? null, dropped: !!(p.dropped ?? p.isDropped), placing: num(p.placing, p.rank, p.place), wins: num(p.wins, p.numWins), losses: num(p.losses), draws: num(p.draws, p.ties), points: num(p.battlePoints, p.points, p.totalPoints) }));
   const games = pairs.map((x: any) => ({ round: num(x.round, x.roundNumber), table: num(x.table, x.tableNum), done: !!x.isDone, p1: side(x, 1), p2: side(x, 2), bye: !x.player1 || !x.player2 })).filter((g: any) => g.p1 || g.p2);
   if (pairs.some((x: any) => x.isDone) && !(globalThis as any).__logged) { (globalThis as any).__logged = 1; const p0 = pairs.find((x: any) => x.isDone); console.log("bcp-live done-shape", id, JSON.stringify(p0).slice(0, 1500)); }
   return { event: { id, name: e.name ?? null, start: String(e.eventDate ?? e.startDate ?? "").slice(0, 10) || null, rounds: num(e.numberOfRounds, e.status?.numberOfRounds), currentRound: num(e.currentRound, e.status?.currentRound, e.round), ended: !!(e.ended ?? e.isEnded) }, players, games };
@@ -37,14 +48,24 @@ Deno.serve(async (req: Request) => {
   if (!/^[A-Za-z0-9]{6,20}$/.test(id)) return json({ error: "bad_event" }, 400);
   const base = Deno.env.get("SUPABASE_URL")!, key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const sb = (path: string, init: RequestInit = {}) => fetch(`${base}/rest/v1/${path}`, { ...init, headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(init.headers || {}) } });
-  const tr = await (await sb(`bcp_trackers?event_id=eq.${id}&select=title,names,friends`)).json();
+  const tr = await (await sb(`bcp_trackers?event_id=eq.${id}&select=title,names,friends,rank_league`)).json();
   if (!Array.isArray(tr) || !tr.length) return json({ error: "not_tracked" }, 404);
   const names: string[] = tr[0].names || [];
   const cached = await (await sb(`bcp_live?event_id=eq.${id}&select=data,fetched_at`)).json();
   let data = cached?.[0]?.data, at = cached?.[0]?.fetched_at;
-  if (!data || data.v !== 3 || Date.now() - Date.parse(at) > maxAge) {
+  if (!data || data.v !== 4 || Date.now() - Date.parse(at) > maxAge) {
     const fresh: any = await fetchAll(id);
-    if (!("error" in fresh)) { fresh.v = 3; data = fresh; at = new Date().toISOString(); await sb("bcp_live", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ event_id: id, data, fetched_at: at }) }); }
+    const lg = tr[0].rank_league;
+    if (!("error" in fresh) && lg) { // attach global ranks (cached a day)
+      const rk = (await (await sb(`bcp_ranks?league_id=eq.${lg}&select=name,data,fetched_at`)).json())?.[0];
+      let rmap = rk?.data, rname = rk?.name;
+      if (!rk || Date.now() - Date.parse(rk.fetched_at) > 24 * 3600e3) {
+        const job = fetchRanks(lg).then(async (r) => { if (r.n > 100) await sb("bcp_ranks", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ league_id: lg, name: r.name, data: r.data, fetched_at: new Date().toISOString() }) }); return r; });
+        if (!rmap) { const r = await job; rmap = r.data; rname = r.name; } else { try { (globalThis as any).EdgeRuntime?.waitUntil(job); } catch (_) {} }
+      }
+      if (rmap) { fresh.rankName = rname; for (const p of fresh.players) { const v = rmap[p.uid]; if (v) { p.grank = v[0]; p.gpts = v[1]; } } }
+    }
+    if (!("error" in fresh)) { fresh.v = 4; data = fresh; at = new Date().toISOString(); await sb("bcp_live", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ event_id: id, data, fetched_at: at }) }); }
     else if (!data) return json(fresh, 502);
   }
   // standings from the games (W/D/L and points), placing among all players by wins then points
@@ -56,7 +77,7 @@ Deno.serve(async (req: Request) => {
     if (!a) continue; const s = st.get(a.id) || st.get(pOf(a)?.id) || (st.set(a.id, { id: a.id, name: a.name, faction: a.faction, w: 0, d: 0, l: 0, pts: 0, games: [] }), st.get(a.id));
     const done = !!g.done || (a.result !== null && (b ? b.result !== null : true));
     if (done && a.result === null && b && a.score !== null && b.score !== null) a.result = a.score > b.score ? 2 : a.score < b.score ? 0 : 1;
-    s.games.push({ round: g.round, table: g.table, opp: b ? b.name : null, oppFaction: b ? b.faction : null, oppList: pOf(b)?.list ?? null, oppDet: pOf(b)?.det ?? null, score: a.score, oppScore: b ? b.score : null, result: a.result, done, bye: !b });
+    s.games.push({ round: g.round, table: g.table, opp: b ? b.name : null, oppFaction: b ? b.faction : null, oppList: pOf(b)?.list ?? null, oppDet: pOf(b)?.det ?? null, oppRank: pOf(b)?.grank ?? null, score: a.score, oppScore: b ? b.score : null, result: a.result, done, bye: !b });
     if (done) { if (a.result === 2) s.w++; else if (a.result === 1) s.d++; else if (a.result === 0) s.l++; s.pts += a.score || 0; }
   }
   const all = [...st.values()].filter((s) => !s.dropped);
@@ -65,6 +86,6 @@ Deno.serve(async (req: Request) => {
   ranked.forEach((s, i) => { s.rank = s.placing ?? (anyDone ? i + 1 : null); });
   const want = names.map(nk);
   const tracked = names.map((n, i) => { const s = all.find((x) => nk(x.name) === want[i]) || [...st.values()].find((x) => nk(x.name) === want[i]) || all.find((x) => nk(x.name).includes(want[i]) || want[i].includes(nk(x.name)));
-    return s ? { name: n, bcpName: s.name, faction: s.faction, det: s.det || null, list: s.list || null, group: s.group || null, team: s.team || null, rank: s.rank, w: s.w, d: s.d, l: s.l, pts: s.pts, games: s.games.sort((a: any, b: any) => a.round - b.round) } : { name: n, missing: true }; });
-  return json({ event: data.event, title: tr[0].title, friends: !!tr[0].friends, total: all.length, fetchedAt: at, tracked });
+    return s ? { name: n, bcpName: s.name, faction: s.faction, det: s.det || null, list: s.list || null, grank: s.grank ?? null, group: s.group || null, team: s.team || null, rank: s.rank, w: s.w, d: s.d, l: s.l, pts: s.pts, games: s.games.sort((a: any, b: any) => a.round - b.round) } : { name: n, missing: true }; });
+  return json({ event: data.event, title: tr[0].title, friends: !!tr[0].friends, rankName: data.rankName || null, total: all.length, fetchedAt: at, tracked });
 });

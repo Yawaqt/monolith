@@ -567,7 +567,7 @@ button.seat{cursor:pointer}button.seat.free:hover{border-color:var(--ink);color:
   .more-sheet a[aria-current="page"]{background:var(--soft)}
 }
 .upnext .up-item+.up-item{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.upnext .up-item p{margin:0 0 8px}.tables.compact{border-top:0;padding-top:0;margin-top:6px}.tables.compact .tables-h{display:none}
-@media(max-width:760px){.bbar{z-index:40}body.has-bbar .toast{bottom:calc(84px + env(safe-area-inset-bottom))}body.has-bbar .pending-pop{bottom:calc(84px + env(safe-area-inset-bottom))}}
+@media(max-width:760px){.bbar{z-index:40}body.has-bbar .toast{bottom:calc(84px + env(safe-area-inset-bottom))}body.has-bbar .pending-pop{top:auto;bottom:calc(84px + env(safe-area-inset-bottom))}}
 .tour-links{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 0;font-size:14px}.tour-links a{font-weight:600}
 .entry-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--soft);border-radius:12px;padding:4px;margin:0 0 14px}.entry-modes button{border:0;background:none;border-radius:9px;padding:9px 6px;font:600 13px Inter,sans-serif;cursor:pointer;color:var(--mute)}.entry-modes button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .empty-act{margin-top:12px}
@@ -1081,3 +1081,4 @@ label.dp-chk{flex-direction:row!important;align-items:center;gap:8px;margin:3px 
 .show-s{display:none}@media (max-width:560px){.show-s{display:inline}.bl-rounds{flex-wrap:nowrap;overflow-x:auto;border-radius:14px}.bl-rounds button{padding-left:12px;padding-right:12px}}
 .bl-banner{display:flex;align-items:center;gap:12px;border:1px solid #1D9E75;background:#eef8f4;border-radius:16px;padding:14px 18px;margin:0 0 18px;text-decoration:none;color:var(--ink)}.bl-banner small{display:block;color:var(--mute);font-size:13px}.bl-banner b{display:block}.bl-go{margin-left:auto;font-size:20px}.bl-banner:hover{border-color:var(--ink)}
 .bl-list{color:var(--ink);text-decoration:underline;white-space:nowrap}.bl-list::before{content:'· '}
+.bl-gr{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:#f1eadb;color:#6b5420;vertical-align:1px;white-space:nowrap}

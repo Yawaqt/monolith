@@ -10,3 +10,8 @@ grant select, insert, update, delete on public.bcp_trackers to authenticated;
 -- insert into public.bcp_trackers (event_id, title, names) values ('<id>', null, array['Name 1','Name 2']) on conflict (event_id) do update set names = excluded.names;
 -- friends: tracker for friends of the team (not our players) – wording on banner and page
 alter table public.bcp_trackers add column if not exists friends boolean not null default false;
+-- global ranking per tracker (e.g. Warhammer Global Rankings 2026 = BYaaUfKum7z0), cached daily in bcp_ranks
+alter table public.bcp_trackers add column if not exists rank_league text;
+create table if not exists public.bcp_ranks (league_id text primary key, name text, data jsonb, fetched_at timestamptz);
+alter table public.bcp_ranks enable row level security;
+grant select, insert, update on public.bcp_ranks to service_role;
