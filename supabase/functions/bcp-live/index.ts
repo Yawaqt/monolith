@@ -3,6 +3,7 @@
 // BCP is asked at most every 4 minutes per event; in between the cached answer (table bcp_live) is returned.
 // Uses the same public JSON the BCP website loads (no login). Opponent names here come from BCP's public pairings.
 const BCP = "https://newprod-api.bestcoastpairings.com";
+const RANK_VIEWERS = ["b52ec10a-e86b-4c04-9457-5d0e71b6aa73"]; // accounts that see the global ranking (Yawa)
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const H = { accept: "application/json", "client-id": "web-app", env: "bcp", origin: "https://www.bestcoastpairings.com", referer: "https://www.bestcoastpairings.com/", "user-agent": "Mozilla/5.0 (compatible; Monolith40k-live/1.0; +https://monolith40k.at)" };
@@ -84,8 +85,15 @@ Deno.serve(async (req: Request) => {
   const ranked = all.slice().sort((x, y) => (y.w * 2 + y.d) - (x.w * 2 + x.d) || y.pts - x.pts);
   const anyDone = data.games.some((g: any) => g.done);
   ranked.forEach((s, i) => { s.rank = s.placing ?? (anyDone ? i + 1 : null); });
+  // global ranking is shown to RANK_VIEWERS only (Yawa): check the caller's login
+  let admin = false; const auth = req.headers.get("authorization") || "";
+  if (data.rankName && /^Bearer ey/.test(auth)) {
+    try { const r = await fetch(`${base}/auth/v1/user`, { headers: { apikey: key, Authorization: auth } }); const u = r.ok ? await r.json() : null;
+      admin = !!u?.id && RANK_VIEWERS.includes(u.id); } catch (_) {}
+  }
   const want = names.map(nk);
   const tracked = names.map((n, i) => { const s = all.find((x) => nk(x.name) === want[i]) || [...st.values()].find((x) => nk(x.name) === want[i]) || all.find((x) => nk(x.name).includes(want[i]) || want[i].includes(nk(x.name)));
     return s ? { name: n, bcpName: s.name, faction: s.faction, det: s.det || null, list: s.list || null, grank: s.grank ?? null, group: s.group || null, team: s.team || null, rank: s.rank, w: s.w, d: s.d, l: s.l, pts: s.pts, games: s.games.sort((a: any, b: any) => a.round - b.round) } : { name: n, missing: true }; });
-  return json({ event: data.event, title: tr[0].title, friends: !!tr[0].friends, rankName: data.rankName || null, total: all.length, fetchedAt: at, tracked });
+  if (!admin) for (const t of tracked as any[]) { delete t.grank; for (const g of t.games || []) delete g.oppRank; }
+  return json({ event: data.event, title: tr[0].title, friends: !!tr[0].friends, rankName: admin ? data.rankName || null : null, total: all.length, fetchedAt: at, tracked });
 });

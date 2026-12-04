@@ -1,8 +1,8 @@
 // Public live tracker for a BCP event: chosen players, their opponent and result per round. Refreshes every 5 minutes.
-import { esc, $ } from './core.js?v=202612040907';
-import { CONFIG } from './config.js?v=202612040907';
-import { db } from './db.js?v=202612040907';
-import { getLang } from './i18n.js?v=202612040907';
+import { esc, $, state, role } from './core.js?v=202612040914';
+import { CONFIG } from './config.js?v=202612040914';
+import { db } from './db.js?v=202612040914';
+import { getLang } from './i18n.js?v=202612040914';
 const L = (de, en) => getLang() === 'en' ? en : de;
 let timer = null, tick = null;
 const ago = iso => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? L('gerade eben', 'just now') : L(`vor ${m} Min.`, `${m} min ago`); };
@@ -16,7 +16,7 @@ export async function bcpLive(el, id) {
   el.innerHTML = `<div class="bl"><p class="mute">${esc(L('Lade Daten von Best Coast Pairings …', 'Loading from Best Coast Pairings …'))}</p></div>`;
   let round = null, data = null, lastPlayed = 0;
   const load = async (fresh = false) => {
-    try { const r = await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/bcp-live?event=${encodeURIComponent(id)}${fresh ? '&fresh=1' : ''}`, { cache: 'no-store' }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); data = j; }
+    try { const r = await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/bcp-live?event=${encodeURIComponent(id)}${fresh ? '&fresh=1' : ''}`, { cache: 'no-store', headers: state.session?.access_token ? { Authorization: `Bearer ${state.session.access_token}` } : {} }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); data = j; }
     catch (e) { if (!data) { el.innerHTML = `<div class="notice">${esc(L('Für dieses Event gibt es keinen Live-Tracker oder BCP ist gerade nicht erreichbar.', 'No live tracker for this event, or BCP is not reachable right now.'))}</div>`; return; } }
     draw();
   };
