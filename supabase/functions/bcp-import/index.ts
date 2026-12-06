@@ -54,8 +54,9 @@ const name = (p: any): string => {
   return full || (typeof p.name === "string" ? p.name : "") || "";
 };
 const num = (...v: any[]) => { for (const x of v) { const n = typeof x === "string" ? Number(x) : x; if (typeof n === "number" && Number.isFinite(n)) return n; } return null; };
+const sm = (f: string | null) => f === "Space Marines (Astartes)" ? "Space Marines" : f;
 const faction = (p: any) => ({
-  faction: p?.faction?.name ?? p?.army?.name ?? p?.armyName ?? null,
+  faction: sm(p?.faction?.name ?? p?.army?.name ?? p?.armyName ?? null),
   sub: p?.subFaction?.name ?? p?.subfaction?.name ?? null,
 });
 
@@ -100,24 +101,25 @@ Deno.serve(async (req: Request) => {
     console.log("bcp event", id, ev.status, JSON.stringify(ev.data)?.slice(0, 300));
     return json({ error: ev.status === 404 ? "not_found" : "bcp_error", status: ev.status }, 502);
   }
-  const pl = await get(`/v1/events/${id}/players?limit=499`);
-  // pairings: BCP allows at most 499 per request and pages with nextKey
-  const pairs: any[] = []; let pr = { ok: true, status: 200, data: null as any }; let next = "";
-  for (let page = 0; page < 10; page++) {
-    pr = await get(`/v1/pairings?eventId=${id}&limit=499&pairingType=Pairing&expand%5B%5D=player1&expand%5B%5D=player2&expand%5B%5D=player1Game&expand%5B%5D=player2Game${next ? `&nextKey=${encodeURIComponent(next)}` : ""}`);
-    if (!pr.ok) { console.log("bcp pairings", id, pr.status, JSON.stringify(pr.data)?.slice(0, 300)); break; }
-    pairs.push(...rows(pr.data));
-    next = pr.data?.nextKey || "";
-    if (!next) break;
-  }
+  const pl = await get(`/v1/events/${id}/players`); // without a limit BCP returns all players (with limit it caps at 499)
   if (!pl.ok) console.log("bcp players", id, pl.status, JSON.stringify(pl.data)?.slice(0, 300));
+  // pairings: fetched round by round in pages of 200 (BCP stops paging big events after ~500 games, and bigger pages time out),
+  // all rounds in parallel (BCP answers slowly; one after the other runs past the function's time limit), each page reduced right away
+  const games: any[] = []; let pr = { ok: true, status: 200, data: null as any }; let p0: any = null; const nr = Math.min(num(ev.data?.numberOfRounds) || 8, 12);
+  const perRound = await Promise.all(Array.from({ length: nr }, async (_, i) => {
+    const rd = i + 1, out: any[] = []; let next = "";
+    for (let page = 0; page < 10; page++) {
+      const r = await get(`/v1/pairings?eventId=${id}&round=${rd}&limit=200&pairingType=Pairing&expand%5B%5D=player1&expand%5B%5D=player2&expand%5B%5D=player1Game&expand%5B%5D=player2Game${next ? `&nextKey=${encodeURIComponent(next)}` : ""}`);
+      if (!r.ok) { if (r.status !== 404) { pr = r; console.log("bcp pairings", id, rd, r.status, JSON.stringify(r.data)?.slice(0, 200)); } break; }
+      const list = rows(r.data); if (!p0) p0 = list.find((x) => x.player1 && x.player2) || list[0] || null;
+      for (const x of list) { const g = { round: num(x.round, x.roundNumber, x.round_num) ?? rd, table: num(x.table, x.tableNum), p1: side(x, 1), p2: side(x, 2) }; if (g.p1 && g.p2 && g.p1.name && g.p2.name) out.push(g); }
+      next = r.data?.nextKey || ""; if (!next || !list.length) break;
+    }
+    return out;
+  }));
+  for (const l of perRound) games.push(...l);
   const e = ev.data || {};
-  // log the shapes so field names can be checked in the function logs
-  const p0 = pairs.find((x) => x.player1 && x.player2) || pairs[0];
-  console.log("bcp shapes", id, "pairs:", pairs.length, "| event:", Object.keys(e).join(","), "| team:", JSON.stringify({ t: e.teamEvent, g: e.gameType, ts: e.teamSize }),
-    "| pairing:", p0 ? Object.keys(p0).join(",") : "-", "| player:", p0?.player1 ? Object.keys(p0.player1).join(",") : "-",
-    "| game:", p0?.player1Game ? JSON.stringify(p0.player1Game).slice(0, 400) : "-", "| meta:", p0?.metaData ? JSON.stringify(p0.metaData).slice(0, 400) : "-",
-    "| round:", JSON.stringify({ r: p0?.round, rn: p0?.roundNumber }));
+  console.log("bcp import", id, "games:", games.length, "| pairing:", p0 ? Object.keys(p0).join(",") : "-");
 
   return json({
     event: {
@@ -129,9 +131,7 @@ Deno.serve(async (req: Request) => {
       rounds: num(e.numberOfRounds, e.status?.numberOfRounds),
     },
     players: rows(pl.data).map((p: any) => ({ id: String(p.id ?? ""), userId: String(p.userId ?? p.user?.id ?? ""), name: name(p), ...faction(p) })),
-    games: pairs
-      .map((x: any) => ({ round: num(x.round, x.roundNumber, x.round_num), table: num(x.table, x.tableNum), p1: side(x, 1), p2: side(x, 2) }))
-      .filter((g: any) => g.p1 && g.p2 && g.p1.name && g.p2.name),
+    games,
     pairingsStatus: pr.status,
   });
 });

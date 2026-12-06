@@ -17,11 +17,11 @@ function side(x: any, n: 1 | 2) {
   const p = x[`player${n}`]; const g = x[`player${n}Game`] || {}; const md = x.metaData || {};
   return p ? { id: String(p.id ?? ""), name: nameOf(p), faction: fac(p), score: num(g.points, g.battlePoints, g.gamePoints, md[`p${n}-gamePoints`], md[`p${n}-points`], x[`player${n}Score`]), result: num(g.gameResult, md[`p${n}-gameResult`]) } : null;
 }
-// global ranking (e.g. Warhammer Global Rankings) – a big list, so it is fetched at most once a day and kept in bcp_ranks as { userId: [placing, points] }
+// global ranking (e.g. Warhammer Global Rankings) – a big list, fetched once and kept in bcp_ranks as { userId: [placing, points] }
 async function fetchRanks(league: string) {
   const out: Record<string, [number, number]> = {}; let next = "", name = null;
-  for (let page = 0; page < 20; page++) {
-    const r = await get(`/v1/placings?limit=3000&placingsType=player&leagueId=${league}&sortAscending=false${next ? `&nextKey=${encodeURIComponent(next)}` : ""}`);
+  for (let page = 0; page < 80; page++) {
+    const r = await get(`/v1/placings?limit=1000&placingsType=player&leagueId=${league}&sortAscending=false${next ? `&nextKey=${encodeURIComponent(next)}` : ""}`);
     if (!r.ok) break; const rows0 = rows(r.data);
     for (const x of rows0) { const u = x.userId ?? x.user?.id; const pl = num(x.placing); if (u && pl) out[u] = [pl, Math.round((num(x.totalPoints, x.ITCPoints) || 0) * 10) / 10]; name = name || x.league?.name || null; }
     next = r.data?.nextKey || ""; if (!next || !rows0.length) break;
@@ -32,15 +32,22 @@ async function fetchAll(id: string) {
   const ev = await get(`/v1/events/${id}`); if (!ev.ok) return { error: ev.status === 404 ? "not_found" : "bcp_error", status: ev.status };
   // players: without a limit BCP returns all of them (with limit it caps at 499)
   const pl = await get(`/v1/events/${id}/players`); const plist = rows(pl.data);
-  const pairs: any[] = []; let next = "";
-  for (let page = 0; page < 10; page++) {
-    const pr = await get(`/v1/pairings?eventId=${id}&limit=499&pairingType=Pairing&expand%5B%5D=player1&expand%5B%5D=player2&expand%5B%5D=player1Game&expand%5B%5D=player2Game${next ? `&nextKey=${encodeURIComponent(next)}` : ""}`);
-    if (!pr.ok) break; pairs.push(...rows(pr.data)); next = pr.data?.nextKey || ""; if (!next) break;
-  }
+  // fetched round by round in pages of 200 (BCP stops paging big events after ~500 games, and bigger pages time out)
+  const games: any[] = []; const nr = Math.min(num(ev.data?.numberOfRounds) || 8, 12);
+  // all rounds in parallel (BCP answers slowly; one after the other would run past the function's time limit)
+  const perRound = await Promise.all(Array.from({ length: nr }, async (_, i) => {
+    const rd = i + 1, out: any[] = []; let next = "";
+    for (let page = 0; page < 10; page++) {
+      const pr = await get(`/v1/pairings?eventId=${id}&round=${rd}&limit=200&pairingType=Pairing&expand%5B%5D=player1&expand%5B%5D=player2&expand%5B%5D=player1Game&expand%5B%5D=player2Game${next ? `&nextKey=${encodeURIComponent(next)}` : ""}`);
+      if (!pr.ok) break; const list = rows(pr.data);
+      for (const x of list) { const g = { round: num(x.round, x.roundNumber) ?? rd, table: num(x.table, x.tableNum), done: !!x.isDone, p1: side(x, 1), p2: side(x, 2), bye: !x.player1 || !x.player2 }; if (g.p1 || g.p2) out.push(g); }
+      next = pr.data?.nextKey || ""; if (!next || !list.length) break;
+    }
+    return out;
+  }));
+  for (const l of perRound) games.push(...l);
   const e = ev.data || {};
   const players = plist.map((p: any) => ({ id: String(p.id ?? ""), uid: String(p.userId ?? p.user?.id ?? ""), name: nameOf(p), faction: fac(p), group: p.extendedGroupName ?? p.groupName ?? null, list: p.listId ?? null, det: p.subFaction?.name ?? null, team: p.team?.name ?? null, dropped: !!(p.dropped ?? p.isDropped), placing: num(p.placing, p.rank, p.place), wins: num(p.wins, p.numWins), losses: num(p.losses), draws: num(p.draws, p.ties), points: num(p.battlePoints, p.points, p.totalPoints) }));
-  const games = pairs.map((x: any) => ({ round: num(x.round, x.roundNumber), table: num(x.table, x.tableNum), done: !!x.isDone, p1: side(x, 1), p2: side(x, 2), bye: !x.player1 || !x.player2 })).filter((g: any) => g.p1 || g.p2);
-  if (pairs.some((x: any) => x.isDone) && !(globalThis as any).__logged) { (globalThis as any).__logged = 1; const p0 = pairs.find((x: any) => x.isDone); console.log("bcp-live done-shape", id, JSON.stringify(p0).slice(0, 1500)); }
   return { event: { id, name: e.name ?? null, start: String(e.eventDate ?? e.startDate ?? "").slice(0, 10) || null, rounds: num(e.numberOfRounds, e.status?.numberOfRounds), currentRound: num(e.currentRound, e.status?.currentRound, e.round), ended: !!(e.ended ?? e.isEnded) }, players, games };
 }
 Deno.serve(async (req: Request) => {
@@ -60,13 +67,13 @@ Deno.serve(async (req: Request) => {
     if (!("error" in fresh) && lg) { // attach global ranks (cached a day)
       const rk = (await (await sb(`bcp_ranks?league_id=eq.${lg}&select=name,data,fetched_at`)).json())?.[0];
       let rmap = rk?.data, rname = rk?.name;
-      if (!rk || Date.now() - Date.parse(rk.fetched_at) > 24 * 3600e3) {
-        const job = fetchRanks(lg).then(async (r) => { if (r.n > 100) await sb("bcp_ranks", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ league_id: lg, name: r.name, data: r.data, fetched_at: new Date().toISOString() }) }); return r; });
-        if (!rmap) { const r = await job; rmap = r.data; rname = r.name; } else { try { (globalThis as any).EdgeRuntime?.waitUntil(job); } catch (_) {} }
-      }
+      // the ranking is a list of ~50,000 players: loaded only when missing (never next to a live refresh, which would exceed
+      // the function's memory); to refresh it, delete the row in bcp_ranks
+      if (!rk) { const r = await fetchRanks(lg); rmap = r.data; rname = r.name; if (r.n > 100) await sb("bcp_ranks", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ league_id: lg, name: r.name, data: r.data, fetched_at: new Date().toISOString() }) }); }
       if (rmap) { fresh.rankName = rname; for (const p of fresh.players) { const v = rmap[p.uid]; if (v) { p.grank = v[0]; p.gpts = v[1]; } } }
     }
-    if (!("error" in fresh)) { fresh.v = 4; data = fresh; at = new Date().toISOString(); await sb("bcp_live", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ event_id: id, data, fetched_at: at }) }); }
+    // a partly failed fetch (fewer games than cached) never replaces the fuller cache
+    if (!("error" in fresh) && !(fresh.games.length < (data?.games?.length || 0) * 0.9)) { fresh.v = 4; data = fresh; at = new Date().toISOString(); await sb("bcp_live", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ event_id: id, data, fetched_at: at }) }); }
     else if (!data) return json(fresh, 502);
   }
   // standings from the games (W/D/L and points), placing among all players by wins then points
