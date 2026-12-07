@@ -1,0 +1,194 @@
+{
+"gladiator lancer": [
+95,
+150
+],
+"gladiator reaper": [
+95,
+150
+],
+"gladiator valiant": [
+95,
+150
+],
+"impulsor": [
+95,
+150
+],
+"invader atv": [
+64,
+85
+],
+"land speeder": [
+95,
+112
+],
+"land speeder vengeance": [
+118,
+140
+],
+"ravenwing darkshroud": [
+118,
+140
+],
+"repulsor": [
+115,
+175
+],
+"repulsor executioner": [
+115,
+175
+],
+"sammael": [
+80,
+90
+],
+"storm speeder hailstrike": [
+100,
+130
+],
+"storm speeder hammerstrike": [
+100,
+130
+],
+"storm speeder thunderstrike": [
+100,
+130
+],
+"caladius annihilator grav tank": [
+120,
+195
+],
+"caladius grav tank": [
+120,
+195
+],
+"coronus grav carrier": [
+135,
+245
+],
+"pallas grav attack": [
+85,
+130
+],
+"d cannon platform": [
+65,
+75
+],
+"falcon": [
+115,
+160
+],
+"fire prism": [
+115,
+160
+],
+"night spinner": [
+115,
+160
+],
+"raider": [
+65,
+190
+],
+"shadow weaver platform": [
+65,
+75
+],
+"starweaver": [
+95,
+145
+],
+"venom": [
+90,
+120
+],
+"vibro cannon platform": [
+65,
+75
+],
+"voidweaver": [
+95,
+145
+],
+"wave serpent": [
+125,
+180
+],
+"centaur rsv": [
+75,
+135
+],
+"hippogriff afv": [
+95,
+145
+],
+"ravager": [
+90,
+190
+],
+"annihilation barge": [
+105,
+135
+],
+"catacomb command barge": [
+105,
+135
+],
+"doomsday ark": [
+115,
+205
+],
+"ghost ark": [
+115,
+205
+],
+"monolith": [
+185,
+185
+],
+"obelisk": [
+255,
+255
+],
+"tesseract vault": [
+255,
+255
+],
+"gunwagon": [
+110,
+180
+],
+"devilfish": [
+130,
+175
+],
+"hammerhead gunship": [
+130,
+175
+],
+"manta": [
+860,
+630
+],
+"piranha": [
+120,
+105
+],
+"sky ray gunship": [
+130,
+175
+],
+"toxicrene": [
+180,
+140
+],
+"tyrannocyte": [
+175,
+175
+],
+"tyrannofex": [
+95,
+150
+]
+}

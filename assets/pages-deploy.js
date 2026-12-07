@@ -1,11 +1,11 @@
 // Deployment planner (admins, in test): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612040914';
-import { db, DEMO } from './db.js?v=202612040914';
-import { getLang } from './i18n.js?v=202612040914';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612040914';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612040914';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612071118';
+import { db, DEMO } from './db.js?v=202612071118';
+import { getLang } from './i18n.js?v=202612071118';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612071118';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612071118';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -32,6 +32,7 @@ const fresh = () => ({ name: L('Neue Aufstellung', 'New deployment'), me: 'Take 
 
 export async function deploy(el) {
   el0 = el; el.innerHTML = head() + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
+  try { MH = await json('assets/data/kdc/hulls-manual.json'); } catch (_) { MH = {}; }
   try { D = await json('assets/data/kdc/deploy.json'); } catch (e) { el.innerHTML = head() + `<p class="err">${esc(e.message)}</p>`; return; }
   if (!P) { try { P = JSON.parse(localStorage.getItem('monolith.deploy.v1')) || fresh(); } catch { P = fresh(); } P = { ...fresh(), ...P, show: { ...fresh().show, ...(P.show || {}) } }; PLAN = P._plan || null; }
   S.vb = S.vb || FIT.slice();
@@ -280,6 +281,7 @@ function stepsHtml() {
 
 // ---------- own bases / hulls: Frame models measure to their hull, which 40kdc often lacks → enter it by hand; remembered per model name
 const BASES_KEY = 'monolith.deploy.bases';
+let MH = {}; // team list of hull sizes in mm: { model name: [width, length] } (assets/data/kdc/hulls-manual.json)
 const baseStore = () => { try { return JSON.parse(localStorage.getItem(BASES_KEY)) || {}; } catch { return {}; } };
 const needsHull = u => u.frame && u.models.some(m => m.sh !== 'h' && m.sh !== 'q');
 async function editBases(u) {
@@ -288,12 +290,12 @@ async function editBases(u) {
   const v = await modal(L('Base / Hull', 'Base / hull'), `${u.frame ? `<p class="small">${esc(L('Diese Einheit hat das Keyword Frame: gemessen wird zur Hull. Maße des Modells (meist ein Rechteck) in Millimetern eingeben.', 'This unit has the Frame keyword: measure to the hull. Enter the model’s size (usually a rectangle) in millimetres.'))}</p>` : ''}
     ${types.map((m, i) => `<fieldset class="dp-basef"><legend>${esc(m.n)}</legend><input type="hidden" name="n${i}" value="${esc(m.n)}">
       <label>${esc(L('Form', 'Shape'))}<select name="sh${i}" data-bsh="${i}">${SH.map(([k, l]) => `<option value="${k}"${m.sh === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}${m.hull && D.hulls[m.hull] ? `<option value="h"${m.sh === 'h' ? ' selected' : ''}>${esc(L('Hull aus 40kdc', 'Hull from 40kdc'))}</option>` : ''}</select></label>
-      <div class="dp-basewl"><label>${esc(L('Breite (mm)', 'Width (mm)'))}<input name="w${i}" type="number" min="10" max="400" step="1" value="${m.sh === 'h' ? 80 : (m.w || 32)}"></label>
-      <label data-bl="${i}"${m.sh === 'r' ? ' hidden' : ''}>${esc(L('Länge (mm)', 'Length (mm)'))}<input name="l${i}" type="number" min="10" max="400" step="1" value="${m.sh === 'h' ? 120 : (m.l || m.w || 32)}"></label></div></fieldset>`).join('')}
+      <div class="dp-basewl"><label>${esc(L('Breite (mm)', 'Width (mm)'))}<input name="w${i}" type="number" min="10" max="1000" step="1" value="${m.sh === 'h' ? 80 : (m.w || 32)}"></label>
+      <label data-bl="${i}"${m.sh === 'r' ? ' hidden' : ''}>${esc(L('Länge (mm)', 'Length (mm)'))}<input name="l${i}" type="number" min="10" max="1000" step="1" value="${m.sh === 'h' ? 120 : (m.l || m.w || 32)}"></label></div></fieldset>`).join('')}
     <label class="chk"><input type="checkbox" name="keep" checked> ${esc(L('Für diese Modelle merken (auch in neuen Aufstellungen)', 'Remember for these models (also in new deployments)'))}</label>`,
     { onOpen: f => f.querySelectorAll('[data-bsh]').forEach(sel => sel.addEventListener('change', () => { const i = sel.dataset.bsh; f.querySelector(`[data-bl="${i}"]`).hidden = sel.value === 'r'; f.querySelector(`[name=w${i}]`).closest('.dp-basewl').hidden = sel.value === 'h'; })) });
   if (!v) return; const st = baseStore();
-  types.forEach((t, i) => { const sh = v['sh' + i]; const w = Math.min(400, Math.max(10, +v['w' + i] || 32)); const l = sh === 'r' ? w : Math.min(400, Math.max(10, +v['l' + i] || w));
+  types.forEach((t, i) => { const sh = v['sh' + i]; const w = Math.min(1000, Math.max(10, +v['w' + i] || 32)); const l = sh === 'r' ? w : Math.min(1000, Math.max(10, +v['l' + i] || w));
     const o = sh === 'h' ? { sh: 'h' } : { sh, w, l };
     for (const m of u.models) if (m.n === t.n) Object.assign(m, o);
     if (v.keep) { if (sh === 'h') delete st[nk(t.n)]; else st[nk(t.n)] = o; } });
@@ -310,6 +312,8 @@ function unitFrom(ds, size, side, fac) {
   for (const i of types.map((t, i) => i).sort((a, b) => (types[b].max - types[b].min) - (types[a].max - types[a].min))) { const add = Math.min(left, types[i].max - cnt[i]); cnt[i] += add; left -= add; }
   const models = []; types.forEach((t, i) => { for (let k = 0; k < cnt[i]; k++) models.push({ id: uid(), n: t.n, sh: t.sh === '?' ? 'r' : t.sh, w: t.sh === '?' ? 40 : t.w, l: t.sh === '?' ? 40 : t.l, hull: t.hull, x: 0, y: 0, rot: 0, on: false }); });
   const wr = []; for (const w of ds.w || []) { if (w[2] === 'Melee') continue; const r = parseInt(String(w[1]), 10); if (!r || wr.some(x => x[0] === w[0])) continue; wr.push([w[0], r]); }
+  // hull sizes collected by the team (Frame models without a hull in 40kdc), then the user's own entries on this device
+  for (const m of models) { if (m.sh === 'h' && D.hulls[m.hull]) continue; const h = MH[nk(m.n)] || MH[nk(ds.n)]; if (h) Object.assign(m, { sh: 'q', w: h[0], l: h[1] }); }
   const ov = baseStore(); for (const m of models) { const o = ov[nk(m.n)]; if (o) Object.assign(m, o); }
   return { uid: uid(), side, fac: fac || '', name: ds.n, M: mOf(ds), models, wr: wr.sort((a, b) => b[1] - a[1]), wsel: [], frame: (ds.kw || []).some(k => /^frame$/i.test(k)) };
 }
