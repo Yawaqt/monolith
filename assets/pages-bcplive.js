@@ -45,7 +45,7 @@ export async function bcpLive(el, id) {
   };
   el.onclick = e => { const b = e.target.closest('[data-rd]'); if (b) { round = +b.dataset.rd; draw(); } const rb = e.target.closest('[data-reload]'); if (rb) { rb.disabled = true; rb.textContent = L('lädt …', 'loading …'); load(true); } };
   await load();
-  timer = setInterval(() => { if (!location.hash.startsWith('#/bcp/')) { clearInterval(timer); clearInterval(tick); return; } load(); }, 5 * 60e3);
+  timer = setInterval(() => { if (!location.hash.startsWith('#/bcp/')) { clearInterval(timer); clearInterval(tick); return; } if (!document.hidden) load(); }, 5 * 60e3);
   tick = setInterval(() => { const a = $('[data-ago]'); if (a && data) a.textContent = ago(data.fetchedAt); }, 30e3);
 }
 

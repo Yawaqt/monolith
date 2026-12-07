@@ -247,7 +247,7 @@ export async function showGameDetail(id, title) {
   if (!g) { toast(L('Die Spieldetails sind nicht mehr verfügbar.', 'The game details are no longer available.'), true); return; }
   return modal(title || L('Spieldetails', 'Game details'), gameDetailHtml(g.state || {}, g.meta), { submit: L('Schließen', 'Close'), single: true, wide: true });
 }
-function startPoll() { clearInterval(pollT); pollT = setInterval(poll, 2000); poll(); }
+function startPoll() { clearInterval(pollT); pollT = setInterval(() => { if (!document.hidden) poll(); }, 2000); poll(); }
 function stopShare() { clearInterval(pollT); clearTimeout(pushT); SH = null; }
 // re-draw after a remote change, but not while someone is typing or a dialog is open
 function rerender(statusOnly) {
@@ -686,7 +686,7 @@ export async function watch(el, id) {
     const y = scrollY; el.innerHTML = head + html; scrollTo(0, y);
   };
   el.innerHTML = head + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
-  await tick(); watchT = setInterval(tick, id ? 4000 : 8000);
+  await tick(); watchT = setInterval(() => { if (!document.hidden) tick(); }, id ? 4000 : 8000);
 }
 async function one(id) {
   const g = await db.rpc('mg_watch', { p_id: id });
