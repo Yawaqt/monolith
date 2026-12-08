@@ -35,6 +35,7 @@ h1{font:700 clamp(26px,5vw,40px)/1.05 Archivo,sans-serif;margin:0 0 14px;text-wr
 .stat{font-size:14px;opacity:.9}.stat b{display:block;font:600 24px/1.1 Archivo,sans-serif;opacity:1}
 .bar{height:8px;border-radius:4px;background:rgba(255,255,255,.22);overflow:hidden;margin-top:16px}
 .bar i{display:block;height:100%;background:var(--brass);transition:width .4s}
+.game{display:inline-flex;gap:4px;margin:10px 0 2px;padding:3px;border-radius:999px;background:rgba(0,0,0,.06)}.game button{border:0;background:none;padding:6px 14px;border-radius:999px;font:600 14px inherit;color:inherit;cursor:pointer;opacity:.7}.game button[aria-pressed=true]{background:#fff;opacity:1;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .src{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:14px;font-size:14px;opacity:.92}
 .src button{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;padding:6px 14px;min-height:36px;cursor:pointer}
 .src button:disabled{opacity:.6}
@@ -221,6 +222,7 @@ body.selecting .bulk{display:flex}body.selecting main{padding-bottom:150px}body.
 <header class="band"><div class="wrap">
   <a class="back" href="../../#/apps" data-i="back">← Monolith</a>
   <h1 data-i="title">Model Collection</h1>
+  <div class="game" role="group" aria-label="Game"><button type="button" data-game="40k">Warhammer 40,000</button><button type="button" data-game="aos">Age of Sigmar</button></div>
   <div class="tally">
     <div class="big num" id="gTotal">0<small data-i="pts">pts</small></div>
     <div class="stat"><b class="num" id="gPainted">0%</b><span data-i="painted">painted</span></div>
@@ -243,6 +245,7 @@ body.selecting .bulk{display:flex}body.selecting main{padding-bottom:150px}body.
 <div class="sd" id="sd" role="dialog" aria-modal="true"></div>
 <div class="bulk" id="bulk" role="toolbar"></div>
 <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button type="button" id="toastBtn" data-i="undo">Undo</button></div>
+<script src="aos-points.js?v=202612082130"></script>
 <script src="export.js?v=202612011020"></script>
 <script>
 // Shared by the page (runtime update) and the build step (baseline points.json).
@@ -279,7 +282,7 @@ const LANG = (() => { try { return JSON.parse(JSON.stringify(localStorage.getIte
 document.documentElement.lang = LANG;
 const LD = {
   title:['Modellsammlung','Model collection'], pts:['Pkt','pts'], painted:['bemalt','painted'], models:['Modelle','models'], pts_wish:['Pkt Wunschliste','pts wishlist'],
-  points_mfm:['Punkte: MFM','Points: MFM'], check:['Nach neuen Punkten suchen','Check for new points'], checking:['Suche …','Checking…'], copy:['Sammlung als Text kopieren','Copy collection as text'],
+  points_mfm:['Punkte: MFM','Points: MFM'], points_aos:['Punkte: Battle Profiles','Points: Battle Profiles'], check:['Nach neuen Punkten suchen','Check for new points'], checking:['Suche …','Checking…'], copy:['Sammlung als Text kopieren','Copy collection as text'],
   overview:['Übersicht','Overview'], faction_pick:['+ Fraktion …','+ Faction…'], my_units:['Meine Einheiten','My units'], add_units:['+ Einheiten hinzufügen','+ Add units'],
   filter:['{n} Einheiten filtern …','Filter {n} units…'], entries:['Einträge','entries'], entry:['Eintrag','entry'], sort:['Sortierung','Sort'], added:['Hinzugefügt','Added'], name:['Name','Name'], points:['Punkte','Points'], status:['Status','Status'],
   split:['Aufteilen','Split'], split_hint:['Modelle dieser Einheit auf bemalt, gebaut und ungebaut aufteilen','Split this unit\'s models into painted, built and unbuilt'], n_painted:['{n} bemalt','{n} painted'], n_built:['{n} gebaut','{n} built'], n_unbuilt:['{n} ungebaut','{n} unbuilt'],
@@ -347,7 +350,12 @@ if (cached && cached.v && cached.units && cached.v > BASE.v) P = cached;
 let SK = 'wh40k.collection';
 let state = {items:[], ts:0};
 if (!Array.isArray(state.items)) state = {items:[], ts:0};
-let ui = Object.assign({f: null, sort: 'added', q: '', mode: 'roll'}, ls.get('wh40k.ui') || {});
+let ui = Object.assign({f: null, sort: 'added', q: '', mode: 'roll', game: '40k'}, ls.get('wh40k.ui') || {});
+// two games: 40k factions come from the MFM data (P), Age of Sigmar from the battle profiles (AOS, ids start with 'aos-'); totals are kept apart
+const AOSD = typeof AOS !== 'undefined' ? AOS : {v: '', label: '', factions: [], units: {}};
+const isAos = fid => String(fid || '').startsWith('aos-');
+const gameOf = fid => isAos(fid) ? 'aos' : '40k';
+const facsOf = g => g === 'aos' ? AOSD.factions : P.factions;
 let lastDeleted = null;
 const openK = new Set(), selK = new Set();
 
@@ -365,16 +373,16 @@ function logPainted(){
     e.m = Math.round((e.m + dm) * 100) / 100; e.p = Math.round((e.p + dp) * 100) / 100; any = true; }
   return any;
 }
-function monthSum(mk, fid){ const h = (state.hist || {})[mk] || {}; let m = 0, p = 0; for (const f in h) if (!fid || f === fid) { m += h[f].m; p += h[f].p; } return {m: Math.max(0, Math.round(m)), p: Math.max(0, Math.round(p))}; }
-function progressHtml(fid){
+function monthSum(mk, fid, game){ const h = (state.hist || {})[mk] || {}; let m = 0, p = 0; for (const f in h) if ((!fid || f === fid) && (!game || gameOf(f) === game)) { m += h[f].m; p += h[f].p; } return {m: Math.max(0, Math.round(m)), p: Math.max(0, Math.round(p))}; }
+function progressHtml(fid, game){
   const months = []; const d = new Date(); d.setDate(1);
   for (let i = 0; i < 12; i++) { months.unshift(monthKey(d)); d.setMonth(d.getMonth() - 1); }
   const has = state.hist && Object.keys(state.hist).length;
   if (!has) return `<div class="card"><h3>${esc(L('progress'))}</h3><div class="fsum">${esc(L('progress_empty'))}</div></div>`;
   const first = Object.keys(state.hist).sort()[0]; const show = months.filter(m => m >= first).slice(-12); while (show.length < 6) { const [y, mo] = show[0].split('-').map(Number); const p = new Date(y, mo - 2, 1); show.unshift(monthKey(p)); }
-  const vals = show.map(m => monthSum(m, fid)); const max = Math.max(1, ...vals.map(v => v.p));
+  const vals = show.map(m => monthSum(m, fid, game)); const max = Math.max(1, ...vals.map(v => v.p));
   const lbl = m => new Date(m + '-15T12:00:00').toLocaleDateString(LANG === 'en' ? 'en-GB' : 'de-AT', {month: 'short'}).replace('.', '');
-  const cur = monthSum(monthKey(), fid);
+  const cur = monthSum(monthKey(), fid, game);
   return `<div class="card"><h3>${esc(L('progress'))}</h3><div class="fsum">${esc(L('this_month', {p: nf(cur.p), m: nf(cur.m)}))}</div>
     <div class="chart" role="img" aria-label="${esc(L('progress'))}">${show.map((m, i) => `<div class="col${vals[i].p ? '' : ' zero'}" title="${esc(lbl(m))}: ${vals[i].p} ${esc(L('pts'))} · ${esc(L('month_m', {m: vals[i].m}))}">${vals[i].p ? `<b class="num">${nf(vals[i].p)}</b>` : ''}<i style="height:${Math.round(vals[i].p / max * 78)}%"></i><span>${esc(lbl(m))}</span></div>`).join('')}</div></div>`;
 }
@@ -386,15 +394,16 @@ function pileHtml(t){
 }
 function buildIndex(){
   idx = {};
-  for (const f of P.factions) for (const u of P.units[f.id] || []) idx[u[0]] = {id:u[0], name:u[1], pts:u[2], f:f.id};
+  for (const D of [P, AOSD]) for (const f of D.factions) for (const u of D.units[f.id] || []) idx[u[0]] = {id:u[0], name:u[1], pts:u[2], f:f.id};
 }
-const facById = id => P.factions.find(f => f.id === id);
+const facById = id => P.factions.find(f => f.id === id) || AOSD.factions.find(f => f.id === id);
+const unitsOf = fid => (isAos(fid) ? AOSD : P).units[fid] || [];
 function pickList(fid){
   const f = facById(fid); if (!f) return [];
-  const own = (P.units[fid] || []).map(u => idx[u[0]]);
+  const own = unitsOf(fid).map(u => idx[u[0]]);
   if (!f.parent) return own;
   const names = new Set(own.map(u => u.name));
-  return own.concat((P.units[f.parent] || []).map(u => idx[u[0]]).filter(u => !names.has(u.name))).sort((a,b)=>a.name.localeCompare(b.name));
+  return own.concat(unitsOf(f.parent).map(u => idx[u[0]]).filter(u => !names.has(u.name))).sort((a,b)=>a.name.localeCompare(b.name));
 }
 function bands(u){
   const seen = new Map();
@@ -420,10 +429,11 @@ function priced(){
   }
   return out;
 }
-function totals(pr, fid){
+function totals(pr, fid, game){
   const t = {own:0, painted:0, models:0, wish:0, n:0, pm:0, bm:0, um:0, bp:0, up:0};
   for (const it of state.items) {
     if (fid && it.f !== fid) continue;
+    if (game && gameOf(it.f) !== game) continue;
     const p = pr.get(it.k); const v = p && p.total || 0;
     if (it.s === 'w') { t.wish += v; continue; }
     t.own += v; t.n++; t.models += it.m * it.n; t.painted += v * paintedShare(it);
@@ -639,30 +649,33 @@ document.addEventListener('click', e => {
 function render(){
   buildIndex();
   const pr = priced();
-  const g = totals(pr);
+  const G = ui.game === 'aos' ? 'aos' : '40k';
+  document.querySelectorAll('[data-game]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.game === G)));
+  const g = totals(pr, null, G);
   $('gTotal').innerHTML = esc(g.own.toLocaleString(LANG === 'en' ? 'en-GB' : 'de-AT')) + '<small>' + esc(L('pts')) + '</small>';
   const pct = g.own ? Math.round(g.painted / g.own * 100) : 0;
   $('gPainted').textContent = pct + '%'; $('gBar').style.width = pct + '%';
   $('gModels').textContent = g.models.toLocaleString('en-GB'); $('gWish').textContent = g.wish.toLocaleString('en-GB');
   const lc = ls.get('wh40k.lastCheck');
-  $('srcLabel').textContent = L('points_mfm') + ' ' + fmtDate(P.v) + (lc ? ' · ' + L('checked_at', {d: new Date(lc).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'de-AT', {day: 'numeric', month: 'short'})}) : '');
+  $('checkBtn').hidden = G === 'aos';
+  $('srcLabel').textContent = G === 'aos' ? L('points_aos') + ' ' + (AOSD.label || AOSD.v) : L('points_mfm') + ' ' + fmtDate(P.v) + (lc ? ' · ' + L('checked_at', {d: new Date(lc).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'de-AT', {day: 'numeric', month: 'short'})}) : '');
   // tabs
-  const owned = [...new Set(state.items.map(i => i.f))].filter(facById);
-  if (ui.f && ui.f !== 'all' && !facById(ui.f)) ui.f = null;
-  if (!ui.f) ui.f = owned[0] || 'adepta-sororitas';
+  const owned = [...new Set(state.items.map(i => i.f))].filter(id => facById(id) && gameOf(id) === G);
+  if (ui.f && ui.f !== 'all' && (!facById(ui.f) || gameOf(ui.f) !== G)) ui.f = null;
+  if (!ui.f) ui.f = owned[0] || (G === 'aos' ? (AOSD.factions[0] || {}).id || 'all' : 'adepta-sororitas');
   const tabs = ['all'].concat(owned.includes(ui.f) || ui.f === 'all' ? owned : owned.concat([ui.f]));
   const tabsEl = $('tabs'), keepX = tabsEl.scrollLeft;
   tabsEl.innerHTML = tabs.map(id => {
     const name = id === 'all' ? L('overview') : facById(id).name;
     const t = id === 'all' ? g : totals(pr, id);
     return `<button class="tab" role="tab" type="button" data-tab="${esc(id)}" aria-selected="${id===ui.f}">${esc(name)} <span class="num">${esc(t.own)}</span></button>`;
-  }).join('') + `<select class="open" id="openF" aria-label="Open another faction"><option value="">${esc(L('faction_pick'))}</option>${P.factions.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>`;
+  }).join('') + `<select class="open" id="openF" aria-label="Open another faction"><option value="">${esc(L('faction_pick'))}</option>${facsOf(G).map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>`;
   tabsEl.style.scrollBehavior = 'auto'; tabsEl.scrollLeft = keepX; tabsEl.style.scrollBehavior = '';
   const act = tabsEl.querySelector('[aria-selected=true]'); if (act && (act.offsetLeft < tabsEl.scrollLeft || act.offsetLeft + act.offsetWidth > tabsEl.scrollLeft + tabsEl.clientWidth)) tabsEl.scrollLeft = act.offsetLeft - 40;
   tabArrows();
   renderNotice();
   ui.f === 'all' ? renderOverview(pr) : renderFaction(pr, ui.f);
-  ls.set('wh40k.ui', {f: ui.f, sort: ui.sort, mode: ui.mode});
+  ls.set('wh40k.ui', {f: ui.f, sort: ui.sort, mode: ui.mode, game: G});
   renderSheet(); takeSnap(pr); renderBulk();
 }
 
@@ -707,7 +720,7 @@ function renderFaction(pr, fid){
     const d = nc && p && p.total === nc.b ? nc.b - nc.a : 0;
     const chipS = it.s; const chipL = it.s === 'x' ? L('split') : ST[it.s];
     return `<li class="it${openK.has(it.k) ? ' open' : ''}${selK.has(it.k) ? ' sel' : ''}" data-k="${esc(it.k)}">
-      <div class="nm"><input type="checkbox" class="selbox" data-selk aria-label="${esc(L('select'))}"${selK.has(it.k) ? ' checked' : ''}>${esc(nameOf(it))}${!u ? ' <span class="gone">not in current MFM</span>' : ''}</div>
+      <div class="nm"><input type="checkbox" class="selbox" data-selk aria-label="${esc(L('select'))}"${selK.has(it.k) ? ' checked' : ''}>${esc(nameOf(it))}${!u ? ` <span class="gone">${isAos(it.f) ? 'not in current battle profiles' : 'not in current MFM'}</span>` : ''}</div>
       <div class="pts">${p && p.total != null ? esc(p.total) : '—'}${d ? ` <span class="chg ${d>0?'up':'down'}">${d>0?'▲':'▼'}${esc(Math.abs(d))}</span>` : ''}${tier}</div>
       <div class="ctl"><button type="button" class="chip" data-act="next" data-s="${chipS}" aria-label="${esc(L('status'))}: ${esc(chipL)}">${esc(chipL)}${it.s !== 'p' ? ' ›' : ' ✓'}</button>${ctl ? ctl.replace('<select data-act="m"', '<select class="x" data-act="m"') : ''}
         <div class="qty"><button type="button" data-act="minus" aria-label="One fewer">−</button><span class="num" aria-label="Number of units">${esc(it.n)}</span><button type="button" data-act="plus" aria-label="One more">+</button></div>
@@ -727,10 +740,11 @@ function renderFaction(pr, fid){
 }
 
 function renderOverview(pr){
-  const fids = [...new Set(state.items.map(i => i.f))].filter(facById);
+  const G = ui.game === 'aos' ? 'aos' : '40k';
+  const fids = [...new Set(state.items.map(i => i.f))].filter(id => facById(id) && gameOf(id) === G);
   const rows = fids.map(id => ({id, t: totals(pr, id)})).sort((a,b)=>b.t.own-a.t.own);
-  const g = totals(pr);
-  $('view').innerHTML = `<h2>${esc(L('overview'))}</h2>${rows.length ? `<div class="cards2">${pileHtml(g)}${progressHtml()}</div>
+  const g = totals(pr, null, G);
+  $('view').innerHTML = `<h2>${esc(L('overview'))}</h2>${rows.length ? `<div class="cards2">${pileHtml(g)}${progressHtml(null, G)}</div>
     <div class="tools"><span></span><span class="tl"><button type="button" class="tb" id="impBtn">${esc(L('imp'))}</button></span></div>
     <table><thead><tr><th>${esc(L('faction'))}</th><th class="r">${esc(L('owned'))}</th><th>${esc(L('status'))}</th><th class="r">%</th><th class="r hide-s">${esc(L('pile'))}</th><th class="r hide-s">${esc(L('wishlist'))}</th></tr></thead><tbody>${rows.map(({id,t})=>{const pc=t.own?Math.round(t.painted/t.own*100):0;return `<tr class="click" data-tab="${esc(id)}"><td>${esc(facById(id).name)}</td><td class="r num">${esc(t.own)}</td><td>${stk(t)}</td><td class="r num">${pc}%</td><td class="r num hide-s">${esc(t.bm + t.um)}</td><td class="r num hide-s">${esc(t.wish)}</td></tr>`}).join('')}</tbody></table>`
     : `<div class="empty">${esc(L('empty_all'))}<div style="margin-top:12px"><button type="button" class="tb" id="impBtn" style="border:1px solid var(--line);background:var(--card);border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer">${esc(L('imp'))}</button></div></div>`}`;
@@ -1011,6 +1025,8 @@ async function checkPoints(manual){
   btn.disabled = false; btn.textContent = L('check');
 }
 $('checkBtn').addEventListener('click', () => checkPoints(true));
+// 40k / Age of Sigmar toggle: each game has its own factions, totals and progress
+document.querySelectorAll('[data-game]').forEach(b => b.addEventListener('click', () => { if (ui.game === b.dataset.game) return; ui.game = b.dataset.game; ui.f = null; ui.mode = 'roll'; ui.q = ''; selK.clear(); render(); }));
 
 render();
 const last = ls.get('wh40k.lastCheck') || 0;
