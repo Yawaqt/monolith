@@ -1,11 +1,11 @@
 // Match History (every account, also guests) and the anonymous "Data" page.
 // Completely separate from the team's own match log.
-import { db } from './db.js?v=202612082121';
-import { t } from './i18n.js?v=202612082121';
-import { state, esc, $, $$, opts, fmtDate, act, confirmBox, empty, pageHead, toast, resultBadge, modal } from './core.js?v=202612082121';
-import { personalBlocks, fmtDiff, diffCls } from './pages-analysis.js?v=202612082121';
-import { showGameDetail } from './pages-missions.js?v=202612082121';
-import { FACTIONS, fmt1, pct, today } from './data.js?v=202612082121';
+import { db } from './db.js?v=202612082326';
+import { t } from './i18n.js?v=202612082326';
+import { state, esc, $, $$, opts, fmtDate, act, confirmBox, empty, pageHead, toast, resultBadge, modal } from './core.js?v=202612082326';
+import { personalBlocks, fmtDiff, diffCls } from './pages-analysis.js?v=202612082326';
+import { showGameDetail } from './pages-missions.js?v=202612082326';
+import { FACTIONS, fmt1, pct, today } from './data.js?v=202612082326';
 
 let games = null;            // own games (cached)
 let loading = false;
