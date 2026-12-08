@@ -240,7 +240,7 @@ body.selecting .bulk{display:flex}body.selecting main{padding-bottom:150px}body.
   <section class="sheet" id="sheet" aria-labelledby="sheetH"><h3 id="sheetH" data-i="account">Account</h3><div id="sheetBody" class="msg"></div></section>
   <div class="actions"><button type="button" id="copyBtn" data-i="copy">Copy collection as text</button></div>
 </div></main>
-<footer><div class="wrap"><span data-i="foot"></span> <a href="https://mfm.warhammer-community.com/">MFM</a> · <a href="https://40kdc.alpacasoft.dev">Powered by 40kdc-data</a></div></footer>
+<footer><div class="wrap" id="foot40k"><span data-i="foot"></span> <a href="https://mfm.warhammer-community.com/">MFM</a> · <a href="https://40kdc.alpacasoft.dev">Powered by 40kdc-data</a></div><div class="wrap" id="footAos" hidden><span data-i="foot_aos"></span> <a href="https://www.warhammer-community.com/en-gb/downloads/warhammer-age-of-sigmar/">Warhammer Community</a></div></footer>
 <div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgH"><div><h3 id="dlgH"></h3><div id="dlgBody"></div><div class="row"><button type="button" id="dlgNo">Cancel</button><button type="button" class="pri" id="dlgYes">Replace</button></div></div></div>
 <div class="sd" id="sd" role="dialog" aria-modal="true"></div>
 <div class="bulk" id="bulk" role="toolbar"></div>
@@ -282,6 +282,7 @@ const LANG = (() => { try { return JSON.parse(JSON.stringify(localStorage.getIte
 document.documentElement.lang = LANG;
 const LD = {
   title:['Modellsammlung','Model collection'], pts:['Pkt','pts'], painted:['bemalt','painted'], models:['Modelle','models'], pts_wish:['Pkt Wunschliste','pts wishlist'],
+  foot_aos:['Age-of-Sigmar-Punkte aus den offiziellen Battle Profiles von Games Workshop. Größere Einheiten können verstärkt werden (doppelte Größe, doppelte Punkte), außer das Battle Profile schließt es aus. Legends-Einheiten sind markiert. Wunschliste zählt nicht zum Besitz.','Age of Sigmar points from Games Workshop\'s official battle profiles. Larger units can be reinforced (double size, double points) unless the profile says otherwise. Legends units are marked. The wishlist does not count as owned.'],
   points_mfm:['Punkte: MFM','Points: MFM'], points_aos:['Punkte: Battle Profiles','Points: Battle Profiles'], check:['Nach neuen Punkten suchen','Check for new points'], checking:['Suche …','Checking…'], copy:['Sammlung als Text kopieren','Copy collection as text'],
   overview:['Übersicht','Overview'], faction_pick:['+ Fraktion …','+ Faction…'], my_units:['Meine Einheiten','My units'], add_units:['+ Einheiten hinzufügen','+ Add units'],
   filter:['{n} Einheiten filtern …','Filter {n} units…'], entries:['Einträge','entries'], entry:['Eintrag','entry'], sort:['Sortierung','Sort'], added:['Hinzugefügt','Added'], name:['Name','Name'], points:['Punkte','Points'], status:['Status','Status'],
@@ -657,7 +658,7 @@ function render(){
   $('gPainted').textContent = pct + '%'; $('gBar').style.width = pct + '%';
   $('gModels').textContent = g.models.toLocaleString('en-GB'); $('gWish').textContent = g.wish.toLocaleString('en-GB');
   const lc = ls.get('wh40k.lastCheck');
-  $('checkBtn').hidden = G === 'aos';
+  $('checkBtn').hidden = G === 'aos'; $('foot40k').hidden = G === 'aos'; $('footAos').hidden = G !== 'aos';
   $('srcLabel').textContent = G === 'aos' ? L('points_aos') + ' ' + (AOSD.label || AOSD.v) : L('points_mfm') + ' ' + fmtDate(P.v) + (lc ? ' · ' + L('checked_at', {d: new Date(lc).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'de-AT', {day: 'numeric', month: 'short'})}) : '');
   // tabs
   const owned = [...new Set(state.items.map(i => i.f))].filter(id => facById(id) && gameOf(id) === G);
