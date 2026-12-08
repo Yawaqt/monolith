@@ -8,8 +8,9 @@ Reads the HEROES / UNITS tables of every faction (and the Warhammer Legends ones
 word with their positions and writes {v, label, factions, units} in the same compact shape as the 40k data:
 units[faction] = [[id, name, [[models, 0, points, 0, 0], ...]], ...].
 Units of more than one model also get the reinforced size (double models, double points) unless their notes
-say they cannot be reinforced. Regiments of Renown, battle formations, traits, artefacts, lores and
-manifestations are not models to collect and are skipped.
+say they cannot be reinforced. Faction terrain and manifestation lores are added as one entry (one set) each with
+the points listed; universal manifestation lores get a list of their own. Regiments of Renown, battle formations,
+traits, artefacts and spell/prayer lores are not models to collect and are skipped.
 """
 import json, os, re, sys, unicodedata
 from collections import Counter
@@ -21,6 +22,7 @@ GA = {  # Grand Alliance of each faction (order of the document)
     'Death': ['Flesh-eater Courts', 'Nighthaunt', 'Ossiarch Bonereapers', 'Soulblight Gravelords'],
     'Destruction': ['Gloomspite Gitz', 'Ironjawz', 'Kruleboyz', 'Ogor Mawtribes', 'Sons of Behemat'],
 }
+UNIVERSAL = 'Universal Manifestations'
 LABELS = ['Scourge of Aqshy', 'Allies of the Free Cities', 'Legion of the First Prince']
 MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
 
@@ -74,7 +76,8 @@ def main(pdf_path, out):
                     continue
                 if cols: rows.append(ln)
             flush()
-    order = [n for g in GA.values() for n in g]
+    extras(pdf_path, caps, factions, units, seen)
+    order = [n for g in GA.values() for n in g] + [UNIVERSAL]
     fl = sorted(factions.values(), key=lambda f: order.index(f['name']))
     for k in units: units[k].sort(key=lambda u: u[1])
     data = {'v': v, 'label': label, 'factions': fl, 'units': units}
@@ -115,6 +118,35 @@ def take(rows, cols, cur, legends, caps, factions, units, seen):
         bands = [[n['size'], 0, n['pts'], 0, 0]]
         if n['size'] > 1 and 'cannot be reinforced' not in ' '.join(n['notes']).lower(): bands.append([n['size'] * 2, 0, n['pts'] * 2, 0, 0])
         lst.append([uid, nm, bands])
+
+def extras(pdf_path, caps, factions, units, seen):
+    """Faction terrain and manifestation lores (models to collect, though the PDF lists a lore only by name, not each
+    manifestation), plus the universal manifestation lores as a list of their own."""
+    import subprocess
+    txt = subprocess.run(['pdftotext', '-layout', pdf_path, '-'], capture_output=True, text=True, check=True).stdout
+    for page in txt.split('\f')[2:]:
+        cur = None; universal = False
+        for line in page.split('\n'):
+            line = re.sub(r'[\x00-\x08\x0b-\x1f]', '', line)  # badges (NEW / UPDATED) come out as control characters
+            key = re.sub(r'\s+', '', line).upper()
+            if key in caps and line.startswith(' ' * 15): cur = key; universal = False; continue
+            if key == 'UNIVERSALMANIFESTATIONLORES': cur = None; universal = True; continue
+            if line.strip().isupper() and (key.startswith('REGIMENTSOFRENOWN') or key.startswith('WARHAMMERLEGENDS')): cur = None; universal = False
+            m = re.match(r'^(Faction Terrain|Manifestation Lore)\s{2,}(.+?)\s{2,}(\d{1,4})(\s|$)', line)
+            if m and cur:
+                name, g = caps[cur]; nm = clean(m.group(2)) + ' (' + m.group(1) + ')'
+                add(factions, units, seen, name, g, nm, m.group(3))
+                continue
+            m = re.match(r'^(\S.+?)\s{2,}(\d{1,4})\s*$', line)
+            if universal and m and not line.startswith('NAME'):
+                add(factions, units, seen, UNIVERSAL, 'Universal', clean(m.group(1)) + ' (Manifestation Lore)', m.group(2))
+
+def add(factions, units, seen, name, g, nm, pts):
+    fid = 'aos-' + slug(name)
+    factions.setdefault(fid, {'id': fid, 'name': name, 'parent': None, 'ga': g})
+    uid = 'aos:' + fid[4:] + ':' + slug(nm)
+    if uid in seen: return
+    seen.add(uid); units.setdefault(fid, []).append([uid, nm, [[1, 0, int(pts), 0, 0]]])
 
 if __name__ == '__main__':
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
