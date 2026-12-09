@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091112';
-import { db, DEMO } from './db.js?v=202612091112';
-import { getLang } from './i18n.js?v=202612091112';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091112';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091112';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091118';
+import { db, DEMO } from './db.js?v=202612091118';
+import { getLang } from './i18n.js?v=202612091118';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091118';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091118';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -215,7 +215,7 @@ function draw() {
         <div class="dp-offb"><button type="button" class="btn ghost sm" data-res="0">${esc(L('In Reserve', 'To reserves'))}</button><button type="button" class="btn ghost sm" data-res="1">${esc(L('In Transporter', 'Embark'))}</button></div></section>` : ''}
       <section class="dp-card">${tray('a')}${tray('b')}</section>
       <section class="dp-card"><h3>${esc(L('Speichern', 'Save'))}</h3><div class="dp-save"><button type="button" class="btn primary sm" data-save>${esc(PLAN ? L('Speichern', 'Save') : L('Am Konto speichern', 'Save to account'))}</button>${PLAN ? `<button type="button" class="btn ghost sm" data-saveas>${esc(L('Als neue speichern', 'Save as new'))}</button>` : ''}<button type="button" class="btn ghost sm" data-jpg>${esc(L('Als JPEG', 'As JPEG'))}</button><button type="button" class="btn ghost sm" data-new>${esc(L('Neu', 'New'))}</button></div>
-        ${PLAN ? `<p class="mute small">${esc(L('Geöffnet', 'Open'))}: „${esc(PLAN.name)}“</p>` : ''}${plansHtml()}</section>
+        ${PLAN ? `<p class="mute small">${esc(L('Geöffnet', 'Open'))}: „${esc(PLAN.name)}“</p><label class="lb-chk dp-chk"><input type="checkbox" data-share${PLAN.shared ? ' checked' : ''}><span>${esc(L('Im Team teilen (andere sehen und laden sie, ändern können nur du)', 'Share with the team (others can see and load it, only you can change it)'))}</span></label>` : ''}${plansHtml()}</section>
       <p class="mute small">${esc(L('Layouts, Basegrößen und Profile:', 'Layouts, base sizes and profiles:'))} <a href="https://github.com/wn-mitch/40kdc-data" target="_blank" rel="noopener">40kdc-data</a> (CC BY 4.0). Warhammer 40,000 © Games Workshop.</p>
     </aside></div></div>`;
   bind(); stickTop();
@@ -471,11 +471,16 @@ async function factionDoc(key) { const ix = await json('assets/data/kdc/index.js
 async function importList(side) {
   const ix = await json('assets/data/kdc/index.json'); const facs = kdcFactions(ix);
   let lists = []; if (!DEMO) { try { lists = await db.list('lb_lists', ['updated_at', 'desc']); } catch (_) {} }
+  if (PLANS === null) await loadPlans();
+  // armies from saved deployments: my own and those shared in the team (each plan has two sides)
+  const armies = (PLANS || []).filter(r => (mine(r) || r.shared) && r.data && (r.data.units || []).length).flatMap(r => ['a', 'b'].filter(sd => r.data.units.some(u => u.side === sd)).map(sd => ({ v: `${r.id}:${sd}`,
+    t: `${r.name}${mine(r) ? '' : ' · ' + (r.owner_name || '')} – ${(sd === 'a' ? r.data.army : r.data.opp_army) || (sd === 'a' ? L('Ich-Seite', 'my side') : L('Gegner-Seite', 'opponent side'))} (${r.data.units.filter(u => u.side === sd).length} ${L('Einheiten', 'units')})` })));
   const v = await modal(L('Armeeliste laden', 'Load army list'), `
     <div class="dp-drop" data-drop tabindex="0"><b>${esc(L('Datei hierher ziehen', 'Drop a file here'))}</b><span>${esc(L('oder tippen zum Auswählen – NewRecruit JSON oder Text (.json, .txt)', 'or tap to choose – NewRecruit JSON or text (.json, .txt)'))}</span><input type="file" accept=".json,.txt,.ros,application/json,text/plain" hidden data-file></div>
     <label>${esc(L('…oder Liste einfügen (GW App: „Liste teilen → Text kopieren“, NewRecruit: „Export → Text/JSON“)', '…or paste a list (GW app: “Share list → copy text”, NewRecruit: “Export → text/JSON”)'))}<textarea name="txt" rows="6" placeholder="Necron Warriors (90 Points)&#10;  • 10x Necron Warrior"></textarea></label>
     <label>${esc(L('Fraktion', 'Faction'))}<select name="f"><option value="">${esc(L('automatisch erkennen', 'detect automatically'))}</option>${facs.map(f => `<option value="${f.key}">${esc(f.name)}</option>`).join('')}</select></label>
     ${lists.length ? `<label>${esc(L('…oder aus dem List Builder', '…or from the list builder'))}<select name="id"><option value="">–</option>${lists.map(l => `<option value="${l.id}">${esc(l.name)} · ${l.points} ${esc(L('Pkt', 'pts'))}</option>`).join('')}</select></label>` : ''}
+    ${armies.length ? `<label>${esc(L('…oder Armee aus einer gespeicherten Aufstellung (eigene und im Team geteilte)', '…or an army from a saved deployment (yours and shared in the team)'))}<select name="arm"><option value="">–</option>${armies.map(a => `<option value="${a.v}">${esc(a.t)}</option>`).join('')}</select></label>` : ''}
     <p class="mute small">${esc(L('Die Einheiten kommen in die Ablage und werden dann einzeln aufgestellt.', 'Units go to reserves and are deployed one by one.'))}</p>`, { submit: L('Laden', 'Load'), onOpen: f => {
       const dz = f.querySelector('[data-drop]'), fi = f.querySelector('[data-file]'), ta = f.querySelector('[name=txt]');
       const read = async file => { if (!file) return; if (file.size > 3e6) return toast(L('Datei zu groß.', 'File too large.'), true); ta.value = await file.text(); dz.classList.add('ok'); dz.querySelector('b').textContent = file.name;
@@ -488,6 +493,9 @@ async function importList(side) {
       ta.addEventListener('input', () => { const g = guessFaction(parseAny(ta.value)?.factionText || ta.value, facs); if (g) f.querySelector('[name=f]').value = g; });
     } });
   if (!v) return;
+  if (v.arm && !String(v.txt || '').trim()) { const [pid, sd] = v.arm.split(':'); const r = (PLANS || []).find(x => +x.id === +pid); if (!r) return;
+    const us = cloneUnits(r.data.units.filter(u => u.side === sd), side); us.forEach(u => { u.models.forEach(m => { m.on = false; }); });
+    P.units.push(...us); keep(); draw(); return toast(L(`${us.length} Einheiten geladen.`, `${us.length} units loaded.`)); }
   if (v.id && !String(v.txt || '').trim()) { // list builder
     const row = lists.find(l => +l.id === +v.id); const f = await factionDoc(row.faction); if (!f) return toast(L('Fraktion nicht gefunden.', 'Faction not found.'), true);
     const by = new Map(f.doc.ds.map(d => [d.i, d])); let n = 0;
@@ -526,15 +534,31 @@ async function save(asNew) {
 }
 // saved plans of this account, grouped by my army (the faction most of my units come from)
 const armyOf = (side = 'a') => { const c = new Map(); for (const u of P.units) if (u.side === side && u.fac) c.set(u.fac, (c.get(u.fac) || 0) + 1); return [...c].sort((x, y) => y[1] - x[1])[0]?.[0] || ''; };
+const myId = () => state.session && state.session.user ? state.session.user.id : null;
+const mine = r => !r.user_id || r.user_id === myId();
 async function loadPlans() { if (DEMO) { PLANS = []; return; } try { PLANS = await db.list('dp_plans', ['updated_at', 'desc']); } catch { PLANS = []; } }
+// a copy of someone else's shared plan (or of an army from any saved plan) – units get new ids, nothing links back
+const cloneUnits = (us, side) => us.map(u => { const n = { ...JSON.parse(JSON.stringify(u)), uid: uid(), side: side || u.side }; n.models = n.models.map(m => ({ ...m, id: uid() })); return n; });
+async function openShared(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r) return;
+  const d = JSON.parse(JSON.stringify(r.data || {})); P = { ...fresh(), sv: d.sv, ...d }; migrate(P); P.show = { ...fresh().show, ...(d.show || {}) };
+  const map = new Map(); P.units = (P.units || []).map(u => { const n = { ...u, uid: uid(), models: u.models.map(m => ({ ...m, id: uid() })) }; map.set(u.uid, n); return n; });
+  // stored rounds and marks follow the new ids
+  P.steps = (P.steps || []).map(st => st && st.pos ? { pos: Object.fromEntries(Object.entries(st.pos).filter(([k]) => map.has(k)).map(([k, v]) => [map.get(k).uid, v])) } : null);
+  const mid = new Map(); for (const u of d.units || []) { const n = map.get(u.uid); if (n) u.models.forEach((m, i) => mid.set(m.id, n.models[i].id)); }
+  P.marks = (P.marks || []).map(k => k.t === 'm' ? { ...k, a: k.a && k.a.m ? { m: mid.get(k.a.m) } : k.a, b: k.b && k.b.m ? { m: mid.get(k.b.m) } : k.b } : k);
+  P.name = `${r.name} (${r.owner_name || L('Team', 'team')})`; delete P.army; delete P.opp_army; PLAN = null; S.sel = null; S.ruler = []; keep(); draw();
+  toast(L('Kopie geöffnet – „Am Konto speichern“ legt sie bei dir an.', 'Copy opened – “Save to account” keeps it in your list.')); }
+async function setShared(on) { if (!PLAN) return; try { await db.update('dp_plans', { id: PLAN.id }, { shared: on }); PLAN.shared = on; await loadPlans(); toast(on ? L('Im Team geteilt.', 'Shared with the team.') : L('Nicht mehr geteilt.', 'No longer shared.')); } catch (e) { toast(e.message, true); } draw(); }
 function plansHtml() {
   if (PLANS === null) { loadPlans().then(() => { if (el0 && el0.querySelector('.dp')) draw(); }); return `<p class="mute small">${esc(L('Lädt …', 'Loading …'))}</p>`; }
-  if (!PLANS.length) return `<p class="mute small">${esc(DEMO ? L('In der Demo wird nur auf diesem Gerät gespeichert.', 'In the demo only this device is used.') : L('Noch keine gespeicherten Aufstellungen.', 'No saved deployments yet.'))}</p>`;
-  const groups = new Map(); for (const r of PLANS) { const k = (r.data && r.data.army) || L('Ohne Armee', 'No army'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const own = PLANS.filter(mine), sh = PLANS.filter(r => !mine(r) && r.shared);
+  const shHtml = sh.length ? `<div class="dp-plans dp-shared"><span class="lbl">${esc(L('Im Team geteilt', 'Shared in the team'))}</span><ul>${sh.map(r => `<li><button type="button" class="dp-pl" data-shopen="${r.id}"><b>${esc(r.name)}</b><small>${esc([r.owner_name || '', r.data && r.data.army ? r.data.army + (r.data.opp_army ? ' vs ' + r.data.opp_army : '') : '', r.data ? `${r.data.me || ''} vs ${r.data.opp || ''} · ${'ABC'[(r.data.v || 1) - 1]}` : '', fmtDate(String(r.updated_at).slice(0, 10))].filter(Boolean).join(' · '))}</small></button></li>`).join('')}</ul></div>` : '';
+  if (!own.length) return `<p class="mute small">${esc(DEMO ? L('In der Demo wird nur auf diesem Gerät gespeichert.', 'In the demo only this device is used.') : L('Noch keine gespeicherten Aufstellungen.', 'No saved deployments yet.'))}</p>${shHtml}`;
+  const groups = new Map(); for (const r of own) { const k = (r.data && r.data.army) || L('Ohne Armee', 'No army'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
   return `<div class="dp-plans">${[...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([k, rs]) => `<div class="dp-pg"><span class="lbl">${esc(k)} <small class="mute">${rs.length}</small></span>
-    <ul>${rs.map(r => `<li class="${PLAN && PLAN.id === r.id ? 'cur' : ''}"><button type="button" class="dp-pl" data-load="${r.id}"><b>${esc(r.name)}</b><small>${esc([r.data && r.data.opp_army ? 'vs ' + r.data.opp_army : '', r.data ? `${r.data.me || ''} vs ${r.data.opp || ''} · ${'ABC'[(r.data.v || 1) - 1]}` : '', fmtDate(String(r.updated_at).slice(0, 10))].filter(Boolean).join(' · '))}</small></button><button type="button" class="icon xs" data-pdel="${r.id}" aria-label="${esc(L('Löschen', 'Delete'))}">🗑</button></li>`).join('')}</ul></div>`).join('')}</div>`;
+    <ul>${rs.map(r => `<li class="${PLAN && PLAN.id === r.id ? 'cur' : ''}"><button type="button" class="dp-pl" data-load="${r.id}"><b>${esc(r.name)}${r.shared ? ` <span class="tag">${esc(L('geteilt', 'shared'))}</span>` : ''}</b><small>${esc([r.data && r.data.opp_army ? 'vs ' + r.data.opp_army : '', r.data ? `${r.data.me || ''} vs ${r.data.opp || ''} · ${'ABC'[(r.data.v || 1) - 1]}` : '', fmtDate(String(r.updated_at).slice(0, 10))].filter(Boolean).join(' · '))}</small></button><button type="button" class="icon xs" data-pdel="${r.id}" aria-label="${esc(L('Löschen', 'Delete'))}">🗑</button></li>`).join('')}</ul></div>`).join('')}</div>`+ shHtml;
 }
-async function loadPlan(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r) return; P = { ...fresh(), sv: r.data.sv, ...r.data }; migrate(P); P.show = { ...fresh().show, ...(r.data.show || {}) }; PLAN = { id: r.id, name: r.name }; S.sel = null; S.ruler = []; keep(); draw(); }
+async function loadPlan(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r) return; P = { ...fresh(), sv: r.data.sv, ...r.data }; migrate(P); P.show = { ...fresh().show, ...(r.data.show || {}) }; PLAN = { id: r.id, name: r.name, shared: !!r.shared }; S.sel = null; S.ruler = []; keep(); draw(); }
 async function delPlan(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r || !await confirmBox(L(`„${r.name}“ löschen?`, `Delete “${r.name}”?`))) return;
   try { await db.remove('dp_plans', { id: r.id }); if (PLAN && PLAN.id === r.id) PLAN = null; PLANS = PLANS.filter(x => x.id !== r.id); toast(L('Gelöscht.', 'Deleted.')); } catch (e) { toast(e.message, true); } draw(); }
 
@@ -591,6 +615,7 @@ function bind() {
     if (q('[data-save]')) return save();
     if (q('[data-saveas]')) return save(true);
     if (q('[data-jpg]')) return exportJpeg().catch(err => { console.error(err); toast(L('Export fehlgeschlagen: ', 'Export failed: ') + (err && err.message || err), true); });
+    if (q('[data-shopen]')) return openShared(q('[data-shopen]').dataset.shopen);
     if (q('[data-load]')) return loadPlan(q('[data-load]').dataset.load);
     if (q('[data-pdel]')) return delPlan(q('[data-pdel]').dataset.pdel);
     if (q('[data-new]')) { if (P.units.length && !await confirmBox(L('Neue Aufstellung beginnen? Nicht gespeicherte Änderungen gehen verloren.', 'Start a new deployment? Unsaved changes are lost.'))) return; P = fresh(); PLAN = null; S.sel = null; S.ruler = []; keep(); return draw(); }
@@ -603,6 +628,7 @@ function bind() {
     if (t.matches('[data-unitdrag]')) { S.unitDrag = t.checked; return; }
     if (t.matches('[data-show]')) { P.show[t.dataset.show] = t.checked; keep(); return redrawBoard(); }
     if (t.matches('[data-wr]')) { const u = P.units.find(x => x.uid === S.sel?.u); if (!u) return; u.wsel = (u.wsel || []).filter(x => x !== t.dataset.wr); if (t.checked) u.wsel.push(t.dataset.wr); keep(); return redrawBoard(); }
+    if (t.matches('[data-share]')) return setShared(t.checked);
     if (t.matches('[data-aura]')) { P.aura = Math.max(1, Math.min(24, +t.value || 6)); keep(); return redrawBoard(); }
   };
 }
