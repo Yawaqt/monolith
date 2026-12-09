@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091004';
-import { db, DEMO } from './db.js?v=202612091004';
-import { getLang } from './i18n.js?v=202612091004';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091004';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091004';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091013';
+import { db, DEMO } from './db.js?v=202612091013';
+import { getLang } from './i18n.js?v=202612091013';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091013';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091013';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -104,7 +104,7 @@ const poly = (p, a) => `<polygon points="${p.map(x => x.join(',')).join(' ')}" $
 // Footprints linked into one terrain area (the eye icon in the event companion, g in the data) count together.
 const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
 const baseOn = (m, p) => { if (inPoly(m.x, m.y, p)) return true;
-  for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, dx = Math.cos(a), dy = Math.sin(a), r = edge(m, dx, dy) * .98; if (inPoly(m.x + dx * r, m.y + dy * r, p)) return true; } return false; };
+  for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, dx = Math.cos(a), dy = Math.sin(a), r = edge(m, dx, dy) + .05; if (inPoly(m.x + dx * r, m.y + dy * r, p)) return true; } return false; }; // touching counts
 function shadows(o) {
   const lay = layout(); if (!lay) return ''; const far = 200; const q = [];
   const cast = (A, B) => { const pa = [A[0] + (A[0] - o.x) * far, A[1] + (A[1] - o.y) * far], pb = [B[0] + (B[0] - o.x) * far, B[1] + (B[1] - o.y) * far]; q.push(poly([A, B, pb, pa], '')); };
@@ -118,7 +118,16 @@ function shadows(o) {
     if (pc.c !== 'dense') continue;
     for (const w of pc.w) { if (onIt(pc, w)) continue; for (let i = 0; i < w.p.length - 1; i++) cast(w.p[i], w.p[i + 1]); }
   }
-  return `<g class="dp-los" opacity=".42" fill="#0e1012">${q.join('')}</g>`;
+  return q.join('');
+}
+// line of sight of several models (a whole unit): shadow only where none of them can see – the shadows of the first model,
+// clipped by the shadows of each other model (nested clip paths intersect)
+function losSvg(ms) {
+  if (!ms.length) return ''; const sh = ms.map(o => shadows(o));
+  if (ms.length === 1) return `<g class="dp-los" opacity=".42" fill="#0e1012">${sh[0]}</g>`;
+  const defs = sh.slice(1).map((p, i) => `<clipPath id="dplos${i}">${p}</clipPath>`).join('');
+  let g = sh[0]; for (let i = sh.length - 2; i >= 0; i--) g = `<g clip-path="url(#dplos${i})">${g}</g>`;
+  return `<defs>${defs}</defs><g class="dp-los" opacity=".42" fill="#0e1012">${g}</g>`;
 }
 function board() {
   const lay = layout(); const sel = P.units.find(u => u.uid === S.sel?.u);
@@ -135,7 +144,8 @@ function board() {
   // 8″ around the other side's models: where reserves (deep strike) may not be set up
   const denySide = sel ? (sel.side === 'a' ? 'b' : 'a') : 'b';
   const deny = P.show.deny ? `<g class="dp-r deny">${P.units.filter(u => u.side === denySide).flatMap(u => live(u).map(m => `<circle cx="${m.x}" cy="${m.y}" r="${maxR(m) + 8}"/>`)).join('')}</g>` : '';
-  const losFrom = sel && P.show.los ? (live(sel).find(m => m.id === S.sel.m) || live(sel)[0]) : null;
+  // "whole unit" mode: what any model of the unit sees; "single model": only the selected model
+  const losFrom = sel && P.show.los ? (S.unitDrag ? live(sel) : [live(sel).find(m => m.id === S.sel.m) || live(sel)[0]].filter(Boolean)) : null;
   const names = P.show.names ? P.units.map(u => { const ms = u.models.filter(m => m.on); if (!ms.length) return ''; const x = ms.reduce((a, m) => a + m.x, 0) / ms.length, y = Math.min(...ms.map(m => m.y - maxR(m)));
     return `<text x="${x}" y="${y - 0.35}" class="dp-name-t" fill="${SIDE[u.side].ink}">${esc(u.name.length > 22 ? u.name.slice(0, 21) + '…' : u.name)}</text>`; }).join('') : '';
   const offArea = `<g class="dp-off"><rect x="0" y="${OFF}" width="${W / 2 - 1}" height="${OH}" rx=".6"/><rect x="${W / 2 + 1}" y="${OFF}" width="${W / 2 - 1}" height="${OH}" rx=".6"/>
@@ -160,7 +170,7 @@ function board() {
   const place = S.place ? `<rect x="0" y="0" width="${W}" height="${HT}" class="dp-placehint"/>` : '';
   return `<svg class="dp-svg" viewBox="${S.vb.join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L('Spielfeld 60 × 44 Zoll mit Reservebereich', 'Board 60 × 44 inches with reserve area'))}">
     <defs>${arrows}<clipPath id="dpclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
-    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${eyes}${obj}<g clip-path="url(#dpclip)">${losFrom ? shadows(losFrom) : ''}${deny}${rings}</g>${offArea}${models}${names}${pens}${roth}${rul}<line class="dp-pen dp-pv" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>${place}
+    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${eyes}${obj}<g clip-path="url(#dpclip)">${losFrom ? losSvg(losFrom) : ''}${deny}${rings}</g>${offArea}${models}${names}${pens}${roth}${rul}<line class="dp-pen dp-pv" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>${place}
     <rect x="0" y="0" width="${W}" height="${H}" class="dp-edge"/></svg>`;
 }
 
@@ -199,7 +209,7 @@ function draw() {
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
         ${[['ter', L('Gelände', 'Terrain')], ['obj', L('Missionsziele (3″)', 'Objectives (3″)')], ['names', L('Namen am Feld', 'Names on the board')], ['deny', L('Sperrzone 8″ um den Gegner', '8″ exclusion zone around the enemy')], ['move', L('Bewegung (M)', 'Movement (M)')], ['threat', L('Bedrohung (M + 12″ Angriff)', 'Threat (M + 12″ charge)')], ['aura', L('Aura', 'Aura')], ['los', L('Sichtlinie (vereinfacht)', 'Line of sight (simplified)')]].map(([k, l]) => `<label class="lb-chk dp-chk"><input type="checkbox" data-show="${k}"${P.show[k] ? ' checked' : ''}><span>${esc(l)}</span></label>${k === 'aura' ? `<span class="dp-aurab"><input type="number" class="dp-aura" data-aura min="1" max="24" value="${P.aura}" aria-label="${esc(L('Aura in Zoll', 'Aura in inches'))}">″</span>` : ''}`).join('')}
-        <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: Footprints und dichte Wände blockieren – steht das Modell (auch nur teilweise) auf einem Footprint, blockieren dieser und seine Wände nicht; Footprints mit offenem Auge (👁) zählen als einer, durchgestrichenes Auge = getrennt. Ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: footprints and dense walls block – a model standing (even partly) on a footprint sees past that footprint and its walls; footprints with an open eye (👁) count as one, a crossed eye means separate. No heights.'))}</p></section>
+        <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: Footprints und dichte Wände blockieren – steht ein Modell auf einem Footprint oder berührt ihn, blockieren dieser und seine Wände für dieses Modell nicht. Bei „Ganze Einheit“ zählt, was irgendein Modell der Einheit sieht, bei „Einzelnes Modell“ nur das ausgewählte; Footprints mit offenem Auge (👁) zählen als einer, durchgestrichenes Auge = getrennt. Ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: footprints and dense walls block – a model on or touching a footprint sees past it and its walls. “Whole unit” shows what any model of the unit sees, “single model” only the selected one; footprints with an open eye (👁) count as one, a crossed eye means separate. No heights.'))}</p></section>
       ${sel ? `<section class="dp-card dp-selc"><h3>${esc(sel.name)}</h3>
         ${(sel.wr || []).length ? `<span class="lbl">${esc(L('Waffenreichweiten', 'Weapon ranges'))}</span>${sel.wr.map(w => `<label class="lb-chk dp-chk"><input type="checkbox" data-wr="${esc(w[0])}"${(sel.wsel || []).includes(w[0]) ? ' checked' : ''}><span>${esc(w[0])} <b>${w[1]}″</b></span></label>`).join('')}` : `<p class="mute small">${esc(L('Keine Fernkampfwaffen.', 'No ranged weapons.'))}</p>`}
         <div class="dp-offb"><button type="button" class="btn ghost sm" data-res="0">${esc(L('In Reserve', 'To reserves'))}</button><button type="button" class="btn ghost sm" data-res="1">${esc(L('In Transporter', 'Embark'))}</button></div></section>` : ''}
