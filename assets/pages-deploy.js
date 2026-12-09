@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091013';
-import { db, DEMO } from './db.js?v=202612091013';
-import { getLang } from './i18n.js?v=202612091013';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091013';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091013';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091100';
+import { db, DEMO } from './db.js?v=202612091100';
+import { getLang } from './i18n.js?v=202612091100';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091100';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091100';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -178,7 +178,7 @@ function board() {
 function draw() {
   const lay = layout(); const mu = matchup(); const sel = P.units.find(u => u.uid === S.sel?.u);
   const tray = side => { const us = P.units.filter(u => u.side === side);
-    return `<div class="dp-army"><div class="dp-army-h"><b style="color:${SIDE[side].ink}">${esc(SIDE[side].name())}</b><span><button type="button" class="btn ghost sm" data-imp="${side}">${esc(L('Liste laden', 'Load list'))}</button><button type="button" class="btn ghost sm" data-addu="${side}">+ ${esc(L('Einheit', 'Unit'))}</button></span></div>
+    return `<div class="dp-army"><div class="dp-army-h"><b style="color:${SIDE[side].ink}">${esc(SIDE[side].name())}</b><span><button type="button" class="btn ghost sm" data-imp="${side}">${esc(L('Liste laden', 'Load list'))}</button><button type="button" class="btn ghost sm" data-addu="${side}">+ ${esc(L('Einheit', 'Unit'))}</button>${us.some(u => !u.models.some(m => m.on)) ? `<button type="button" class="btn ghost sm" data-depall="${side}">${esc(L('Alle aufstellen', 'Deploy all'))}</button>` : ''}</span></div>
       ${us.length ? `<ul class="dp-ul">${us.map(u => { const on = u.models.filter(m => m.on).length;
         const co = on ? coherency(u) : { ok: true };
         return `<li class="${S.sel?.u === u.uid ? 'sel' : ''}${S.place === u.uid ? ' placing' : ''}"><button type="button" class="dp-un" data-pick="${u.uid}"><b>${esc(u.name)}</b><small>${u.models.length} ${esc(L('Modelle', 'models'))} · M ${u.M}″${on ? '' : ' · ' + esc(L('nicht aufgestellt', 'not deployed'))}</small>${needsHull(u) ? `<small class="dp-bad">⚠ ${esc(L('Frame: Hull-Maße fehlen – ⬚ tippen', 'Frame: hull size missing – tap ⬚'))}</small>` : ''}${co.ok ? '' : `<small class="dp-bad">⚠ ${esc(co.far ? L('nicht in Kohärenz (über 9″ auseinander)', 'out of coherency (over 9″ apart)') : L('nicht in Kohärenz (2″)', 'out of coherency (2″)'))}</small>`}</button>
@@ -307,12 +307,38 @@ function zoom(k, at) { const [x, y, w, h] = S.vb; const nw = Math.min(W * 2, Mat
   S.vb = [c.x - (c.x - x) * nw / w, c.y - (c.y - y) * nh / h, nw, nh]; const svg = el0.querySelector('.dp-svg'); if (svg) svg.setAttribute('viewBox', S.vb.join(' ')); }
 
 // ---------- placing a unit: a compact block, bases ¾″ apart (inside the 2″ / 9″ coherency)
-function placeUnit(id, pt) {
-  const u = P.units.find(x => x.uid === id); if (!u) return; const ms = u.models; const per = Math.max(1, Math.ceil(Math.sqrt(ms.length * 1.3)));
+function blockAt(u, pt) { const ms = u.models; const per = Math.max(1, Math.ceil(Math.sqrt(ms.length * 1.3)));
   const sz = ms.map(m => { const s = shapeOf(m); return s.k === 'c' ? s.r * 2 : s.k === 'e' ? Math.max(s.a, s.b) * 2 : maxR(m) * 2; });
   const step = Math.max(...sz) + 0.75; const rows = Math.ceil(ms.length / per);
-  ms.forEach((m, i) => { const c = i % per, r = Math.floor(i / per); m.x = Math.min(W, Math.max(0, pt.x + (c - (per - 1) / 2) * step)); m.y = Math.min(HT, Math.max(0, pt.y + (r - (rows - 1) / 2) * step)); m.on = true; });
-  S.sel = { u: u.uid, m: ms[0].id };
+  return ms.map((m, i) => { const c = i % per, r = Math.floor(i / per); return { x: Math.min(W, Math.max(0, pt.x + (c - (per - 1) / 2) * step)), y: Math.min(HT, Math.max(0, pt.y + (r - (rows - 1) / 2) * step)) }; }); }
+function placeUnit(id, pt) {
+  const u = P.units.find(x => x.uid === id); if (!u) return;
+  blockAt(u, pt).forEach((q, i) => Object.assign(u.models[i], q, { on: true }));
+  S.sel = { u: u.uid, m: u.models[0].id };
+}
+// "deploy all": every unit of a side that is not on the board yet goes into that side's deployment zone, as a block that fits
+// wholly inside the zone and does not touch other models; what does not fit goes to reserves
+function deployAll(side) {
+  const lay = layout(); const role = side === 'a' ? myRole() : (myRole() === 'attacker' ? 'defender' : 'attacker');
+  const zs = lay ? lay.zones.filter(z => z.pl === role).map(z => z.p) : []; if (!zs.length) return toast(L('Keine Aufstellungszone für dieses Layout.', 'No deployment zone for this layout.'), true);
+  const inZone = (x, y) => zs.some(z => inPoly(x, y, z));
+  const fits = (m, q) => { if (!inZone(q.x, q.y)) return false; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, dx = Math.cos(a), dy = Math.sin(a), r = edge(m, dx, dy) + .05; if (!inZone(q.x + dx * r, q.y + dy * r)) return false; } return true; };
+  const others = () => P.units.flatMap(x => x.models.filter(m => m.on && onBoard(m)));
+  const all = zs.flat(); const x0 = Math.min(...all.map(v => v[0])), x1 = Math.max(...all.map(v => v[0])), y0 = Math.min(...all.map(v => v[1])), y1 = Math.max(...all.map(v => v[1]));
+  // candidate spots: from the back of the zone (far from the board centre) towards the front, the middle of each band first
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; const cand = []; for (let y = y0; y <= y1; y += .75) for (let x = x0; x <= x1; x += .75) cand.push({ x, y });
+  const band = q => -Math.round(Math.hypot(q.x - W / 2, q.y - H / 2) / 2); cand.sort((a, b) => band(a) - band(b) || Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
+  let n = 0, res = 0;
+  for (const u of P.units.filter(x => x.side === side && !x.models.some(m => m.on))) {
+    const os = others(); let done = false;
+    for (const c of cand) { const qs = blockAt(u, c); let ok = true;
+      for (let i = 0; i < qs.length && ok; i++) { const m = u.models[i], q = qs[i]; if (!fits(m, q)) ok = false;
+        else for (const o of os) { if (Math.hypot(o.x - q.x, o.y - q.y) < maxR(m) + maxR(o) + .25) { ok = false; break; } } }
+      if (ok) { qs.forEach((q, i) => Object.assign(u.models[i], q, { on: true })); n++; done = true; break; } }
+    if (!done) { placeOff(u.uid, 0); res++; }
+  }
+  S.sel = null; keep(); draw();
+  toast(L(`${n} Einheiten aufgestellt${res ? `, ${res} passten nicht und sind in der Reserve` : ''}.`, `${n} units deployed${res ? `, ${res} did not fit and went to reserves` : ''}.`));
 }
 
 function placeOff(id, area) { // area 0 = reserves, 1 = transports: next free slot in that box
@@ -525,6 +551,7 @@ function bind() {
     if (q('[data-penc]')) { S.pen.c = q('[data-penc]').dataset.penc; return draw(); }
     if (q('[data-mkundo]')) { const h = marksHere(); if (h.length) { P.marks.splice(P.marks.lastIndexOf(h[h.length - 1]), 1); keep(); } return draw(); }
     if (q('[data-mkclr]')) { if (!await confirmBox(L('Alle Messungen und Zeichnungen dieser Runde entfernen?', 'Remove all measurements and drawings of this round?'))) return; P.marks = (P.marks || []).filter(k => (k.r || 0) !== P.step); keep(); return draw(); }
+    if (q('[data-depall]')) return deployAll(q('[data-depall]').dataset.depall);
     if (q('[data-imp]')) return importList(q('[data-imp]').dataset.imp);
     if (q('[data-addu]')) return addUnit(q('[data-addu]').dataset.addu);
     if (q('[data-place]')) { S.place = q('[data-place]').dataset.place; S.mode = 'move'; return draw(); }
