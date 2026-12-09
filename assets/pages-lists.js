@@ -2,9 +2,9 @@
 // Only points: pick a faction and detachment, add units in their sizes, wargear and enhancements; the costs follow the MFM
 // tiers ("your 1st to 2nd units cost …, your 3rd+ …"). Lists stay on this device; export as text (also loads into the
 // deployment planner).
-import { client, DEMO } from './db.js?v=202612091226';
-import { getLang } from './i18n.js?v=202612091226';
-import { esc, toast, confirmBox } from './core.js?v=202612091226';
+import { client, DEMO } from './db.js?v=202612091228';
+import { getLang } from './i18n.js?v=202612091228';
+import { esc, toast, confirmBox } from './core.js?v=202612091228';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const KEY = 'monolith.lists.v1';
@@ -85,7 +85,8 @@ function draw() {
 function listRow(l, r, det) {
   const u = r.u, def = r.def; const sizes = def ? sizesOf(def) : [u.size];
   const wg = def && def.wargear ? def.wargear.map(([w, p]) => `<span class="ls-wg">${esc(w)} (${p}) <button type="button" class="icon xs" data-wg="${u.uid}" data-w="${esc(w)}" data-d="-1" aria-label="−">−</button><b>${(u.wg || {})[w] || 0}</b><button type="button" class="icon xs" data-wg="${u.uid}" data-w="${esc(w)}" data-d="1" aria-label="+">+</button></span>`).join('') : '';
-  const enh = det && det.enh.length ? `<select data-enh="${u.uid}" aria-label="Enhancement"><option value="">${esc(L('Enhancement –', 'Enhancement –'))}</option>${det.enh.map(([e, p]) => `<option value="${esc(e)}"${u.enh === e ? ' selected' : ''}>${esc(e)} (${p})</option>`).join('')}</select>` : '';
+  // enhancements only for characters (units with the Leader or Support ability), or where one is already chosen
+  const enh = det && det.enh.length && (u.enh || (def && (def.leader || def.support))) ? `<select data-enh="${u.uid}" aria-label="Enhancement"><option value="">${esc(L('Enhancement –', 'Enhancement –'))}</option>${det.enh.map(([e, p]) => `<option value="${esc(e)}"${u.enh === e ? ' selected' : ''}>${esc(e)} (${p})</option>`).join('')}</select>` : '';
   return `<li><div class="ls-lr"><b>${esc(title(u.n))}</b>${sizes.length > 1 ? `<select data-size2="${u.uid}">${sizes.map(s => `<option${s === u.size ? ' selected' : ''} value="${s}">${s} ${esc(L('Modelle', 'models'))}</option>`).join('')}</select>` : `<small class="mute">${u.size} ${esc(u.size === 1 ? L('Modell', 'model') : L('Modelle', 'models'))}</small>`}
     <span class="ls-p">${r.p}${r.note ? ` <small class="mute">(${esc(r.note)})</small>` : ''}</span><span class="ls-ua"><button type="button" class="icon xs" data-cp="${u.uid}" title="${esc(L('Kopieren', 'Duplicate'))}" aria-label="${esc(L('Kopieren', 'Duplicate'))}">⧉</button><button type="button" class="icon xs" data-rm="${u.uid}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></span></div>
     ${wg || enh ? `<div class="ls-opt">${wg}${enh}</div>` : ''}${!def ? `<small class="dp-bad">${esc(L('Nicht mehr im MFM', 'No longer in the MFM'))}</small>` : ''}</li>`;
