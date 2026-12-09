@@ -1,11 +1,11 @@
-// Deployment planner (admins, in test): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
+// Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090914';
-import { db, DEMO } from './db.js?v=202612090914';
-import { getLang } from './i18n.js?v=202612090914';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090914';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090914';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090920';
+import { db, DEMO } from './db.js?v=202612090920';
+import { getLang } from './i18n.js?v=202612090920';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090920';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090920';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -38,7 +38,7 @@ export async function deploy(el) {
   S.vb = S.vb || FIT.slice();
   draw();
 }
-const head = () => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${esc(L('Deployment-Planer', 'Deployment planner'))} <span class="tag">${esc(L('Test · nur Admins', 'Test · admins only'))}</span></p>`;
+const head = () => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${esc(L('Deployment-Planer', 'Deployment planner'))}</p>`;
 // fixed rounds: 0 = deployment, 1–5 = battle rounds; whatever is moved is stored in the round that is selected
 const RN = i => i ? L(`Runde ${i}`, `Round ${i}`) : L('Aufstellung', 'Deployment');
 function rounds() { if (!Array.isArray(P.steps)) P.steps = []; P.steps = P.steps.slice(0, 6).map(x => x && x.pos ? { pos: x.pos } : null); while (P.steps.length < 6) P.steps.push(null); if (!(P.step >= 0 && P.step < 6)) P.step = 0; }
