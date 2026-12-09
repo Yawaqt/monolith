@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091124';
-import { db, DEMO } from './db.js?v=202612091124';
-import { getLang } from './i18n.js?v=202612091124';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091124';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091124';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091129';
+import { db, DEMO } from './db.js?v=202612091129';
+import { getLang } from './i18n.js?v=202612091129';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091129';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091129';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -32,7 +32,7 @@ let PLANS = null; // saved plans of this account (list for the save panel)
 let el0 = null;
 
 const fresh = () => ({ sv: 2, name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [], steps: [], step: 0, marks: [],
-  show: { obj: true, ter: true, move: true, threat: false, aura: false, los: false, deny: false, names: true, terr: false, outf: false, resv: false, centre: false }, aura: 6 });
+  show: { obj: true, ter: true, move: true, threat: false, aura: false, los: false, deny: false, names: true, terr: false, outf: false, resv: false, centre: false, eng: false }, aura: 6 });
 
 export async function deploy(el) {
   el0 = el; el.innerHTML = head() + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
@@ -152,6 +152,10 @@ function board() {
   const denySide = sel ? (sel.side === 'a' ? 'b' : 'a') : 'b';
   const deny = P.show.deny ? `<g class="dp-r deny">${P.units.filter(u => u.side === denySide).flatMap(u => live(u).map(m => `<circle cx="${m.x}" cy="${m.y}" r="${maxR(m) + 8}"/>`)).join('')}</g>` : '';
   // "whole unit" mode: what any model of the unit sees; "single model": only the selected model
+  // permanent auras (set per unit, always shown) and the 1″ engagement range around the enemy models (with nothing selected: both sides)
+  const pauras = P.units.filter(u => +u.aura > 0).map(u => `<g class="dp-r paura ${u.side}">${live(u).map(m => `<circle cx="${m.x}" cy="${m.y}" r="${maxR(m) + +u.aura}"/>`).join('')}</g>`).join('');
+  const engS = sel ? [sel.side === 'a' ? 'b' : 'a'] : ['a', 'b'];
+  const eng = P.show.eng ? engS.map(sd => `<g class="dp-r eng ${sd}">${P.units.filter(u => u.side === sd).flatMap(u => live(u).map(m => `<circle cx="${m.x}" cy="${m.y}" r="${maxR(m) + 1}"/>`)).join('')}</g>`).join('') : '';
   const losFrom = sel && P.show.los ? (S.unitDrag ? live(sel) : [live(sel).find(m => m.id === S.sel.m) || live(sel)[0]].filter(Boolean)) : null;
   const names = P.show.names ? P.units.map(u => { const ms = u.models.filter(m => m.on); if (!ms.length) return ''; const x = ms.reduce((a, m) => a + m.x, 0) / ms.length, y = Math.min(...ms.map(m => m.y - maxR(m)));
     return `<text x="${x}" y="${y - 0.35}" class="dp-name-t" fill="${SIDE[u.side].ink}">${esc(u.name.length > 22 ? u.name.slice(0, 21) + '…' : u.name)}</text>`; }).join('') : '';
@@ -177,7 +181,7 @@ function board() {
   const place = S.place ? `<rect x="0" y="0" width="${W}" height="${HT}" class="dp-placehint"/>` : '';
   return `<svg class="dp-svg" viewBox="${S.vb.join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L('Spielfeld 60 × 44 Zoll mit Reservebereich', 'Board 60 × 44 inches with reserve area'))}">
     <defs>${arrows}<clipPath id="dpclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
-    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${ovl}${eyes}${obj}<g clip-path="url(#dpclip)">${losFrom ? losSvg(losFrom) : ''}${deny}${rings}</g>${offArea}${models}${names}${pens}${roth}${rul}<line class="dp-pen dp-pv" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>${place}
+    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${ovl}${eyes}${obj}<g clip-path="url(#dpclip)">${losFrom ? losSvg(losFrom) : ''}${pauras}${deny}${eng}${rings}</g>${offArea}${models}${names}${pens}${roth}${rul}<line class="dp-pen dp-pv" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>${place}
     <rect x="0" y="0" width="${W}" height="${H}" class="dp-edge"/></svg>`;
 }
 
@@ -215,10 +219,11 @@ function draw() {
     </div>
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
-        ${[['ter', L('Gelände', 'Terrain')], ['obj', L('Missionsziele (3″)', 'Objectives (3″)')], ['names', L('Namen am Feld', 'Names on the board')], ['terr', L('Territory-Linie', 'Territory line')], ['centre', L('Centre Ground (3″ / 6″)', 'Centre ground (3″ / 6″)')], ['outf', L('Outflank (6″ vom Rand)', 'Outflank (6″ from the edges)')], ['resv', L('Reserven (8″ vom Rand)', 'Reserves (8″ from the edges)')], ['deny', L('Sperrzone 8″ um den Gegner', '8″ exclusion zone around the enemy')], ['move', L('Bewegung (M)', 'Movement (M)')], ['threat', L('Bedrohung (M + 12″ Angriff)', 'Threat (M + 12″ charge)')], ['aura', L('Aura', 'Aura')], ['los', L('Sichtlinie (vereinfacht)', 'Line of sight (simplified)')]].map(([k, l]) => `<label class="lb-chk dp-chk"><input type="checkbox" data-show="${k}"${P.show[k] ? ' checked' : ''}><span>${esc(l)}</span></label>${k === 'aura' ? `<span class="dp-aurab"><input type="number" class="dp-aura" data-aura min="1" max="24" value="${P.aura}" aria-label="${esc(L('Aura in Zoll', 'Aura in inches'))}">″</span>` : ''}`).join('')}
+        ${[['ter', L('Gelände', 'Terrain')], ['obj', L('Missionsziele (3″)', 'Objectives (3″)')], ['names', L('Namen am Feld', 'Names on the board')], ['terr', L('Territory-Linie', 'Territory line')], ['centre', L('Centre Ground (3″ / 6″)', 'Centre ground (3″ / 6″)')], ['outf', L('Outflank (6″ vom Rand)', 'Outflank (6″ from the edges)')], ['eng', L('Engagement Range (1″ um den Gegner)', 'Engagement range (1″ around the enemy)')], ['resv', L('Reserven (8″ vom Rand)', 'Reserves (8″ from the edges)')], ['deny', L('Sperrzone 8″ um den Gegner', '8″ exclusion zone around the enemy')], ['move', L('Bewegung (M)', 'Movement (M)')], ['threat', L('Bedrohung (M + 12″ Angriff)', 'Threat (M + 12″ charge)')], ['aura', L('Aura', 'Aura')], ['los', L('Sichtlinie (vereinfacht)', 'Line of sight (simplified)')]].map(([k, l]) => `<label class="lb-chk dp-chk"><input type="checkbox" data-show="${k}"${P.show[k] ? ' checked' : ''}><span>${esc(l)}</span></label>${k === 'aura' ? `<span class="dp-aurab"><input type="number" class="dp-aura" data-aura min="1" max="24" value="${P.aura}" aria-label="${esc(L('Aura in Zoll', 'Aura in inches'))}">″</span>` : ''}`).join('')}
         <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: Footprints und dichte Wände blockieren – steht ein Modell auf einem Footprint oder berührt ihn, blockieren dieser und seine Wände für dieses Modell nicht. Bei „Ganze Einheit“ zählt, was irgendein Modell der Einheit sieht, bei „Einzelnes Modell“ nur das ausgewählte; Footprints mit offenem Auge (👁) zählen als einer, durchgestrichenes Auge = getrennt. Ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: footprints and dense walls block – a model on or touching a footprint sees past it and its walls. “Whole unit” shows what any model of the unit sees, “single model” only the selected one; footprints with an open eye (👁) count as one, a crossed eye means separate. No heights.'))}</p></section>
       ${sel ? `<section class="dp-card dp-selc"><h3>${esc(sel.name)}</h3>
         ${(sel.wr || []).length ? `<span class="lbl">${esc(L('Waffenreichweiten', 'Weapon ranges'))}</span>${sel.wr.map(w => `<label class="lb-chk dp-chk"><input type="checkbox" data-wr="${esc(w[0])}"${(sel.wsel || []).includes(w[0]) ? ' checked' : ''}><span>${esc(w[0])} <b>${w[1]}″</b></span></label>`).join('')}` : `<p class="mute small">${esc(L('Keine Fernkampfwaffen.', 'No ranged weapons.'))}</p>`}
+        <label class="dp-uaura">${esc(L('Dauerhafte Aura', 'Permanent aura'))} <input type="number" data-uaura min="0" max="36" step="0.5" value="${+sel.aura || ''}" placeholder="–" aria-label="${esc(L('Dauerhafte Aura in Zoll', 'Permanent aura in inches'))}">″ <small class="mute">${esc(L('immer sichtbar, 0 = aus', 'always shown, 0 = off'))}</small></label>
         <div class="dp-offb"><button type="button" class="btn ghost sm" data-res="0">${esc(L('In Reserve', 'To reserves'))}</button><button type="button" class="btn ghost sm" data-res="1">${esc(L('In Transporter', 'Embark'))}</button></div></section>` : ''}
       <section class="dp-card">${tray('a')}${tray('b')}</section>
       <section class="dp-card"><h3>${esc(L('Speichern', 'Save'))}</h3><div class="dp-save"><button type="button" class="btn primary sm" data-save>${esc(PLAN ? L('Speichern', 'Save') : L('Am Konto speichern', 'Save to account'))}</button>${PLAN ? `<button type="button" class="btn ghost sm" data-saveas>${esc(L('Als neue speichern', 'Save as new'))}</button>` : ''}<button type="button" class="btn ghost sm" data-jpg>${esc(L('Als JPEG', 'As JPEG'))}</button><button type="button" class="btn ghost sm" data-new>${esc(L('Neu', 'New'))}</button></div>
@@ -239,11 +244,11 @@ function ctxMenu(e, u, m) {
   const it = (k, t) => `<button type="button" role="menuitem" data-cx="${k}">${esc(t)}</button>`; const hr = '<hr>';
   box.innerHTML = it('m', L('Modell kopieren', 'Copy model')) + it('u', L('Einheit kopieren', 'Copy unit')) + (u.models.length > 1 ? it('d', L('Modell entfernen', 'Remove model')) : '') + hr +
     it('r90', L('Um 90° drehen', 'Rotate 90°')) + it('r180', L('Um 180° drehen', 'Rotate 180°')) + hr +
-    it('ruler', L('Von hier messen', 'Measure from here')) + it('los', L('Sichtlinie von diesem Modell', 'Line of sight from this model')) + it('rings', L('Bewegung + Bedrohung zeigen', 'Show movement + threat')) + hr +
+    it('ruler', L('Von hier messen', 'Measure from here')) + it('los', L('Sichtlinie von diesem Modell', 'Line of sight from this model')) + it('rings', L('Bewegung + Bedrohung zeigen', 'Show movement + threat')) + it('aura', +u.aura ? L(`Dauerhafte Aura (${u.aura}″) ändern`, `Change permanent aura (${u.aura}″)`) : L('Dauerhafte Aura …', 'Permanent aura …')) + hr +
     it('res0', L('In Reserve', 'To reserves')) + it('res1', L('In Transporter', 'Embark')) + it('off', L('Zurück in die Ablage', 'Back to the tray')) + hr +
     it('base', L('Base / Hull ändern', 'Change base / hull')) + (u.models.length > 1 ? it('split', L('Einheit teilen', 'Split unit')) : '');
   box.style.left = Math.min(e.clientX, innerWidth - 230) + 'px'; box.style.top = Math.max(8, Math.min(e.clientY, innerHeight - 470)) + 'px'; document.body.appendChild(box);
-  box.addEventListener('click', ev => { const b = ev.target.closest('[data-cx]'); if (!b) return; closeCtx(); const k = b.dataset.cx;
+  box.addEventListener('click', async ev => { const b = ev.target.closest('[data-cx]'); if (!b) return; closeCtx(); const k = b.dataset.cx;
     if (k === 'm') { const c = { ...m, id: uid() }; const d = 2 * maxR(m) + .4; c.x = Math.min(W, m.x + d); u.models.push(c); S.sel = { u: u.uid, m: c.id }; }
     if (k === 'u') { const off = Math.max(...u.models.map(x => maxR(x))) * 2 + 1.5; const nu = { ...u, uid: uid(), wsel: [...(u.wsel || [])], models: u.models.map(x => ({ ...x, id: uid(), y: Math.min(HT, x.y + (x.on ? off : 0)) })) }; delete nu.split; delete nu.base;
       P.units.splice(P.units.indexOf(u) + 1, 0, nu); S.sel = { u: nu.uid, m: nu.models[0].id }; }
@@ -255,6 +260,8 @@ function ctxMenu(e, u, m) {
     if (k === 'res0' || k === 'res1') { placeOff(u.uid, k === 'res1' ? 1 : 0); keep(); return draw(); }
     if (k === 'off') { u.models.forEach(x => { x.on = false; }); S.sel = null; keep(); return draw(); }
     if (k === 'base') return editBases(u);
+    if (k === 'aura') { const v = await modal(L('Dauerhafte Aura', 'Permanent aura'), `<label>${esc(L('Reichweite in Zoll (0 = aus)', 'Range in inches (0 = off)'))}<input type="number" name="r" min="0" max="36" step="0.5" value="${+u.aura || 6}"></label><p class="mute small">${esc(L('Wird um jedes Modell der Einheit gezeichnet, gemessen ab der Base – auch wenn die Einheit nicht ausgewählt ist.', 'Drawn around every model of the unit, measured from the base – also when the unit is not selected.'))}</p>`, { submit: 'OK' });
+      if (!v) return; const r = Math.max(0, Math.min(36, +v.r || 0)); if (r) u.aura = r; else delete u.aura; keep(); return draw(); }
     if (k === 'split') return splitUnit(u);
     keep(); draw(); toast(k === 'm' ? L('Modell kopiert.', 'Model copied.') : k === 'u' ? L('Einheit kopiert.', 'Unit copied.') : L('Modell entfernt.', 'Model removed.')); });
   setTimeout(() => { document.addEventListener('pointerdown', ctxAway, true); addEventListener('scroll', closeCtx, { once: true, capture: true }); document.addEventListener('keydown', ctxEsc); }, 0);
@@ -648,6 +655,7 @@ function bind() {
     if (t.matches('[data-unitdrag]')) { S.unitDrag = t.checked; return; }
     if (t.matches('[data-show]')) { P.show[t.dataset.show] = t.checked; keep(); return redrawBoard(); }
     if (t.matches('[data-wr]')) { const u = P.units.find(x => x.uid === S.sel?.u); if (!u) return; u.wsel = (u.wsel || []).filter(x => x !== t.dataset.wr); if (t.checked) u.wsel.push(t.dataset.wr); keep(); return redrawBoard(); }
+    if (t.matches('[data-uaura]')) { const u = P.units.find(x => x.uid === S.sel?.u); if (!u) return; const v = Math.max(0, Math.min(36, +t.value || 0)); if (v) u.aura = v; else delete u.aura; keep(); return redrawBoard(); }
     if (t.matches('[data-share]')) return setShared(t.checked);
     if (t.matches('[data-aura]')) { P.aura = Math.max(1, Math.min(24, +t.value || 6)); keep(); return redrawBoard(); }
   };
