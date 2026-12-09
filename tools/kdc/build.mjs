@@ -126,7 +126,10 @@ const shapePts = (z) => { const sh = z.shape || {}; const ox = (z.position || {}
   return raw.map(p => ({ x: p.x + ox, y: p.y + oy })); };
 const layouts = all(K.terrainLayouts).filter(l => l.mission_matchup_id).map(l => {
   const pat = pats.get(l.deployment_pattern_id) || {}; let pieces = [];
-  try { pieces = K.resolveLayout(l, tpls).map(p => ({ t: p.piece_type === 'feature' ? 'f' : 'a', c: p.terrain_category || '', fl: p.floor || 0, v: pts(p.vertices, true), w: (p.walls || []).map(w => ({ p: pts(w.points, true), th: w.thickness || 0.5 })) })); } catch (e) { console.warn('layout', l.id, e.message); }
+  // a: the terrain area a piece belongs to (features are "<area>--feature-n"); g: areas linked into one terrain area (the eye icon in the event companion)
+  const grp = new Map((l.pieces || []).filter(p => p.link_group).map(p => [p.id, p.link_group]));
+  try { pieces = K.resolveLayout(l, tpls).map(p => { const a = String(p.id || '').split('--')[0];
+    return { t: p.piece_type === 'feature' ? 'f' : 'a', c: p.terrain_category || '', fl: p.floor || 0, v: pts(p.vertices, true), w: (p.walls || []).map(w => ({ p: pts(w.points, true), th: w.thickness || 0.5 })), a, ...(p.piece_type !== 'feature' && grp.has(p.id) ? { g: grp.get(p.id) } : {}) }; }); } catch (e) { console.warn('layout', l.id, e.message); }
   const objs = (l.pieces || []).filter(p => p.is_objective && p.objective).map(p => [r2(p.objective.position.x), r2(p.objective.position.y), p.objective_role || '']);
   return { id: l.id, name: l.name, mu: l.mission_matchup_id, v: l.variant, dp: pat.id || l.deployment_pattern_id, dpn: pat.name || '',
     zones: (pat.zones || []).map(z => ({ pl: z.player, n: z.name, p: pts(shapePts(z)) })), ter: (pat.territories || []).map(z => ({ pl: z.player, p: pts(shapePts(z)) })),
