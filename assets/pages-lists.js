@@ -1,0 +1,125 @@
+// Simple list builder on the current Munitorum Field Manual points (public.mfm_factions, read from the official online MFM).
+// Only points: pick a faction and detachment, add units in their sizes, wargear and enhancements; the costs follow the MFM
+// tiers ("your 1st to 2nd units cost …, your 3rd+ …"). Lists stay on this device; export as text (also loads into the
+// deployment planner).
+import { client, DEMO } from './db.js?v=202612091226';
+import { getLang } from './i18n.js?v=202612091226';
+import { esc, toast, confirmBox } from './core.js?v=202612091226';
+
+const L = (de, en) => getLang() === 'de' ? de : en;
+const KEY = 'monolith.lists.v1';
+const LIMITS = [500, 1000, 1500, 2000, 2500, 3000];
+const uid = () => Math.random().toString(36).slice(2, 9);
+const small = new Set(['of', 'the', 'and', 'with', 'in', 'on', 'a', 'to', 'for']);
+const title = s => String(s || '').toLowerCase().replace(/(^|[\s(\-/])([a-z’'])/g, (m, a, b) => a + b.toUpperCase()).split(' ').map((w, i) => i && small.has(w.toLowerCase()) ? w.toLowerCase() : w).join(' ');
+
+let el0 = null, FACS = null, DATA = {}, S = { q: '' };
+let ST = load();
+function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && Array.isArray(v.lists)) return v; } catch {} return { lists: [], cur: null }; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch {} };
+const cur = () => ST.lists.find(l => l.id === ST.cur) || null;
+
+async function facs() {
+  if (FACS) return FACS; const c = await client();
+  const { data, error } = await c.from('mfm_factions').select('slug,name,version,fetched_at').order('name'); if (error) throw error; FACS = data || []; return FACS;
+}
+async function fac(slug) {
+  if (DATA[slug]) return DATA[slug]; const c = await client();
+  const { data, error } = await c.from('mfm_factions').select('data').eq('slug', slug).maybeSingle(); if (error) throw error; DATA[slug] = data ? data.data : null; return DATA[slug];
+}
+
+// ---------- costs
+const unitDef = (F, n) => (F && F.units || []).find(u => u.n === n);
+function tierFor(def, k) { const ts = def.tiers || []; return ts.find(t => k >= t.from && (t.to == null || k <= t.to)) || ts[ts.length - 1]; }
+function sizesOf(def) { const t = (def.tiers || [])[0]; return t ? t.sizes.map(s => s[0]) : [1]; }
+function priceOf(F, l) {
+  const seen = {}; let total = 0; const rows = [];
+  for (const u of l.units) {
+    const def = unitDef(F, u.n); seen[u.n] = (seen[u.n] || 0) + 1; const k = seen[u.n];
+    let p = 0, note = '';
+    if (def) { const t = tierFor(def, k); const s = t && (t.sizes.find(x => x[0] === u.size) || t.sizes[0]); p = s ? s[1] : 0; if (t && (t.from > 1 || t.to != null) && (def.tiers || []).length > 1) note = t.from > 1 ? L(`${k}. Einheit`, `unit no. ${k}`) : '';
+      for (const [w, c] of Object.entries(u.wg || {})) { const g = (def.wargear || []).find(x => x[0] === w); if (g) p += g[1] * c; } }
+    const det = (F && F.detachments || []).find(d => d.n === l.det); const e = det && u.enh ? det.enh.find(x => x[0] === u.enh) : null; if (e) p += e[1];
+    rows.push({ u, def, p, note, k }); total += p;
+  }
+  return { rows, total };
+}
+
+// ---------- page
+export async function lists(el) {
+  el0 = el; el.innerHTML = head() + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
+  if (DEMO) { el.innerHTML = head() + `<p class="mute">${esc(L('In der Demo gibt es keine MFM-Daten.', 'No MFM data in the demo.'))}</p>`; return; }
+  try { await facs(); } catch (e) { el.innerHTML = head() + `<p class="err">${esc(e.message)}</p>`; return; }
+  if (!FACS.length) { el.innerHTML = head() + `<p class="mute">${esc(L('Noch keine MFM-Daten geladen.', 'No MFM data loaded yet.'))}</p>`; return; }
+  if (!cur() && ST.lists.length) ST.cur = ST.lists[0].id;
+  const l = cur(); if (l && l.fac) { try { await fac(l.fac); } catch (_) {} }
+  draw();
+}
+const head = () => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${esc(L('Listen (MFM)', 'Lists (MFM)'))}</p>`;
+function draw() {
+  const l = cur(); const v = FACS[0] ? FACS[0].version : '';
+  const top = `<div class="ls-top"><select data-pick aria-label="${esc(L('Liste', 'List'))}">${ST.lists.map(x => `<option value="${x.id}"${x.id === ST.cur ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}${ST.lists.length ? '' : `<option>${esc(L('– keine Liste –', '– no list –'))}</option>`}</select>
+    <button type="button" class="btn primary sm" data-new>+ ${esc(L('Neue Liste', 'New list'))}</button>${l ? `<button type="button" class="btn ghost sm" data-dup>${esc(L('Kopieren', 'Duplicate'))}</button><button type="button" class="btn ghost sm" data-del>${esc(L('Löschen', 'Delete'))}</button>` : ''}
+    <span class="mute small">MFM v${esc(v)} · ${esc(L('Punkte aus dem offiziellen Munitorum Field Manual', 'points from the official Munitorum Field Manual'))}</span></div>`;
+  if (!l) { el0.innerHTML = head() + top + `<p class="mute">${esc(L('Lege eine Liste an, um loszulegen.', 'Create a list to start.'))}</p>`; return bind(); }
+  const F = l.fac ? DATA[l.fac] : null; const { rows, total } = priceOf(F, l);
+  const det = F ? (F.detachments || []).find(d => d.n === l.det) : null;
+  const over = total > l.limit; const enhUsed = {}; rows.forEach(r => { if (r.u.enh) enhUsed[r.u.enh] = (enhUsed[r.u.enh] || 0) + 1; });
+  const warn = [over ? L(`${total - l.limit} Punkte über dem Limit.`, `${total - l.limit} points over the limit.`) : '', ...Object.entries(enhUsed).filter(([, c]) => c > 1).map(([e]) => L(`Enhancement „${e}“ ist mehrfach vergeben.`, `Enhancement “${e}” is used more than once.`))].filter(Boolean);
+  const cat = F ? (F.units || []).filter(u => !S.q || u.n.toLowerCase().includes(S.q.toLowerCase())).map(u => { const k = l.units.filter(x => x.n === u.n).length + 1; const t = tierFor(u, k);
+    return `<li><div class="ls-cn"><b>${esc(title(u.n))}</b>${u.ch ? `<span class="ls-ch">${esc(u.ch)}</span>` : ''}${(u.tiers || []).length > 1 ? `<small class="mute">${esc((u.tiers || []).map(t2 => `${t2.from}${t2.to == null ? '+' : t2.to > t2.from ? '–' + t2.to : ''}: ${t2.sizes.map(s => s[1]).join('/')}`).join(' · '))}</small>` : ''}</div>
+      <span class="ls-add">${(t ? t.sizes : []).map(s => `<button type="button" class="btn ghost sm" data-add="${esc(u.n)}" data-size="${s[0]}" title="${esc(L('Hinzufügen', 'Add'))}">${s[0]} × · ${s[1]}</button>`).join('')}</span></li>`; }).join('') : '';
+  el0.innerHTML = head() + top + `<div class="ls">
+    <div class="ls-bar"><input data-name value="${esc(l.name)}" maxlength="80" aria-label="${esc(L('Name', 'Name'))}">
+      <label>${esc(L('Fraktion', 'Faction'))}<select data-fac><option value="">–</option>${FACS.map(f => `<option value="${f.slug}"${f.slug === l.fac ? ' selected' : ''}>${esc(title(f.name))}</option>`).join('')}</select></label>
+      <label>${esc(L('Detachment', 'Detachment'))}<select data-det><option value="">–</option>${F ? (F.detachments || []).map(d => `<option${d.n === l.det ? ' selected' : ''} value="${esc(d.n)}">${esc(title(d.n))} (${d.dp} DP · ${esc(d.disp.map(title).join(', '))})</option>`).join('') : ''}</select></label>
+      <label>${esc(L('Größe', 'Size'))}<select data-limit>${LIMITS.map(x => `<option${x === l.limit ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+      <div class="ls-total${over ? ' over' : ''}"><b>${total}</b> / ${l.limit} ${esc(L('Pkt', 'pts'))}</div></div>
+    ${warn.length ? `<p class="dp-warn small">${warn.map(esc).join('<br>')}</p>` : ''}
+    <div class="ls-grid"><section class="dp-card"><h3>${esc(L('Armeeliste', 'Army list'))} <small class="mute">${l.units.length} ${esc(L('Einheiten', 'units'))}</small></h3>
+      ${rows.length ? `<ul class="ls-list">${rows.map(r => listRow(l, r, det)).join('')}</ul>` : `<p class="mute small">${esc(F ? L('Rechts Einheiten hinzufügen.', 'Add units from the right.') : L('Zuerst eine Fraktion wählen.', 'Choose a faction first.'))}</p>`}
+      <div class="ls-exp"><button type="button" class="btn ghost sm" data-copy>${esc(L('Als Text kopieren', 'Copy as text'))}</button><small class="mute">${esc(L('Format wie die GW-App – lässt sich so auch im Deployment-Planer unter „Liste laden“ einfügen.', 'Same format as the GW app – can be pasted into the deployment planner (“Load list”).'))}</small></div></section>
+    <section class="dp-card"><h3>${esc(L('Einheiten', 'Units'))}</h3>${F ? `<input type="search" data-q value="${esc(S.q)}" placeholder="${esc(L('Suchen …', 'Search …'))}" class="ls-q"><ul class="ls-cat">${cat}</ul>` : `<p class="mute small">${esc(L('Fraktion wählen.', 'Choose a faction.'))}</p>`}</section></div></div>`;
+  bind();
+}
+function listRow(l, r, det) {
+  const u = r.u, def = r.def; const sizes = def ? sizesOf(def) : [u.size];
+  const wg = def && def.wargear ? def.wargear.map(([w, p]) => `<span class="ls-wg">${esc(w)} (${p}) <button type="button" class="icon xs" data-wg="${u.uid}" data-w="${esc(w)}" data-d="-1" aria-label="−">−</button><b>${(u.wg || {})[w] || 0}</b><button type="button" class="icon xs" data-wg="${u.uid}" data-w="${esc(w)}" data-d="1" aria-label="+">+</button></span>`).join('') : '';
+  const enh = det && det.enh.length ? `<select data-enh="${u.uid}" aria-label="Enhancement"><option value="">${esc(L('Enhancement –', 'Enhancement –'))}</option>${det.enh.map(([e, p]) => `<option value="${esc(e)}"${u.enh === e ? ' selected' : ''}>${esc(e)} (${p})</option>`).join('')}</select>` : '';
+  return `<li><div class="ls-lr"><b>${esc(title(u.n))}</b>${sizes.length > 1 ? `<select data-size2="${u.uid}">${sizes.map(s => `<option${s === u.size ? ' selected' : ''} value="${s}">${s} ${esc(L('Modelle', 'models'))}</option>`).join('')}</select>` : `<small class="mute">${u.size} ${esc(u.size === 1 ? L('Modell', 'model') : L('Modelle', 'models'))}</small>`}
+    <span class="ls-p">${r.p}${r.note ? ` <small class="mute">(${esc(r.note)})</small>` : ''}</span><span class="ls-ua"><button type="button" class="icon xs" data-cp="${u.uid}" title="${esc(L('Kopieren', 'Duplicate'))}" aria-label="${esc(L('Kopieren', 'Duplicate'))}">⧉</button><button type="button" class="icon xs" data-rm="${u.uid}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></span></div>
+    ${wg || enh ? `<div class="ls-opt">${wg}${enh}</div>` : ''}${!def ? `<small class="dp-bad">${esc(L('Nicht mehr im MFM', 'No longer in the MFM'))}</small>` : ''}</li>`;
+}
+function textOf(l) {
+  const F = DATA[l.fac]; const { rows, total } = priceOf(F, l); const f = FACS.find(x => x.slug === l.fac);
+  const size = l.limit <= 1000 ? 'Incursion' : l.limit <= 2000 ? 'Strike Force' : 'Onslaught';
+  return [`${l.name} (${total} Points)`, '', f ? title(f.name) : '', l.det ? title(l.det) : '', `${size} (${l.limit} Points)`, '',
+    ...rows.map(r => [`${title(r.u.n)} (${r.p} Points)`, `  • ${r.u.size}x ${title(r.u.n)}`, ...Object.entries(r.u.wg || {}).filter(([, c]) => c > 0).map(([w, c]) => `    ◦ ${c}x ${w}`), ...(r.u.enh ? [`  • Enhancement: ${r.u.enh}`] : []), ''].join('\n')),
+    `MFM v${f ? f.version : ''}`].join('\n');
+}
+function bind() {
+  el0.onclick = async e => {
+    const q = s => e.target.closest(s); const l = cur();
+    if (q('[data-new]')) { const n = { id: uid(), name: L('Neue Liste', 'New list'), fac: l ? l.fac : '', det: '', limit: 2000, units: [] }; ST.lists.unshift(n); ST.cur = n.id; save(); return draw(); }
+    if (q('[data-dup]') && l) { const n = JSON.parse(JSON.stringify(l)); n.id = uid(); n.name = l.name + ' (2)'; n.units.forEach(u => { u.uid = uid(); }); ST.lists.unshift(n); ST.cur = n.id; save(); return draw(); }
+    if (q('[data-del]') && l) { if (!await confirmBox(L(`„${l.name}“ löschen?`, `Delete “${l.name}”?`))) return; ST.lists = ST.lists.filter(x => x !== l); ST.cur = ST.lists[0] ? ST.lists[0].id : null; save(); return draw(); }
+    if (!l) return;
+    if (q('[data-add]')) { const b = q('[data-add]'); l.units.push({ uid: uid(), n: b.dataset.add, size: +b.dataset.size, wg: {}, enh: '' }); save(); return draw(); }
+    if (q('[data-rm]')) { l.units = l.units.filter(u => u.uid !== q('[data-rm]').dataset.rm); save(); return draw(); }
+    if (q('[data-cp]')) { const i = l.units.findIndex(u => u.uid === q('[data-cp]').dataset.cp); if (i >= 0) { const c = JSON.parse(JSON.stringify(l.units[i])); c.uid = uid(); c.enh = ''; l.units.splice(i + 1, 0, c); save(); } return draw(); }
+    if (q('[data-wg]')) { const b = q('[data-wg]'); const u = l.units.find(x => x.uid === b.dataset.wg); if (!u) return; u.wg = u.wg || {}; u.wg[b.dataset.w] = Math.max(0, Math.min(20, (u.wg[b.dataset.w] || 0) + +b.dataset.d)); save(); return draw(); }
+    if (q('[data-copy]')) { const t = textOf(l); try { await navigator.clipboard.writeText(t); toast(L('Liste kopiert.', 'List copied.')); } catch { toast(L('Kopieren nicht möglich.', 'Copy failed.'), true); } return; }
+  };
+  el0.onchange = async e => {
+    const t = e.target; const l = cur();
+    if (t.matches('[data-pick]')) { ST.cur = t.value; save(); const n = cur(); if (n && n.fac) await fac(n.fac); return draw(); }
+    if (!l) return;
+    if (t.matches('[data-name]')) { l.name = t.value.trim() || l.name; save(); return draw(); }
+    if (t.matches('[data-fac]')) { if (l.units.length && t.value !== l.fac && !await confirmBox(L('Fraktion wechseln? Die Einheiten werden entfernt.', 'Change faction? The units are removed.'))) { t.value = l.fac; return; } if (t.value !== l.fac) { l.units = []; l.det = ''; } l.fac = t.value; if (l.fac) await fac(l.fac); save(); return draw(); }
+    if (t.matches('[data-det]')) { l.det = t.value; l.units.forEach(u => { u.enh = ''; }); save(); return draw(); }
+    if (t.matches('[data-limit]')) { l.limit = +t.value; save(); return draw(); }
+    if (t.matches('[data-size2]')) { const u = l.units.find(x => x.uid === t.dataset.size2); if (u) u.size = +t.value; save(); return draw(); }
+    if (t.matches('[data-enh]')) { const u = l.units.find(x => x.uid === t.dataset.enh); if (u) u.enh = t.value; save(); return draw(); }
+  };
+  el0.oninput = e => { if (e.target.matches('[data-q]')) { S.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = el0.querySelector('[data-q]'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch {} } } };
+}

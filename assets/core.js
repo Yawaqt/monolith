@@ -1,6 +1,6 @@
 // Shared state and UI helpers.
-import { db, TABLES } from './db.js?v=202612091213';
-import { t } from './i18n.js?v=202612091213';
+import { db, TABLES } from './db.js?v=202612091226';
+import { t } from './i18n.js?v=202612091226';
 
 export const state = { session: null, me: null, data: {}, loadedAt: 0, render: () => {} };
 const RANK = { anon: 0, guest: 1, team: 2, honorary: 2, captain: 3, admin: 4 };
@@ -17,6 +17,7 @@ export const APPS = [
   { key: 'missions', href: '#/missions', icon: 'lab', title: 'app_missions', desc: 'missions_desc', min: 'tracker' },
   { key: 'pairtrain', href: '#/pairtrain', icon: 'lab', title: 'app_pairtrain', desc: 'pairtrain_desc', min: 'admin', test: true },
   { key: 'listbuilder', href: '#/listbuilder', icon: 'lab', title: 'app_listbuilder', desc: 'listbuilder_desc', min: 'admin', test: true },
+  { key: 'lists', href: '#/lists', icon: 'list', title: 'app_lists', desc: 'lists_desc', min: 'team' },
   { key: 'deploy', href: '#/deploy', icon: 'lab', title: 'app_deploy', desc: 'deploy_desc', min: 'admin', test: true },
 ];
 export const appDef = k => APPS.find(a => a.key === k) || { key: k, min: 'admin' };

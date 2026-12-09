@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091213';
-import { db, DEMO } from './db.js?v=202612091213';
-import { getLang } from './i18n.js?v=202612091213';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091213';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091213';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091226';
+import { db, DEMO } from './db.js?v=202612091226';
+import { getLang } from './i18n.js?v=202612091226';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091226';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091226';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
