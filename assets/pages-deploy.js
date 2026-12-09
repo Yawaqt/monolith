@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090932';
-import { db, DEMO } from './db.js?v=202612090932';
-import { getLang } from './i18n.js?v=202612090932';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090932';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090932';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090939';
+import { db, DEMO } from './db.js?v=202612090939';
+import { getLang } from './i18n.js?v=202612090939';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090939';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090939';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -96,15 +96,19 @@ function shapeSvg(m, attrs) {
 }
 const poly = (p, a) => `<polygon points="${p.map(x => x.join(',')).join(' ')}" ${a}/>`;
 // simplified line of sight: terrain footprints and dense walls block and cast their shadow away from the observer.
-// A footprint the observer stands on (centre of its base inside) does not block that observer's view.
+// A model standing on a footprint (any part of its base on it) sees out of it: that footprint and the walls on it do not block it.
 const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+const baseOn = (m, p) => { if (inPoly(m.x, m.y, p)) return true;
+  for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, dx = Math.cos(a), dy = Math.sin(a), r = edge(m, dx, dy) * .98; if (inPoly(m.x + dx * r, m.y + dy * r, p)) return true; } return false; };
 function shadows(o) {
   const lay = layout(); if (!lay) return ''; const far = 200; const q = [];
   const cast = (A, B) => { const pa = [A[0] + (A[0] - o.x) * far, A[1] + (A[1] - o.y) * far], pb = [B[0] + (B[0] - o.x) * far, B[1] + (B[1] - o.y) * far]; q.push(poly([A, B, pb, pa], '')); };
+  const on = lay.pieces.filter(pc => pc.t === 'a' && baseOn(o, pc.v));
+  const onIt = w => on.some(a => { const n = w.p.filter(([x, y]) => inPoly(x, y, a.v)).length; return n * 2 >= w.p.length || inPoly((w.p[0][0] + w.p[w.p.length - 1][0]) / 2, (w.p[0][1] + w.p[w.p.length - 1][1]) / 2, a.v); });
   for (const pc of lay.pieces) {
-    if (pc.t === 'a') { if (inPoly(o.x, o.y, pc.v)) continue; for (let i = 0; i < pc.v.length; i++) cast(pc.v[i], pc.v[(i + 1) % pc.v.length]); continue; }
+    if (pc.t === 'a') { if (on.includes(pc)) continue; for (let i = 0; i < pc.v.length; i++) cast(pc.v[i], pc.v[(i + 1) % pc.v.length]); continue; }
     if (pc.c !== 'dense') continue;
-    for (const w of pc.w) for (let i = 0; i < w.p.length - 1; i++) cast(w.p[i], w.p[i + 1]);
+    for (const w of pc.w) { if (onIt(w)) continue; for (let i = 0; i < w.p.length - 1; i++) cast(w.p[i], w.p[i + 1]); }
   }
   return `<g class="dp-los" opacity=".42" fill="#0e1012">${q.join('')}</g>`;
 }
@@ -185,7 +189,7 @@ function draw() {
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
         ${[['ter', L('Gelände', 'Terrain')], ['obj', L('Missionsziele (3″)', 'Objectives (3″)')], ['names', L('Namen am Feld', 'Names on the board')], ['deny', L('Sperrzone 8″ um den Gegner', '8″ exclusion zone around the enemy')], ['move', L('Bewegung (M)', 'Movement (M)')], ['threat', L('Bedrohung (M + 12″ Angriff)', 'Threat (M + 12″ charge)')], ['aura', L('Aura', 'Aura')], ['los', L('Sichtlinie (vereinfacht)', 'Line of sight (simplified)')]].map(([k, l]) => `<label class="lb-chk dp-chk"><input type="checkbox" data-show="${k}"${P.show[k] ? ' checked' : ''}><span>${esc(l)}</span></label>${k === 'aura' ? `<span class="dp-aurab"><input type="number" class="dp-aura" data-aura min="1" max="24" value="${P.aura}" aria-label="${esc(L('Aura in Zoll', 'Aura in inches'))}">″</span>` : ''}`).join('')}
-        <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: Footprints und dichte Wände blockieren – außer dem Footprint, auf dem das Modell steht. Ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: footprints and dense walls block – except the footprint the model stands on. No heights.'))}</p></section>
+        <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: Footprints und dichte Wände blockieren – steht das Modell (auch nur teilweise) auf einem Footprint, blockieren dieser und seine Wände nicht. Ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: footprints and dense walls block – a model standing (even partly) on a footprint sees past that footprint and its walls. No heights.'))}</p></section>
       ${sel ? `<section class="dp-card dp-selc"><h3>${esc(sel.name)}</h3>
         ${(sel.wr || []).length ? `<span class="lbl">${esc(L('Waffenreichweiten', 'Weapon ranges'))}</span>${sel.wr.map(w => `<label class="lb-chk dp-chk"><input type="checkbox" data-wr="${esc(w[0])}"${(sel.wsel || []).includes(w[0]) ? ' checked' : ''}><span>${esc(w[0])} <b>${w[1]}″</b></span></label>`).join('')}` : `<p class="mute small">${esc(L('Keine Fernkampfwaffen.', 'No ranged weapons.'))}</p>`}
         <div class="dp-offb"><button type="button" class="btn ghost sm" data-res="0">${esc(L('In Reserve', 'To reserves'))}</button><button type="button" class="btn ghost sm" data-res="1">${esc(L('In Transporter', 'Embark'))}</button></div></section>` : ''}
