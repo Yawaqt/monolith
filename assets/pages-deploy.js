@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091001';
-import { db, DEMO } from './db.js?v=202612091001';
-import { getLang } from './i18n.js?v=202612091001';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091001';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091001';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091004';
+import { db, DEMO } from './db.js?v=202612091004';
+import { getLang } from './i18n.js?v=202612091004';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091004';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091004';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -31,22 +31,26 @@ const marksHere = () => (P.marks || []).filter(k => (k.r || 0) === P.step);
 let PLANS = null; // saved plans of this account (list for the save panel)
 let el0 = null;
 
-const fresh = () => ({ name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [], steps: [], step: 0, marks: [],
+const fresh = () => ({ sv: 2, name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [], steps: [], step: 0, marks: [],
   show: { obj: true, ter: true, move: true, threat: false, aura: false, los: false, deny: false, names: true }, aura: 6 });
 
 export async function deploy(el) {
   el0 = el; el.innerHTML = head() + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
   try { MH = await json('assets/data/kdc/hulls-manual.json'); } catch (_) { MH = {}; }
   try { D = await json('assets/data/kdc/deploy.json'); } catch (e) { el.innerHTML = head() + `<p class="err">${esc(e.message)}</p>`; return; }
-  if (!P) { try { P = JSON.parse(localStorage.getItem('monolith.deploy.v1')) || fresh(); } catch { P = fresh(); } P = { ...fresh(), ...P, show: { ...fresh().show, ...(P.show || {}) } }; PLAN = P._plan || null; }
+  if (!P) { try { P = JSON.parse(localStorage.getItem('monolith.deploy.v1')) || fresh(); } catch { P = fresh(); } P = { ...fresh(), sv: P.sv, ...P, show: { ...fresh().show, ...(P.show || {}) } }; migrate(P); PLAN = P._plan || null; }
   S.vb = S.vb || FIT.slice();
   draw();
 }
 const head = () => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${esc(L('Deployment-Planer', 'Deployment planner'))}</p>`;
-// fixed rounds: 0 = deployment, 1–5 = battle rounds; whatever is moved is stored in the round that is selected
-const RN = i => i ? L(`Runde ${i}`, `Round ${i}`) : L('Aufstellung', 'Deployment');
-function rounds() { if (!Array.isArray(P.steps)) P.steps = []; P.steps = P.steps.slice(0, 6).map(x => x && x.pos ? { pos: x.pos } : null); while (P.steps.length < 6) P.steps.push(null); if (!(P.step >= 0 && P.step < 6)) P.step = 0; }
-const keep = () => { try { if (P && P.steps && P.steps.length === 6 && !S.playing && !anim) P.steps[P.step] = snap(); } catch {} try { localStorage.setItem('monolith.deploy.v1', JSON.stringify({ ...P, _plan: PLAN })); } catch {} };
+// fixed phases: 0 = deployment, 1 = scout moves, 2–6 = battle rounds 1–5; whatever is moved is stored in the phase that is selected
+const NS = 7;
+const RN = i => i === 0 ? L('Aufstellung', 'Deployment') : i === 1 ? L('Scout-Phase', 'Scout moves') : L(`Runde ${i - 1}`, `Round ${i - 1}`);
+// plans saved before the scout phase existed (6 steps: deployment + rounds): the rounds move up by one, marks too
+function migrate(p) { if (!p || p.sv === 2) return p; if (Array.isArray(p.steps) && p.steps.length) p.steps = [p.steps[0] || null, null, ...p.steps.slice(1)];
+  if (p.step >= 1) p.step += 1; for (const k of p.marks || []) if ((k.r || 0) >= 1) k.r += 1; p.sv = 2; return p; }
+function rounds() { migrate(P); if (!Array.isArray(P.steps)) P.steps = []; P.steps = P.steps.slice(0, NS).map(x => x && x.pos ? { pos: x.pos } : null); while (P.steps.length < NS) P.steps.push(null); if (!(P.step >= 0 && P.step < NS)) P.step = 0; }
+const keep = () => { try { if (P && P.steps && P.steps.length === NS && !S.playing && !anim) P.steps[P.step] = snap(); } catch {} try { localStorage.setItem('monolith.deploy.v1', JSON.stringify({ ...P, _plan: PLAN })); } catch {} };
 
 // ---------- layout of the current matchup
 const matchup = () => { const a = slug(P.me), b = slug(P.opp); return D.matchups.find(m => (slug(m.a) === a && slug(m.b) === b) || (slug(m.a) === b && slug(m.b) === a)); };
@@ -324,7 +328,7 @@ async function play() {
   S.playing = false; keep(); draw();
 }
 async function goRound(i) {
-  if (S.playing || i < 0 || i > 5) return; let src = P.steps[i];
+  if (S.playing || i < 0 || i >= NS) return; let src = P.steps[i];
   if (!src) for (let k = i - 1; k >= 0 && !src; k--) src = P.steps[k]; // empty round: start from the last stored one
   P.step = i; markStep(); if (src) await animateTo(src, 500); P.steps[i] = snap(); keep(); draw();
 }
@@ -332,10 +336,10 @@ function markStep() { el0.querySelectorAll('[data-step]').forEach(b => b.setAttr
 function stepsHtml() {
   rounds(); const n = P.steps.filter(Boolean).length;
   return `<div class="dp-steps"><span class="lbl">${esc(L('Runde', 'Round'))}</span>
-    <div class="dp-steps-l">${P.steps.map((x, i) => `<button type="button" class="dp-step${x ? ' has' : ''}" data-step="${i}" aria-pressed="${P.step === i}" title="${esc(RN(i))}">${i ? i : esc(L('Aufst.', 'Depl.'))}</button>`).join('')}</div>
+    <div class="dp-steps-l">${P.steps.map((x, i) => `<button type="button" class="dp-step${x ? ' has' : ''}" data-step="${i}" aria-pressed="${P.step === i}" title="${esc(RN(i))}">${i === 0 ? esc(L('Aufst.', 'Depl.')) : i === 1 ? 'Scout' : i - 1}</button>`).join('')}</div>
     <div class="dp-steps-a">${n > 1 ? `<button type="button" class="btn ${S.playing ? 'primary' : 'ghost'} sm" data-stplay>${esc(S.playing ? L('■ Stopp', '■ Stop') : L('▶ Abspielen', '▶ Play'))}</button>` : ''}
-      ${P.step > 0 && P.steps[P.step] ? `<button type="button" class="btn ghost sm" data-stdel>${esc(L('Runde leeren', 'Clear round'))}</button>` : ''}</div>
-    <p class="mute small dp-steps-h">${esc(L(`${RN(P.step)}: Bewegungen werden in dieser Runde gespeichert. Eine leere Runde übernimmt den Stand der Runde davor.`, `${RN(P.step)}: moves are stored in this round. An empty round starts from the round before.`))}</p></div>`;
+      ${P.step > 0 && P.steps[P.step] ? `<button type="button" class="btn ghost sm" data-stdel>${esc(L(`${RN(P.step)} leeren`, `Clear ${RN(P.step).toLowerCase()}`))}</button>` : ''}</div>
+    <p class="mute small dp-steps-h">${esc(L(`${RN(P.step)}: Bewegungen werden hier gespeichert. Eine leere Phase übernimmt den Stand davor.`, `${RN(P.step)}: moves are stored here. An empty phase starts from the one before.`))}</p></div>`;
 }
 
 // ---------- own bases / hulls: Frame models measure to their hull, which 40kdc often lacks → enter it by hand; remembered per model name
@@ -471,7 +475,7 @@ function plansHtml() {
   return `<div class="dp-plans">${[...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([k, rs]) => `<div class="dp-pg"><span class="lbl">${esc(k)} <small class="mute">${rs.length}</small></span>
     <ul>${rs.map(r => `<li class="${PLAN && PLAN.id === r.id ? 'cur' : ''}"><button type="button" class="dp-pl" data-load="${r.id}"><b>${esc(r.name)}</b><small>${esc([r.data && r.data.opp_army ? 'vs ' + r.data.opp_army : '', r.data ? `${r.data.me || ''} vs ${r.data.opp || ''} · ${'ABC'[(r.data.v || 1) - 1]}` : '', fmtDate(String(r.updated_at).slice(0, 10))].filter(Boolean).join(' · '))}</small></button><button type="button" class="icon xs" data-pdel="${r.id}" aria-label="${esc(L('Löschen', 'Delete'))}">🗑</button></li>`).join('')}</ul></div>`).join('')}</div>`;
 }
-async function loadPlan(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r) return; P = { ...fresh(), ...r.data }; P.show = { ...fresh().show, ...(r.data.show || {}) }; PLAN = { id: r.id, name: r.name }; S.sel = null; S.ruler = []; keep(); draw(); }
+async function loadPlan(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r) return; P = { ...fresh(), sv: r.data.sv, ...r.data }; migrate(P); P.show = { ...fresh().show, ...(r.data.show || {}) }; PLAN = { id: r.id, name: r.name }; S.sel = null; S.ruler = []; keep(); draw(); }
 async function delPlan(id) { const r = (PLANS || []).find(x => +x.id === +id); if (!r || !await confirmBox(L(`„${r.name}“ löschen?`, `Delete “${r.name}”?`))) return;
   try { await db.remove('dp_plans', { id: r.id }); if (PLAN && PLAN.id === r.id) PLAN = null; PLANS = PLANS.filter(x => x.id !== r.id); toast(L('Gelöscht.', 'Deleted.')); } catch (e) { toast(e.message, true); } draw(); }
 
