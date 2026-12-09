@@ -1,11 +1,11 @@
 // Public pages: visible to everyone, built only from the safe public data.
-import { t, getLang } from './i18n.js?v=202612082326';
-import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202612082326';
-import { newsCard, md, showGalleryFor } from './pages-news.js?v=202612082326';
-import { typeLabel, pct } from './data.js?v=202612082326';
-import { appsCards } from './pages-team.js?v=202612082326';
-import { liveTrackers } from './pages-bcplive.js?v=202612082326';
-import { CONFIG } from './config.js?v=202612082326';
+import { t, getLang } from './i18n.js?v=202612090914';
+import { state, can, esc, fmtDate, empty, safeImg, evRange, evKind } from './core.js?v=202612090914';
+import { newsCard, md, showGalleryFor } from './pages-news.js?v=202612090914';
+import { typeLabel, pct } from './data.js?v=202612090914';
+import { appsCards } from './pages-team.js?v=202612090914';
+import { liveTrackers } from './pages-bcplive.js?v=202612090914';
+import { CONFIG } from './config.js?v=202612090914';
 const IG_ICON = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>';
 
 const PUB = () => state.pub || { players: [], results: [], events: [] };

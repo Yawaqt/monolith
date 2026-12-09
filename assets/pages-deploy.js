@@ -1,11 +1,11 @@
 // Deployment planner (admins, in test): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612082326';
-import { db, DEMO } from './db.js?v=202612082326';
-import { getLang } from './i18n.js?v=202612082326';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612082326';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612082326';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090914';
+import { db, DEMO } from './db.js?v=202612090914';
+import { getLang } from './i18n.js?v=202612090914';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090914';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090914';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -306,11 +306,13 @@ async function editBases(u) {
 // ---------- units from 40kdc datasheets
 const mOf = ds => { const v = parseInt(String((ds.m && ds.m[0] && ds.m[0][1]) || '6'), 10); return isNaN(v) ? 0 : v; };
 function unitFrom(ds, size, side, fac) {
-  const types = (ds.mb && ds.mb.length ? ds.mb : [[ds.n, 1, 1, 'r', 32, 32, null]]).map(t => ({ n: t[0], min: t[1], max: t[2], sh: t[3], w: t[4], l: t[5], hull: t[6] }));
+  // unknown base ('?') or a hull that 40kdc names but does not have: a 40 mm placeholder (Frame units then ask for the hull size)
+  const types = (ds.mb && ds.mb.length ? ds.mb : [[ds.n, 1, 1, 'r', 32, 32, null]]).map(t => ({ n: t[0], min: t[1], max: t[2], sh: t[3], w: t[4], l: t[5], hull: t[6] }))
+    .map(t => t.sh === '?' || (t.sh === 'h' && !D.hulls[t.hull]) || ((t.sh === 'r' || t.sh === 'o') && !t.w) ? { ...t, sh: 'r', w: 40, l: 40 } : t);
   // models per type for the chosen unit size: every type its minimum, the rest goes to the type that can take the most
   const want = Math.max(size || types.reduce((a, t) => a + t.min, 0), types.reduce((a, t) => a + t.min, 0)); const cnt = types.map(t => t.min); let left = want - cnt.reduce((a, b) => a + b, 0);
   for (const i of types.map((t, i) => i).sort((a, b) => (types[b].max - types[b].min) - (types[a].max - types[a].min))) { const add = Math.min(left, types[i].max - cnt[i]); cnt[i] += add; left -= add; }
-  const models = []; types.forEach((t, i) => { for (let k = 0; k < cnt[i]; k++) models.push({ id: uid(), n: t.n, sh: t.sh === '?' ? 'r' : t.sh, w: t.sh === '?' ? 40 : t.w, l: t.sh === '?' ? 40 : t.l, hull: t.hull, x: 0, y: 0, rot: 0, on: false }); });
+  const models = []; types.forEach((t, i) => { for (let k = 0; k < cnt[i]; k++) models.push({ id: uid(), n: t.n, sh: t.sh, w: t.w, l: t.l, hull: t.hull, x: 0, y: 0, rot: 0, on: false }); });
   const wr = []; for (const w of ds.w || []) { if (w[2] === 'Melee') continue; const r = parseInt(String(w[1]), 10); if (!r || wr.some(x => x[0] === w[0])) continue; wr.push([w[0], r]); }
   // hull sizes collected by the team (Frame models without a hull in 40kdc), then the user's own entries on this device
   for (const m of models) { if (m.sh === 'h' && D.hulls[m.hull]) continue; const h = MH[nk(m.n)] || MH[nk(ds.n)]; if (h) Object.assign(m, { sh: 'q', w: h[0], l: h[1] }); }

@@ -7,9 +7,12 @@ const ALIAS = { 'space marines': 'adeptus-astartes', 'astartes': 'adeptus-astart
 export function guessFaction(text, facs) {
   const cands = []; for (const f of facs) cands.push([nk(f.name), f.key]); for (const [a, k] of Object.entries(ALIAS)) cands.push([a, k]);
   cands.sort((a, b) => b[0].length - a[0].length); // chapters ("blood angels") before the parent ("space marines")
-  const lines = String(text).split(/\r?\n/).slice(0, 40).map(nk);
-  for (const [n, k] of cands) if (lines.some(l => l === n || l.endsWith(' ' + n) || l.startsWith(n + ' '))) return k;
-  const all = ' ' + lines.join(' ') + ' '; for (const [n, k] of cands) if (all.includes(' ' + n + ' ')) return k;
+  // points in brackets are dropped first ("Army Roster (Imperium - Adeptus Custodes) [2000pts]")
+  const lines = String(text).split(/\r?\n/).slice(0, 40).map(l => nk(l.replace(/[([][^)\]]*\d+\s*(?:points?|pts?)[^)\]]*[)\]]/gi, ' ')));
+  const all = ' ' + lines.join(' ') + ' ';
+  // longest names first; short aliases ("guard", "knights") only on a line of their own or at its start/end, so a unit such as
+  // "Custodian Guard" cannot win over the faction named in the header
+  for (const [n, k] of cands) if (lines.some(l => l === n || l.endsWith(' ' + n) || l.startsWith(n + ' ')) || (n.length >= 8 && all.includes(' ' + n + ' '))) return k;
   return null;
 }
 // ---- NewRecruit / BattleScribe roster JSON
