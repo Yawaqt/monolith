@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090956';
-import { db, DEMO } from './db.js?v=202612090956';
-import { getLang } from './i18n.js?v=202612090956';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090956';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090956';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091001';
+import { db, DEMO } from './db.js?v=202612091001';
+import { getLang } from './i18n.js?v=202612091001';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091001';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091001';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -168,7 +168,7 @@ function draw() {
       ${us.length ? `<ul class="dp-ul">${us.map(u => { const on = u.models.filter(m => m.on).length;
         const co = on ? coherency(u) : { ok: true };
         return `<li class="${S.sel?.u === u.uid ? 'sel' : ''}${S.place === u.uid ? ' placing' : ''}"><button type="button" class="dp-un" data-pick="${u.uid}"><b>${esc(u.name)}</b><small>${u.models.length} ${esc(L('Modelle', 'models'))} · M ${u.M}″${on ? '' : ' · ' + esc(L('nicht aufgestellt', 'not deployed'))}</small>${needsHull(u) ? `<small class="dp-bad">⚠ ${esc(L('Frame: Hull-Maße fehlen – ⬚ tippen', 'Frame: hull size missing – tap ⬚'))}</small>` : ''}${co.ok ? '' : `<small class="dp-bad">⚠ ${esc(co.far ? L('nicht in Kohärenz (über 9″ auseinander)', 'out of coherency (over 9″ apart)') : L('nicht in Kohärenz (2″)', 'out of coherency (2″)'))}</small>`}</button>
-          <span class="dp-ua">${on ? `<button type="button" class="icon xs" data-off="${u.uid}" title="${esc(L('Zurück in die Ablage', 'Back to reserves'))}" aria-label="${esc(L('Zurück in die Ablage', 'Back to reserves'))}">↩</button>` : `<button type="button" class="btn ghost sm" data-place="${u.uid}">${esc(L('Aufstellen', 'Deploy'))}</button>`}<button type="button" class="icon xs${needsHull(u) ? ' warn' : ''}" data-base="${u.uid}" title="${esc(L('Base / Hull ändern', 'Change base / hull'))}" aria-label="${esc(L('Base / Hull ändern', 'Change base / hull'))}">⬚</button><button type="button" class="icon xs" data-del="${u.uid}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></span></li>`; }).join('')}</ul>` : `<p class="mute small">${esc(L('Noch keine Einheiten.', 'No units yet.'))}</p>`}</div>`; };
+          <span class="dp-ua">${on ? `<button type="button" class="icon xs" data-off="${u.uid}" title="${esc(L('Zurück in die Ablage', 'Back to reserves'))}" aria-label="${esc(L('Zurück in die Ablage', 'Back to reserves'))}">↩</button>` : `<button type="button" class="btn ghost sm" data-place="${u.uid}">${esc(L('Aufstellen', 'Deploy'))}</button>`}${u.models.length > 1 ? `<button type="button" class="icon xs" data-split="${u.uid}" title="${esc(L('Einheit teilen', 'Split unit'))}" aria-label="${esc(L('Einheit teilen', 'Split unit'))}">✂</button>` : ''}${u.split && P.units.some(x => x !== u && x.split === u.split && x.side === u.side) ? `<button type="button" class="icon xs" data-merge="${u.uid}" title="${esc(L('Wieder zusammenführen', 'Merge again'))}" aria-label="${esc(L('Wieder zusammenführen', 'Merge again'))}">⧉</button>` : ''}<button type="button" class="icon xs${needsHull(u) ? ' warn' : ''}" data-base="${u.uid}" title="${esc(L('Base / Hull ändern', 'Change base / hull'))}" aria-label="${esc(L('Base / Hull ändern', 'Change base / hull'))}">⬚</button><button type="button" class="icon xs" data-del="${u.uid}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></span></li>`; }).join('')}</ul>` : `<p class="mute small">${esc(L('Noch keine Einheiten.', 'No units yet.'))}</p>`}</div>`; };
   el0.innerHTML = head() + `<div class="dp">
     <div class="dp-bar">
       <input class="dp-name" data-name value="${esc(P.name)}" maxlength="80" aria-label="${esc(L('Name', 'Name'))}">
@@ -362,6 +362,30 @@ async function editBases(u) {
   keep(); draw();
 }
 
+// ---------- splitting a unit (combat squads, units that split into single models) and merging the parts again.
+// The parts keep their models (ids and positions); stored rounds are split / joined the same way.
+const sizesFor = (n, k) => [...Array(k)].map((_, i) => Math.floor(n / k) + (i < n % k ? 1 : 0));
+async function splitUnit(u) {
+  const n = u.models.length; const opts = [...Array(n - 1)].map((_, i) => i + 2).filter(k => k <= n);
+  const v = await modal(L('Einheit teilen', 'Split unit'), `<p class="small">${esc(L('Die Teile werden eigene Einheiten mit eigener Kohärenz. „Zusammenführen“ (⧉) macht das rückgängig.', 'The parts become units of their own with their own coherency. “Merge” (⧉) undoes it.'))}</p>
+    <label>${esc(L('Aufteilen in', 'Split into'))}<select name="k">${opts.map(k => `<option value="${k}"${k === (n % 2 === 0 && n > 2 ? 2 : n) ? ' selected' : ''}>${k === n ? esc(L(`${n} Einzelmodelle`, `${n} single models`)) : esc(L(`${k} Teile`, `${k} parts`)) + ' (' + sizesFor(n, k).join(' + ') + ')'}</option>`).join('')}</select></label>`, { submit: L('Teilen', 'Split') });
+  if (!v) return; const k = Math.max(2, Math.min(n, +v.k || 2)); const sz = sizesFor(n, k); const base = u.base || u.name; const grp = u.split || u.uid;
+  const at = P.units.indexOf(u); const parts = []; const ms = u.models; let o = 0;
+  sz.forEach((c, i) => { const part = i === 0 ? u : { ...u, uid: uid(), wsel: [...(u.wsel || [])] }; part.models = ms.slice(o, o + c); o += c; parts.push(part); });
+  // stored rounds: the original keeps the first models, the new parts get the rest
+  for (const st of P.steps || []) { if (!st || !st.pos || !st.pos[u.uid]) continue; const arr = st.pos[u.uid]; let q = 0; parts.forEach((pt, i) => { st.pos[pt.uid] = arr.slice(q, q + sz[i]); q += sz[i]; }); }
+  parts.forEach((pt, i) => { pt.split = grp; pt.base = base; pt.name = `${base} (${i + 1}/${k})`; });
+  P.units.splice(at + 1, 0, ...parts.slice(1)); keep(); draw(); toast(L(`In ${k} Einheiten geteilt.`, `Split into ${k} units.`));
+}
+function mergeUnit(u) {
+  const parts = P.units.filter(x => x.split === u.split && x.side === u.side); if (parts.length < 2) return; const first = parts[0];
+  for (const st of P.steps || []) { if (!st || !st.pos) continue; const all = []; let ok = true; for (const pt of parts) { if (!st.pos[pt.uid]) { ok = false; break; } all.push(...st.pos[pt.uid]); }
+    parts.forEach(pt => { if (pt !== first) delete st.pos[pt.uid]; }); if (ok) st.pos[first.uid] = all; else delete st.pos[first.uid]; }
+  first.models = parts.flatMap(pt => pt.models); first.name = first.base || first.name; delete first.split; delete first.base;
+  P.units = P.units.filter(x => x === first || !parts.includes(x)); if (S.sel && parts.some(pt => pt.uid === S.sel.u)) S.sel = { u: first.uid, m: S.sel.m };
+  keep(); draw(); toast(L('Wieder zusammengeführt.', 'Merged again.'));
+}
+
 // ---------- units from 40kdc datasheets
 const mOf = ds => { const v = parseInt(String((ds.m && ds.m[0] && ds.m[0][1]) || '6'), 10); return isNaN(v) ? 0 : v; };
 function unitFrom(ds, size, side, fac) {
@@ -492,6 +516,8 @@ function bind() {
     if (q('[data-place]')) { S.place = q('[data-place]').dataset.place; S.mode = 'move'; return draw(); }
     if (q('[data-pick]')) { const u = P.units.find(x => x.uid === q('[data-pick]').dataset.pick); if (!u) return; if (!u.models.some(m => m.on)) { S.place = u.uid; return draw(); } S.sel = { u: u.uid, m: u.models.find(m => m.on).id }; return draw(); }
     if (q('[data-off]')) { const u = P.units.find(x => x.uid === q('[data-off]').dataset.off); u.models.forEach(m => { m.on = false; }); if (S.sel?.u === u.uid) S.sel = null; keep(); return draw(); }
+    if (q('[data-split]')) { const u = P.units.find(x => x.uid === q('[data-split]').dataset.split); if (u) return splitUnit(u); return; }
+    if (q('[data-merge]')) { const u = P.units.find(x => x.uid === q('[data-merge]').dataset.merge); if (u) return mergeUnit(u); return; }
     if (q('[data-base]')) { const u = P.units.find(x => x.uid === q('[data-base]').dataset.base); if (u) return editBases(u); return; }
     if (q('[data-del]')) { const id = q('[data-del]').dataset.del; P.units = P.units.filter(u => u.uid !== id); if (S.sel?.u === id) S.sel = null; keep(); return draw(); }
     if (q('[data-res]')) { if (!S.sel) return; placeOff(S.sel.u, +q('[data-res]').dataset.res); keep(); return draw(); }
