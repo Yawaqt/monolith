@@ -124,19 +124,17 @@ const tpls = all(K.terrainTemplates);
 const shapePts = (z) => { const sh = z.shape || {}; const ox = (z.position || {}).x || 0, oy = (z.position || {}).y || 0;
   const raw = sh.points ? sh.points : sh.type === 'rectangle' ? [{ x: 0, y: 0 }, { x: sh.width, y: 0 }, { x: sh.width, y: sh.height }, { x: 0, y: sh.height }] : [];
   return raw.map(p => ({ x: p.x + ox, y: p.y + oy })); };
-// footprints that touch form one terrain area (the eye icon in the event companion layouts); 40kdc links only the central pair,
-// so touching areas (gap under 0.05") are joined into one group g as well
-function linkTouching(pieces) {
-  const A = pieces.filter(p => p.t === 'a'); const par = A.map((_, i) => i); const f = i => par[i] === i ? i : (par[i] = f(par[i]));
-  const segd = ([px, py], [ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1e-9; const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)); return Math.hypot(ax + t * dx - px, ay + t * dy - py); };
-  const d1 = (P, Q) => Math.min(...P.map(p => Math.min(...Q.map((q, i) => segd(p, q, Q[(i + 1) % Q.length])))));
-  const box = P => [Math.min(...P.map(p => p[0])), Math.min(...P.map(p => p[1])), Math.max(...P.map(p => p[0])), Math.max(...P.map(p => p[1]))];
-  const bb = A.map(a => box(a.v));
-  for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
-    const [a, b] = [bb[i], bb[j]]; if (a[0] > b[2] + .1 || b[0] > a[2] + .1 || a[1] > b[3] + .1 || b[1] > a[3] + .1) continue;
-    if ((A[i].g && A[i].g === A[j].g) || Math.min(d1(A[i].v, A[j].v), d1(A[j].v, A[i].v)) < 0.05) par[f(i)] = f(j); }
-  const size = new Map(); A.forEach((_, i) => size.set(f(i), (size.get(f(i)) || 0) + 1));
-  A.forEach((a, i) => { const r = f(i); if (size.get(r) > 1) a.g = A[r].g || 'linked-' + A[r].a; else delete a.g; });
+// single / separate terrain areas: the eye icons of the Warhammer Event Companion layouts (open eye = the footprints count as
+// one terrain area, crossed eye = separate), read once from the PDF into terrain-eyes.json: { layout: [[area, area, open, x, y]] }
+const EYES = JSON.parse(readFileSync(new URL('terrain-eyes.json', import.meta.url)));
+function linkEyes(id, pieces) {
+  const A = pieces.filter(p => p.t === 'a'); const by = new Map(A.map(a => [a.a, a])); const e = EYES[id] || [];
+  for (const a of A) delete a.g; // 40kdc links only the central pair; the event companion is the full list
+  const par = new Map(A.map(a => [a.a, a.a])); const f = k => par.get(k) === k ? k : (par.set(k, f(par.get(k))), par.get(k));
+  for (const [x, y, open] of e) if (open && by.has(x) && by.has(y)) par.set(f(x), f(y));
+  const n = new Map(); for (const a of A) n.set(f(a.a), (n.get(f(a.a)) || 0) + 1);
+  for (const a of A) if (n.get(f(a.a)) > 1) a.g = 'area-' + f(a.a);
+  return e.filter(([x, y]) => by.has(x) && by.has(y)).map(([x, y, open, ex, ey]) => [ex, ey, open]);
 }
 const layouts = all(K.terrainLayouts).filter(l => l.mission_matchup_id).map(l => {
   const pat = pats.get(l.deployment_pattern_id) || {}; let pieces = [];
@@ -144,11 +142,11 @@ const layouts = all(K.terrainLayouts).filter(l => l.mission_matchup_id).map(l =>
   const grp = new Map((l.pieces || []).filter(p => p.link_group).map(p => [p.id, p.link_group]));
   try { pieces = K.resolveLayout(l, tpls).map(p => { const a = String(p.id || '').split('--')[0];
     return { t: p.piece_type === 'feature' ? 'f' : 'a', c: p.terrain_category || '', fl: p.floor || 0, v: pts(p.vertices, true), w: (p.walls || []).map(w => ({ p: pts(w.points, true), th: w.thickness || 0.5 })), a, ...(p.piece_type !== 'feature' && grp.has(p.id) ? { g: grp.get(p.id) } : {}) }; }); } catch (e) { console.warn('layout', l.id, e.message); }
-  linkTouching(pieces);
+  const eyes = linkEyes(l.id, pieces);
   const objs = (l.pieces || []).filter(p => p.is_objective && p.objective).map(p => [r2(p.objective.position.x), r2(p.objective.position.y), p.objective_role || '']);
   return { id: l.id, name: l.name, mu: l.mission_matchup_id, v: l.variant, dp: pat.id || l.deployment_pattern_id, dpn: pat.name || '',
     zones: (pat.zones || []).map(z => ({ pl: z.player, n: z.name, p: pts(shapePts(z)) })), ter: (pat.territories || []).map(z => ({ pl: z.player, p: pts(shapePts(z)) })),
-    obj: objs.length ? objs : pts(pat.objectives || []).map(p => [...p, '']), pieces };
+    obj: objs.length ? objs : pts(pat.objectives || []).map(p => [...p, '']), pieces, eyes };
 });
 const mus = all(K.missionMatchups).map(m => ({ id: m.id, a: fdName.get(m.disposition) || m.disposition, b: fdName.get(m.opponent_disposition) || m.opponent_disposition, mission: m.mission_id }));
 const hulls = Object.fromEntries(all(K.hullShapes).map(h => [h.id, { n: h.name, p: pts(h.points, true) }]));

@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090950';
-import { db, DEMO } from './db.js?v=202612090950';
-import { getLang } from './i18n.js?v=202612090950';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090950';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090950';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090956';
+import { db, DEMO } from './db.js?v=202612090956';
+import { getLang } from './i18n.js?v=202612090956';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090956';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090956';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -120,9 +120,8 @@ function board() {
   const lay = layout(); const sel = P.units.find(u => u.uid === S.sel?.u);
   const zones = lay ? lay.zones.map(z => poly(z.p, `class="dp-zone ${z.pl === myRole() ? 'me' : 'op'}"`)).join('') : '';
   const ter = lay && P.show.ter ? lay.pieces.map(pc => pc.t === 'a' ? poly(pc.v, 'class="dp-area"') : (pc.w.length ? pc.w.map(w => `<polyline points="${w.p.map(x => x.join(',')).join(' ')}" class="dp-wall ${pc.c}" stroke-width="${w.th}"/>`).join('') : poly(pc.v, `class="dp-feat ${pc.c}"`))).join('') : '';
-  const eyes = lay && P.show.ter ? [...new Set(lay.pieces.filter(pc => pc.g).map(pc => pc.g))].map(g => { const vs = lay.pieces.filter(pc => pc.g === g && pc.t === 'a').flatMap(pc => pc.v);
-    const xs = vs.map(v => v[0]), ys = vs.map(v => v[1]); const x = (Math.min(...xs) + Math.max(...xs)) / 2, y = Math.min(...ys) > 2 ? Math.min(...ys) - 1.1 : Math.min(H - .8, Math.max(...ys) + 1.1);
-    return `<g class="dp-eye" transform="translate(${x} ${y})"><title>${esc(L('Ein Geländebereich: beide Footprints zählen zusammen', 'One terrain area: both footprints count together'))}</title><ellipse rx="1.05" ry=".62"/><circle r=".33"/></g>`; }).join('') : '';
+  // eye icons of the event companion: open = the footprints count as one terrain area, crossed = separate
+  const eyes = lay && P.show.ter ? (lay.eyes || []).map(([x, y, open]) => `<g class="dp-eye${open ? '' : ' x'}" transform="translate(${x} ${y})"><title>${esc(open ? L('Ein Geländebereich: beide Footprints zählen zusammen', 'Single terrain area: both footprints count together') : L('Getrennte Geländebereiche', 'Separate terrain areas'))}</title><circle r=".95" class="dp-eye-b"/><path d="M-.62 0Q0 -.52 .62 0Q0 .52 -.62 0Z" class="dp-eye-o"/><circle r=".2" class="dp-eye-p"/>${open ? '' : '<line x1="-.6" y1="-.6" x2=".6" y2=".6" class="dp-eye-s"/>'}</g>`).join('') : '';
   const obj = lay && P.show.obj ? lay.obj.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${3 + 20 / MM}" class="dp-ocr"/><circle cx="${x}" cy="${y}" r="${20 / MM}" class="dp-obj"/>`).join('') : '';
   // rings of the selected unit (drawn per model inside one group, so overlaps don't add up)
   const live = u => u.models.filter(m => m.on && onBoard(m));
@@ -196,7 +195,7 @@ function draw() {
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
         ${[['ter', L('Gelände', 'Terrain')], ['obj', L('Missionsziele (3″)', 'Objectives (3″)')], ['names', L('Namen am Feld', 'Names on the board')], ['deny', L('Sperrzone 8″ um den Gegner', '8″ exclusion zone around the enemy')], ['move', L('Bewegung (M)', 'Movement (M)')], ['threat', L('Bedrohung (M + 12″ Angriff)', 'Threat (M + 12″ charge)')], ['aura', L('Aura', 'Aura')], ['los', L('Sichtlinie (vereinfacht)', 'Line of sight (simplified)')]].map(([k, l]) => `<label class="lb-chk dp-chk"><input type="checkbox" data-show="${k}"${P.show[k] ? ' checked' : ''}><span>${esc(l)}</span></label>${k === 'aura' ? `<span class="dp-aurab"><input type="number" class="dp-aura" data-aura min="1" max="24" value="${P.aura}" aria-label="${esc(L('Aura in Zoll', 'Aura in inches'))}">″</span>` : ''}`).join('')}
-        <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: Footprints und dichte Wände blockieren – steht das Modell (auch nur teilweise) auf einem Footprint, blockieren dieser und seine Wände nicht; Footprints, die sich berühren (👁), zählen als einer. Ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: footprints and dense walls block – a model standing (even partly) on a footprint sees past that footprint and its walls; touching footprints (👁) count as one. No heights.'))}</p></section>
+        <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: Footprints und dichte Wände blockieren – steht das Modell (auch nur teilweise) auf einem Footprint, blockieren dieser und seine Wände nicht; Footprints mit offenem Auge (👁) zählen als einer, durchgestrichenes Auge = getrennt. Ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: footprints and dense walls block – a model standing (even partly) on a footprint sees past that footprint and its walls; footprints with an open eye (👁) count as one, a crossed eye means separate. No heights.'))}</p></section>
       ${sel ? `<section class="dp-card dp-selc"><h3>${esc(sel.name)}</h3>
         ${(sel.wr || []).length ? `<span class="lbl">${esc(L('Waffenreichweiten', 'Weapon ranges'))}</span>${sel.wr.map(w => `<label class="lb-chk dp-chk"><input type="checkbox" data-wr="${esc(w[0])}"${(sel.wsel || []).includes(w[0]) ? ' checked' : ''}><span>${esc(w[0])} <b>${w[1]}″</b></span></label>`).join('')}` : `<p class="mute small">${esc(L('Keine Fernkampfwaffen.', 'No ranged weapons.'))}</p>`}
         <div class="dp-offb"><button type="button" class="btn ghost sm" data-res="0">${esc(L('In Reserve', 'To reserves'))}</button><button type="button" class="btn ghost sm" data-res="1">${esc(L('In Transporter', 'Embark'))}</button></div></section>` : ''}
