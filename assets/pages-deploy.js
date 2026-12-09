@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090930';
-import { db, DEMO } from './db.js?v=202612090930';
-import { getLang } from './i18n.js?v=202612090930';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090930';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090930';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090932';
+import { db, DEMO } from './db.js?v=202612090932';
+import { getLang } from './i18n.js?v=202612090932';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090932';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090932';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -23,11 +23,15 @@ async function json(path) { if (cache.has(path)) return cache.get(path); const i
 let D = null;        // deploy.json: layouts, matchups, hulls
 let P = null;        // the plan: { name, me, opp, v, flip, units:[…], show:{…}, aura }
 let PLAN = null;     // saved row { id, name } or null
-let S = { sel: null, mode: 'move', unitDrag: true, ruler: [], place: null, vb: null };
+let S = { sel: null, mode: 'move', unitDrag: true, ruler: [], place: null, vb: null, pen: { k: 'a', c: '#c0392b' } };
+// marks: measurements that stay on the board ({t:'m', a, b} – an end is a model {m} or a point {x, y}, so it follows the model)
+// and pen strokes ({t:'l' line | 'a' arrow, p:[[x,y],[x,y]], c}); each belongs to the round it was made in (r)
+const PEN = ['#c0392b', '#1D9E75', '#2f6fd6', '#e6a100', '#8e44ad', '#111315', '#ffffff'];
+const marksHere = () => (P.marks || []).filter(k => (k.r || 0) === P.step);
 let PLANS = null; // saved plans of this account (list for the save panel)
 let el0 = null;
 
-const fresh = () => ({ name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [], steps: [], step: 0,
+const fresh = () => ({ name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [], steps: [], step: 0, marks: [],
   show: { obj: true, ter: true, move: true, threat: false, aura: false, los: false, deny: false, names: true }, aura: 6 });
 
 export async function deploy(el) {
@@ -127,18 +131,22 @@ function board() {
   // rotation handle on the selected model: drag the knob to turn the model (or, in "whole unit" mode, the whole formation)
   const hm = sel && S.mode === 'move' && !S.place ? sel.models.find(m => m.id === S.sel.m && m.on) : null; let roth = '';
   if (hm) { const R = maxR(hm) + 1.3; roth = `<g class="dp-roth" data-roth transform="translate(${hm.x} ${hm.y}) rotate(${hm.rot || 0})"><line x1="0" y1="0" x2="0" y2="${-R}"/><circle cx="0" cy="${-R}" r=".75" class="dp-roth-k"/><text x="0" y="${-R + .32}" class="dp-roth-t">⟳</text></g>`; }
-  const r = S.ruler; let rul = '';
-  if (r.length) { const pts = r.map(x => x.m ? allModels().find(m => m.id === x.m) || null : x).filter(Boolean);
-    if (pts.length === 2) { const [a, b] = pts; const dx = b.x - a.x, dy = b.y - a.y, Ld = Math.hypot(dx, dy) || 1;
-      const ea = a.u ? edge(a, dx, dy) : 0, eb = b.u ? edge(b, -dx, -dy) : 0; const d = Math.max(0, Ld - ea - eb);
-      const p1 = [a.x + dx / Ld * ea, a.y + dy / Ld * ea], p2 = [b.x - dx / Ld * eb, b.y - dy / Ld * eb];
-      rul = `<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" class="dp-rul"/><g transform="translate(${(p1[0] + p2[0]) / 2} ${(p1[1] + p2[1]) / 2})"><rect x="-2.3" y="-1.05" width="4.6" height="1.6" rx=".4" class="dp-rlb"/><text y=".2" class="dp-rlt">${(Math.round(d * 10) / 10).toFixed(1)}″</text></g>`;
-    } else if (pts.length === 1) rul = `<circle cx="${pts[0].x}" cy="${pts[0].y}" r=".35" class="dp-rp"/>`; }
+  const ptOf = x => x && x.m ? allModels().find(m => m.id === x.m) || null : x;
+  const ruler = (A, B, id) => { const a = ptOf(A), b = ptOf(B); if (!a || !b) return ''; const dx = b.x - a.x, dy = b.y - a.y, Ld = Math.hypot(dx, dy) || 1;
+    const ea = a.u ? edge(a, dx, dy) : 0, eb = b.u ? edge(b, -dx, -dy) : 0; const d = Math.max(0, Ld - ea - eb);
+    const p1 = [a.x + dx / Ld * ea, a.y + dy / Ld * ea], p2 = [b.x - dx / Ld * eb, b.y - dy / Ld * eb];
+    return `<g class="dp-mk"${id != null ? ` data-mk="${id}"` : ''}><line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" class="dp-rul"/><circle cx="${p1[0]}" cy="${p1[1]}" r=".18" class="dp-rp"/><circle cx="${p2[0]}" cy="${p2[1]}" r=".18" class="dp-rp"/><g class="dp-rlg" transform="translate(${(p1[0] + p2[0]) / 2} ${(p1[1] + p2[1]) / 2})"><rect x="-2.3" y="-1.05" width="4.6" height="1.6" rx=".4" class="dp-rlb"/><text y=".2" class="dp-rlt">${(Math.round(d * 10) / 10).toFixed(1)}″</text></g></g>`; };
+  const mk = marksHere(); const all = P.marks || [];
+  const pens = mk.filter(k => k.t !== 'm').map(k => { const xy = `x1="${k.p[0][0]}" y1="${k.p[0][1]}" x2="${k.p[1][0]}" y2="${k.p[1][1]}"`;
+    return `<g data-mk="${all.indexOf(k)}"><line ${xy} class="dp-penhit"/><line ${xy} class="dp-pen" stroke="${esc(k.c)}"${k.t === 'a' ? ` marker-end="url(#dpa${Math.max(0, PEN.indexOf(k.c))})"` : ''}/></g>`; }).join('');
+  let rul = mk.filter(k => k.t === 'm').map(k => ruler(k.a, k.b, all.indexOf(k))).join('');
+  if (S.ruler.length === 1) { const a = ptOf(S.ruler[0]); if (a) rul += `<circle cx="${a.x}" cy="${a.y}" r=".35" class="dp-rp"/>`; }
+  const arrows = PEN.map((c, i) => `<marker id="dpa${i}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="${c}"/></marker>`).join('');
   const grid = [...Array(W + 1).keys()].filter(i => i % 6 === 0).map(i => `<line x1="${i}" y1="0" x2="${i}" y2="${H}" class="dp-grid"/>`).join('') + [...Array(H + 1).keys()].filter(i => i % 6 === 0 || i === 22).map(i => `<line x1="0" y1="${i}" x2="${W}" y2="${i}" class="dp-grid${i === 22 ? ' mid' : ''}"/>`).join('');
   const place = S.place ? `<rect x="0" y="0" width="${W}" height="${HT}" class="dp-placehint"/>` : '';
   return `<svg class="dp-svg" viewBox="${S.vb.join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L('Spielfeld 60 × 44 Zoll mit Reservebereich', 'Board 60 × 44 inches with reserve area'))}">
-    <defs><clipPath id="dpclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
-    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${obj}<g clip-path="url(#dpclip)">${losFrom ? shadows(losFrom) : ''}${deny}${rings}</g>${offArea}${models}${names}${roth}${rul}${place}
+    <defs>${arrows}<clipPath id="dpclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
+    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${obj}<g clip-path="url(#dpclip)">${losFrom ? shadows(losFrom) : ''}${deny}${rings}</g>${offArea}${models}${names}${pens}${roth}${rul}<line class="dp-pen dp-pv" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>${place}
     <rect x="0" y="0" width="${W}" height="${H}" class="dp-edge"/></svg>`;
 }
 
@@ -162,14 +170,17 @@ function draw() {
     <p class="mute small dp-info">${lay ? `${esc(lay.dpn)} · ${esc(L('Layout', 'Layout'))} ${'ABC'[P.v - 1]}${mu ? ` · ${esc(mu.mission.replace(/-/g, ' '))}` : ''}` : esc(L('Für dieses Matchup gibt es kein Layout.', 'No layout for this matchup.'))}</p>
     <div class="dp-grid2"><div class="dp-main">
       <div class="dp-tools" role="toolbar">
-        <div class="seg">${[['move', L('Bewegen', 'Move')], ['ruler', L('Messen', 'Measure')]].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${S.mode === k}">${esc(l)}</button>`).join('')}</div>
+        <div class="seg">${[['move', L('Bewegen', 'Move')], ['ruler', L('Messen', 'Measure')], ['pen', L('Zeichnen', 'Draw')]].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${S.mode === k}">${esc(l)}</button>`).join('')}</div>
         ${S.mode === 'move' ? `<div class="seg dp-drag" role="group" aria-label="${esc(L('Ziehen', 'Drag'))}"><button type="button" data-drag="model" aria-pressed="${!S.unitDrag}">${esc(L('Einzelnes Modell', 'Single model'))}</button><button type="button" data-drag="unit" aria-pressed="${S.unitDrag}">${esc(L('Ganze Einheit', 'Whole unit'))}</button></div>` : ''}
+        ${S.mode === 'pen' ? `<div class="seg" role="group" aria-label="${esc(L('Stift', 'Pen'))}"><button type="button" data-penk="l" aria-pressed="${S.pen.k === 'l'}">${esc(L('Linie', 'Line'))}</button><button type="button" data-penk="a" aria-pressed="${S.pen.k === 'a'}">${esc(L('Pfeil', 'Arrow'))}</button></div>
+          <span class="dp-pens" role="group" aria-label="${esc(L('Farbe', 'Colour'))}">${PEN.map(c => `<button type="button" class="dp-sw" data-penc="${c}" style="background:${c}" aria-pressed="${S.pen.c === c}" aria-label="${c}"></button>`).join('')}</span>` : ''}
+        ${S.mode !== 'move' && marksHere().length ? `<span class="dp-mka"><button type="button" class="btn ghost sm" data-mkundo>↶ ${esc(L('Rückgängig', 'Undo'))}</button><button type="button" class="btn ghost sm" data-mkclr>${esc(L('Alle entfernen', 'Remove all'))} (${marksHere().length})</button></span>` : ''}
         <span class="dp-zoom"><button type="button" class="icon" data-zoom="0.8" aria-label="Zoom +">+</button><button type="button" class="icon" data-zoom="1.25" aria-label="Zoom −">−</button><button type="button" class="btn ghost sm" data-fit>${esc(L('Ganzes Feld', 'Fit'))}</button></span>
         ${sel ? `<span class="dp-rot"><button type="button" class="icon" data-rot="-15" aria-label="${esc(L('Drehen', 'Rotate'))} −15°">⟲</button><button type="button" class="icon" data-rot="15" aria-label="${esc(L('Drehen', 'Rotate'))} +15°">⟳</button></span>` : ''}
       </div>
       <div class="dp-stage" data-stage>${board()}</div>
       ${stepsHtml()}
-      <p class="mute small dp-hint">${esc(S.place ? L('Tippe aufs Feld, wo die Einheit stehen soll.', 'Tap the board where the unit should go.') : S.mode === 'ruler' ? L('Zwei Modelle (oder Punkte) antippen – gemessen wird von Base-Kante zu Base-Kante.', 'Tap two models (or points) – measured base edge to base edge.') : L('Oben wählen, ob ein einzelnes Modell oder die ganze Einheit gezogen wird (mit gedrückter Umschalttaste umgekehrt). Drehen: den Griff ⟳ am ausgewählten Modell ziehen, die Knöpfe ⟲ ⟳ oder Q / E. Leere Fläche ziehen = verschieben, Mausrad oder zwei Finger = Zoom.', 'Choose above whether a single model or the whole unit is dragged (hold Shift for the other). Rotate: drag the ⟳ handle on the selected model, the ⟲ ⟳ buttons or Q / E. Drag empty space to pan, mouse wheel or two fingers to zoom.'))}</p>
+      <p class="mute small dp-hint">${esc(S.place ? L('Tippe aufs Feld, wo die Einheit stehen soll.', 'Tap the board where the unit should go.') : S.mode === 'ruler' ? L('Zwei Modelle (oder Punkte) antippen – gemessen wird von Base-Kante zu Base-Kante. Die Messung bleibt stehen und wandert mit den Modellen mit; Zahl antippen = entfernen.', 'Tap two models (or points) – measured base edge to base edge. The measurement stays and follows the models; tap the number to remove it.') : S.mode === 'pen' ? L('Ziehen = Linie oder Pfeil zeichnen. Eine Linie antippen = entfernen. Gezeichnetes gehört zur gewählten Runde.', 'Drag to draw a line or arrow. Tap a stroke to remove it. Drawings belong to the selected round.') : L('Oben wählen, ob ein einzelnes Modell oder die ganze Einheit gezogen wird (mit gedrückter Umschalttaste umgekehrt). Drehen: den Griff ⟳ am ausgewählten Modell ziehen, die Knöpfe ⟲ ⟳ oder Q / E. Leere Fläche ziehen = verschieben, Mausrad oder zwei Finger = Zoom.', 'Choose above whether a single model or the whole unit is dragged (hold Shift for the other). Rotate: drag the ⟳ handle on the selected model, the ⟲ ⟳ buttons or Q / E. Drag empty space to pan, mouse wheel or two fingers to zoom.'))}</p>
     </div>
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
@@ -209,7 +220,15 @@ function bindBoard() {
     if (e.target.closest('[data-roth]')) { const u = P.units.find(x => x.uid === S.sel?.u); const m = u && u.models.find(x => x.id === S.sel.m);
       if (u && m) { const list = S.unitDrag ? u.models.filter(x => x.on && onBoard(x) === onBoard(m)) : [m]; const c = list.length > 1 ? { x: list.reduce((a, x) => a + x.x, 0) / list.length, y: list.reduce((a, x) => a + x.y, 0) / list.length } : { x: m.x, y: m.y };
         drag = { kind: 'rot', u, m, list, c, a0: Math.atan2(pt.y - c.y, pt.x - c.x), orig: list.map(x => [x.x, x.y, x.rot || 0]), moved: false }; svg.setPointerCapture(e.pointerId); e.preventDefault(); return; } }
-    if (S.mode === 'ruler') { const mid = g ? g.dataset.m : null; const hit = mid ? { m: mid } : { x: pt.x, y: pt.y }; S.ruler = S.ruler.length >= 2 ? [hit] : [...S.ruler, hit]; return redrawBoard(); }
+    const mkHit = e.target.closest('[data-mk]');
+    if (S.mode === 'ruler') { if (mkHit && e.target.closest('.dp-rlg')) { P.marks.splice(+mkHit.dataset.mk, 1); keep(); return redrawBoard(); } // tap a distance label to remove it
+      const mid = g ? g.dataset.m : null; const hit = mid ? { m: mid } : { x: pt.x, y: pt.y };
+      if (!S.ruler.length) { S.ruler = [hit]; return redrawBoard(); }
+      if (!P.marks) P.marks = []; P.marks.push({ t: 'm', a: S.ruler[0], b: hit, r: P.step }); S.ruler = []; keep(); return redrawBoard(); }
+    if (S.mode === 'pen') { drag = { kind: 'pen', start: pt, end: pt, hit: mkHit ? +mkHit.dataset.mk : null, pv: svg.querySelector('.dp-pv') };
+      const v = drag.pv; v.setAttribute('x1', pt.x); v.setAttribute('y1', pt.y); v.setAttribute('x2', pt.x); v.setAttribute('y2', pt.y); v.setAttribute('stroke', S.pen.c);
+      if (S.pen.k === 'a') v.setAttribute('marker-end', `url(#dpa${PEN.indexOf(S.pen.c)})`); else v.removeAttribute('marker-end');
+      svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
     if (g && ug) { const u = P.units.find(x => x.uid === ug.dataset.u); S.sel = { u: u.uid, m: g.dataset.m };
       const whole = (e.shiftKey || e.altKey) ? !S.unitDrag : S.unitDrag;
       drag = { kind: whole ? 'unit' : 'model', u, m: u.models.find(m => m.id === g.dataset.m), start: pt, el: whole ? ug : g, moved: false };
@@ -221,6 +240,8 @@ function bindBoard() {
     if (!drag) return;
     if (drag.kind === 'pan') { const r = svg.getBoundingClientRect(); const k = Math.max(drag.vb[2] / r.width, drag.vb[3] / r.height);
       S.vb = [drag.vb[0] - (e.clientX - drag.start.x) * k, drag.vb[1] - (e.clientY - drag.start.y) * k, drag.vb[2], drag.vb[3]]; svg.setAttribute('viewBox', S.vb.join(' ')); drag.moved = true; return; }
+    if (drag.kind === 'pen') { const pt = svgPt(svg, e); drag.end = pt; const v = drag.pv; v.setAttribute('x2', pt.x); v.setAttribute('y2', pt.y);
+      if (Math.hypot(pt.x - drag.start.x, pt.y - drag.start.y) > .3) v.setAttribute('visibility', 'visible'); return; }
     if (drag.kind === 'rot') { const pt = svgPt(svg, e); const c = drag.c; let d = (Math.atan2(pt.y - c.y, pt.x - c.x) - drag.a0) * 180 / Math.PI; const st = e.shiftKey ? 1 : 5; d = Math.round(d / st) * st;
       turn(drag.list, drag.orig, c, d); drag.moved = true;
       for (const m of drag.list) { const g = svg.querySelector(`[data-m="${m.id}"]`); if (g) g.setAttribute('transform', `translate(${m.x} ${m.y}) rotate(${m.rot})`); }
@@ -231,6 +252,10 @@ function bindBoard() {
   });
   const end = () => { if (!drag) return; const d = drag; drag = null;
     if (d.kind === 'rot') { if (d.moved) keep(); return draw(); }
+    if (d.kind === 'pen') { const len = Math.hypot(d.end.x - d.start.x, d.end.y - d.start.y);
+      if (len > .3) { if (!P.marks) P.marks = []; const r2 = x => Math.round(x * 100) / 100; P.marks.push({ t: S.pen.k, p: [[r2(d.start.x), r2(d.start.y)], [r2(d.end.x), r2(d.end.y)]], c: S.pen.c, r: P.step }); keep(); }
+      else if (d.hit != null) { P.marks.splice(d.hit, 1); keep(); } // a tap on a stroke removes it
+      return redrawBoard(); }
     if (d.kind !== 'pan' && d.moved && d.d) { const [dx, dy] = d.d; const list = d.kind === 'unit' ? d.u.models.filter(m => m.on) : [d.m];
       for (const m of list) { m.x = Math.min(W, Math.max(0, m.x + dx)); m.y = Math.min(HT, Math.max(0, m.y + dy)); } keep(); }
     if (d.kind === 'pan' && !d.moved) { S.sel = null; }
@@ -448,6 +473,10 @@ function bind() {
     if (q('[data-zoom]')) return zoom(+q('[data-zoom]').dataset.zoom);
     if (q('[data-fit]')) { S.vb = FIT.slice(); return redrawBoard(); }
     if (q('[data-rot]')) return rotateSel(+q('[data-rot]').dataset.rot);
+    if (q('[data-penk]')) { S.pen.k = q('[data-penk]').dataset.penk; return draw(); }
+    if (q('[data-penc]')) { S.pen.c = q('[data-penc]').dataset.penc; return draw(); }
+    if (q('[data-mkundo]')) { const h = marksHere(); if (h.length) { P.marks.splice(P.marks.lastIndexOf(h[h.length - 1]), 1); keep(); } return draw(); }
+    if (q('[data-mkclr]')) { if (!await confirmBox(L('Alle Messungen und Zeichnungen dieser Runde entfernen?', 'Remove all measurements and drawings of this round?'))) return; P.marks = (P.marks || []).filter(k => (k.r || 0) !== P.step); keep(); return draw(); }
     if (q('[data-imp]')) return importList(q('[data-imp]').dataset.imp);
     if (q('[data-addu]')) return addUnit(q('[data-addu]').dataset.addu);
     if (q('[data-place]')) { S.place = q('[data-place]').dataset.place; S.mode = 'move'; return draw(); }
@@ -458,7 +487,7 @@ function bind() {
     if (q('[data-res]')) { if (!S.sel) return; placeOff(S.sel.u, +q('[data-res]').dataset.res); keep(); return draw(); }
     if (q('[data-step]')) return goRound(+q('[data-step]').dataset.step);
     if (q('[data-stplay]')) { if (S.playing) { S.playing = false; return; } return play(); }
-    if (q('[data-stdel]')) { if (P.step > 0) P.steps[P.step] = null; P.step = Math.max(0, P.step - 1); if (P.steps[P.step]) await animateTo(P.steps[P.step], 400); keep(); return draw(); }
+    if (q('[data-stdel]')) { if (P.step > 0) { P.steps[P.step] = null; P.marks = (P.marks || []).filter(k => (k.r || 0) !== P.step); } P.step = Math.max(0, P.step - 1); if (P.steps[P.step]) await animateTo(P.steps[P.step], 400); keep(); return draw(); }
     if (q('[data-save]')) return save();
     if (q('[data-saveas]')) return save(true);
     if (q('[data-jpg]')) return exportJpeg().catch(err => { console.error(err); toast(L('Export fehlgeschlagen: ', 'Export failed: ') + (err && err.message || err), true); });
