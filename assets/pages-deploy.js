@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090920';
-import { db, DEMO } from './db.js?v=202612090920';
-import { getLang } from './i18n.js?v=202612090920';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090920';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090920';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612090930';
+import { db, DEMO } from './db.js?v=202612090930';
+import { getLang } from './i18n.js?v=202612090930';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612090930';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612090930';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -124,6 +124,9 @@ function board() {
     <text x="0.8" y="${OFF + 1.4}" class="dp-off-t">${esc(L('Reserven / Deep Strike', 'Reserves / deep strike'))}</text><text x="${W / 2 + 1.8}" y="${OFF + 1.4}" class="dp-off-t">${esc(L('In Transportern', 'Embarked in transports'))}</text></g>`;
   const models = P.units.map(u => { const co = coherency(u);
     return `<g data-u="${u.uid}" class="dp-unit${S.sel?.u === u.uid ? ' sel' : ''}">${u.models.filter(m => m.on).map(m => `<g data-m="${m.id}" transform="translate(${m.x} ${m.y}) rotate(${m.rot || 0})">${shapeSvg(m, `fill="${SIDE[u.side].col}" class="dp-base${S.sel?.m === m.id ? ' cur' : ''}${co.bad.has(m.id) ? ' incoh' : ''}"`)}</g>`).join('')}</g>`; }).join('');
+  // rotation handle on the selected model: drag the knob to turn the model (or, in "whole unit" mode, the whole formation)
+  const hm = sel && S.mode === 'move' && !S.place ? sel.models.find(m => m.id === S.sel.m && m.on) : null; let roth = '';
+  if (hm) { const R = maxR(hm) + 1.3; roth = `<g class="dp-roth" data-roth transform="translate(${hm.x} ${hm.y}) rotate(${hm.rot || 0})"><line x1="0" y1="0" x2="0" y2="${-R}"/><circle cx="0" cy="${-R}" r=".75" class="dp-roth-k"/><text x="0" y="${-R + .32}" class="dp-roth-t">⟳</text></g>`; }
   const r = S.ruler; let rul = '';
   if (r.length) { const pts = r.map(x => x.m ? allModels().find(m => m.id === x.m) || null : x).filter(Boolean);
     if (pts.length === 2) { const [a, b] = pts; const dx = b.x - a.x, dy = b.y - a.y, Ld = Math.hypot(dx, dy) || 1;
@@ -135,7 +138,7 @@ function board() {
   const place = S.place ? `<rect x="0" y="0" width="${W}" height="${HT}" class="dp-placehint"/>` : '';
   return `<svg class="dp-svg" viewBox="${S.vb.join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L('Spielfeld 60 × 44 Zoll mit Reservebereich', 'Board 60 × 44 inches with reserve area'))}">
     <defs><clipPath id="dpclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
-    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${obj}<g clip-path="url(#dpclip)">${losFrom ? shadows(losFrom) : ''}${deny}${rings}</g>${offArea}${models}${names}${rul}${place}
+    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${obj}<g clip-path="url(#dpclip)">${losFrom ? shadows(losFrom) : ''}${deny}${rings}</g>${offArea}${models}${names}${roth}${rul}${place}
     <rect x="0" y="0" width="${W}" height="${H}" class="dp-edge"/></svg>`;
 }
 
@@ -166,7 +169,7 @@ function draw() {
       </div>
       <div class="dp-stage" data-stage>${board()}</div>
       ${stepsHtml()}
-      <p class="mute small dp-hint">${esc(S.place ? L('Tippe aufs Feld, wo die Einheit stehen soll.', 'Tap the board where the unit should go.') : S.mode === 'ruler' ? L('Zwei Modelle (oder Punkte) antippen – gemessen wird von Base-Kante zu Base-Kante.', 'Tap two models (or points) – measured base edge to base edge.') : L('Oben wählen, ob ein einzelnes Modell oder die ganze Einheit gezogen wird (mit gedrückter Umschalttaste umgekehrt). Leere Fläche ziehen = verschieben, Mausrad oder zwei Finger = Zoom.', 'Choose above whether a single model or the whole unit is dragged (hold Shift for the other). Drag empty space to pan, mouse wheel or two fingers to zoom.'))}</p>
+      <p class="mute small dp-hint">${esc(S.place ? L('Tippe aufs Feld, wo die Einheit stehen soll.', 'Tap the board where the unit should go.') : S.mode === 'ruler' ? L('Zwei Modelle (oder Punkte) antippen – gemessen wird von Base-Kante zu Base-Kante.', 'Tap two models (or points) – measured base edge to base edge.') : L('Oben wählen, ob ein einzelnes Modell oder die ganze Einheit gezogen wird (mit gedrückter Umschalttaste umgekehrt). Drehen: den Griff ⟳ am ausgewählten Modell ziehen, die Knöpfe ⟲ ⟳ oder Q / E. Leere Fläche ziehen = verschieben, Mausrad oder zwei Finger = Zoom.', 'Choose above whether a single model or the whole unit is dragged (hold Shift for the other). Rotate: drag the ⟳ handle on the selected model, the ⟲ ⟳ buttons or Q / E. Drag empty space to pan, mouse wheel or two fingers to zoom.'))}</p>
     </div>
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
@@ -203,6 +206,9 @@ function bindBoard() {
     if (pinch) return;
     const pt = svgPt(svg, e); const g = e.target.closest('[data-m]'); const ug = e.target.closest('[data-u]');
     if (S.place) { placeUnit(S.place, pt); S.place = null; keep(); return draw(); }
+    if (e.target.closest('[data-roth]')) { const u = P.units.find(x => x.uid === S.sel?.u); const m = u && u.models.find(x => x.id === S.sel.m);
+      if (u && m) { const list = S.unitDrag ? u.models.filter(x => x.on && onBoard(x) === onBoard(m)) : [m]; const c = list.length > 1 ? { x: list.reduce((a, x) => a + x.x, 0) / list.length, y: list.reduce((a, x) => a + x.y, 0) / list.length } : { x: m.x, y: m.y };
+        drag = { kind: 'rot', u, m, list, c, a0: Math.atan2(pt.y - c.y, pt.x - c.x), orig: list.map(x => [x.x, x.y, x.rot || 0]), moved: false }; svg.setPointerCapture(e.pointerId); e.preventDefault(); return; } }
     if (S.mode === 'ruler') { const mid = g ? g.dataset.m : null; const hit = mid ? { m: mid } : { x: pt.x, y: pt.y }; S.ruler = S.ruler.length >= 2 ? [hit] : [...S.ruler, hit]; return redrawBoard(); }
     if (g && ug) { const u = P.units.find(x => x.uid === ug.dataset.u); S.sel = { u: u.uid, m: g.dataset.m };
       const whole = (e.shiftKey || e.altKey) ? !S.unitDrag : S.unitDrag;
@@ -215,11 +221,16 @@ function bindBoard() {
     if (!drag) return;
     if (drag.kind === 'pan') { const r = svg.getBoundingClientRect(); const k = Math.max(drag.vb[2] / r.width, drag.vb[3] / r.height);
       S.vb = [drag.vb[0] - (e.clientX - drag.start.x) * k, drag.vb[1] - (e.clientY - drag.start.y) * k, drag.vb[2], drag.vb[3]]; svg.setAttribute('viewBox', S.vb.join(' ')); drag.moved = true; return; }
+    if (drag.kind === 'rot') { const pt = svgPt(svg, e); const c = drag.c; let d = (Math.atan2(pt.y - c.y, pt.x - c.x) - drag.a0) * 180 / Math.PI; const st = e.shiftKey ? 1 : 5; d = Math.round(d / st) * st;
+      turn(drag.list, drag.orig, c, d); drag.moved = true;
+      for (const m of drag.list) { const g = svg.querySelector(`[data-m="${m.id}"]`); if (g) g.setAttribute('transform', `translate(${m.x} ${m.y}) rotate(${m.rot})`); }
+      const h = svg.querySelector('[data-roth]'); if (h) h.setAttribute('transform', `translate(${drag.m.x} ${drag.m.y}) rotate(${drag.m.rot})`); return; }
     const pt = svgPt(svg, e); const dx = pt.x - drag.start.x, dy = pt.y - drag.start.y; drag.moved = true; drag.d = [dx, dy];
     if (drag.kind === 'unit') drag.el.setAttribute('transform', `translate(${dx} ${dy})`);
     else drag.el.setAttribute('transform', `translate(${drag.m.x + dx} ${drag.m.y + dy}) rotate(${drag.m.rot || 0})`);
   });
   const end = () => { if (!drag) return; const d = drag; drag = null;
+    if (d.kind === 'rot') { if (d.moved) keep(); return draw(); }
     if (d.kind !== 'pan' && d.moved && d.d) { const [dx, dy] = d.d; const list = d.kind === 'unit' ? d.u.models.filter(m => m.on) : [d.m];
       for (const m of list) { m.x = Math.min(W, Math.max(0, m.x + dx)); m.y = Math.min(HT, Math.max(0, m.y + dy)); } keep(); }
     if (d.kind === 'pan' && !d.moved) { S.sel = null; }
@@ -227,6 +238,19 @@ function bindBoard() {
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
   svg.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.15 : 0.87, svgPt(svg, e)); }, { passive: false });
 }
+// turn models around centre c by d degrees from their original [x, y, rot]: facing and position (a formation turns as one)
+function turn(list, orig, c, d) { list.forEach((m, i) => { const [x, y, r0] = orig[i]; const [rx, ry] = rot(x - c.x, y - c.y, d);
+  m.x = Math.min(W, Math.max(0, c.x + rx)); m.y = Math.min(HT, Math.max(0, c.y + ry)); m.rot = ((r0 + d) % 360 + 360) % 360; }); }
+function rotateSel(d) { const u = P.units.find(x => x.uid === S.sel?.u); if (!u) return; const m = u.models.find(x => x.id === S.sel.m) || u.models.find(x => x.on);
+  const list = S.unitDrag ? u.models.filter(x => x.on && onBoard(x) === onBoard(m)) : [m]; if (!list.length) return;
+  const c = list.length > 1 ? { x: list.reduce((a, x) => a + x.x, 0) / list.length, y: list.reduce((a, x) => a + x.y, 0) / list.length } : { x: m.x, y: m.y };
+  turn(list, list.map(x => [x.x, x.y, x.rot || 0]), c, d); keep(); redrawBoard(); }
+// keyboard: Q / E turn the selection by 15° (with Shift 5°)
+let keysOn = false;
+function bindKeys() { if (keysOn) return; keysOn = true;
+  document.addEventListener('keydown', e => { if (!el0 || !el0.isConnected || !el0.querySelector('.dp') || !S.sel || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^(input|textarea|select)$/i.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('.dialog')) return;
+    const k = e.key.toLowerCase(); if (k !== 'q' && k !== 'e') return; e.preventDefault(); rotateSel((k === 'q' ? -1 : 1) * (e.shiftKey ? 5 : 15)); }); }
 function redrawBoard() { const st = el0.querySelector('[data-stage]'); if (!st) return; st.innerHTML = board(); bindBoard();
   // the side panel shows the selected unit (rotate buttons)
   const hasRot = !!el0.querySelector('.dp-rot'); if (hasRot !== !!S.sel) draw(); }
@@ -414,7 +438,7 @@ async function exportJpeg() {
 }
 
 function bind() {
-  bindBoard();
+  bindBoard(); bindKeys();
   el0.onclick = async e => {
     const q = s => e.target.closest(s);
     if (q('[data-v]')) { P.v = +q('[data-v]').dataset.v; keep(); return draw(); }
@@ -423,8 +447,7 @@ function bind() {
     if (q('[data-drag]')) { S.unitDrag = q('[data-drag]').dataset.drag === 'unit'; return draw(); }
     if (q('[data-zoom]')) return zoom(+q('[data-zoom]').dataset.zoom);
     if (q('[data-fit]')) { S.vb = FIT.slice(); return redrawBoard(); }
-    if (q('[data-rot]')) { const u = P.units.find(x => x.uid === S.sel?.u); if (!u) return; const d = +q('[data-rot]').dataset.rot;
-      const list = S.unitDrag ? u.models.filter(m => m.on) : u.models.filter(m => m.id === S.sel.m); list.forEach(m => { m.rot = ((m.rot || 0) + d + 360) % 360; }); keep(); return redrawBoard(); }
+    if (q('[data-rot]')) return rotateSel(+q('[data-rot]').dataset.rot);
     if (q('[data-imp]')) return importList(q('[data-imp]').dataset.imp);
     if (q('[data-addu]')) return addUnit(q('[data-addu]').dataset.addu);
     if (q('[data-place]')) { S.place = q('[data-place]').dataset.place; S.mode = 'move'; return draw(); }
