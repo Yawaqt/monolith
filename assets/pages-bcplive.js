@@ -1,8 +1,8 @@
 // Public live tracker for a BCP event: chosen players, their opponent and result per round. Refreshes every 5 minutes.
-import { esc, $, state, role } from './core.js?v=202612090944';
-import { CONFIG } from './config.js?v=202612090944';
-import { db } from './db.js?v=202612090944';
-import { getLang } from './i18n.js?v=202612090944';
+import { esc, $, state, role } from './core.js?v=202612090950';
+import { CONFIG } from './config.js?v=202612090950';
+import { db } from './db.js?v=202612090950';
+import { getLang } from './i18n.js?v=202612090950';
 const L = (de, en) => getLang() === 'en' ? en : de;
 let timer = null, tick = null;
 const ago = iso => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? L('gerade eben', 'just now') : L(`vor ${m} Min.`, `${m} min ago`); };
