@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091100';
-import { db, DEMO } from './db.js?v=202612091100';
-import { getLang } from './i18n.js?v=202612091100';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091100';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091100';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091112';
+import { db, DEMO } from './db.js?v=202612091112';
+import { getLang } from './i18n.js?v=202612091112';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091112';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091112';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -218,9 +218,30 @@ function draw() {
         ${PLAN ? `<p class="mute small">${esc(L('Geöffnet', 'Open'))}: „${esc(PLAN.name)}“</p>` : ''}${plansHtml()}</section>
       <p class="mute small">${esc(L('Layouts, Basegrößen und Profile:', 'Layouts, base sizes and profiles:'))} <a href="https://github.com/wn-mitch/40kdc-data" target="_blank" rel="noopener">40kdc-data</a> (CC BY 4.0). Warhammer 40,000 © Games Workshop.</p>
     </aside></div></div>`;
-  bind();
+  bind(); stickTop();
   if (S.place) { const st = el0.querySelector('[data-stage]'); const r = st.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) st.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
 }
+
+// wide screens: the board column stays in place below the sticky page header, only the side panel scrolls with the page
+function stickTop() { const t = Math.max(0, ...[...document.querySelectorAll('.top, .sub')].filter(x => getComputedStyle(x).position === 'sticky').map(x => x.getBoundingClientRect().height + (parseFloat(getComputedStyle(x).top) || 0)));
+  el0.style.setProperty('--dp-top', Math.round(t + 8) + 'px'); }
+
+// ---------- right click on a model: copy the model (into its unit) or the whole unit
+function ctxMenu(e, u, m) {
+  closeCtx(); const box = document.createElement('div'); box.className = 'dp-ctx'; box.setAttribute('role', 'menu');
+  box.innerHTML = `<button type="button" role="menuitem" data-cx="m">${esc(L('Modell kopieren', 'Copy model'))}</button><button type="button" role="menuitem" data-cx="u">${esc(L('Einheit kopieren', 'Copy unit'))}</button>${u.models.length > 1 ? `<button type="button" role="menuitem" data-cx="d">${esc(L('Modell entfernen', 'Remove model'))}</button>` : ''}`;
+  box.style.left = Math.min(e.clientX, innerWidth - 190) + 'px'; box.style.top = Math.min(e.clientY, innerHeight - 130) + 'px'; document.body.appendChild(box);
+  box.addEventListener('click', ev => { const b = ev.target.closest('[data-cx]'); if (!b) return; closeCtx(); const k = b.dataset.cx;
+    if (k === 'm') { const c = { ...m, id: uid() }; const d = 2 * maxR(m) + .4; c.x = Math.min(W, m.x + d); u.models.push(c); S.sel = { u: u.uid, m: c.id }; }
+    if (k === 'u') { const off = Math.max(...u.models.map(x => maxR(x))) * 2 + 1.5; const nu = { ...u, uid: uid(), wsel: [...(u.wsel || [])], models: u.models.map(x => ({ ...x, id: uid(), y: Math.min(HT, x.y + (x.on ? off : 0)) })) }; delete nu.split; delete nu.base;
+      P.units.splice(P.units.indexOf(u) + 1, 0, nu); S.sel = { u: nu.uid, m: nu.models[0].id }; }
+    if (k === 'd') { u.models = u.models.filter(x => x.id !== m.id); S.sel = { u: u.uid, m: (u.models.find(x => x.on) || u.models[0]).id }; }
+    keep(); draw(); toast(k === 'm' ? L('Modell kopiert.', 'Model copied.') : k === 'u' ? L('Einheit kopiert.', 'Unit copied.') : L('Modell entfernt.', 'Model removed.')); });
+  setTimeout(() => { document.addEventListener('pointerdown', ctxAway, true); addEventListener('scroll', closeCtx, { once: true, capture: true }); document.addEventListener('keydown', ctxEsc); }, 0);
+}
+function ctxAway(e) { if (!e.target.closest('.dp-ctx')) closeCtx(); }
+function ctxEsc(e) { if (e.key === 'Escape') closeCtx(); }
+function closeCtx() { document.querySelectorAll('.dp-ctx').forEach(x => x.remove()); document.removeEventListener('pointerdown', ctxAway, true); document.removeEventListener('keydown', ctxEsc); }
 
 // ---------- pointer handling on the board
 const svgPt = (svg, e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: q.y }; };
@@ -238,7 +259,7 @@ function bindBoard() {
   const tEnd = e => { touches.delete(e.pointerId); if (pinch && touches.size < 2) { pinch = null; drag = null; e.stopImmediatePropagation(); } };
   svg.addEventListener('pointerup', tEnd, true); svg.addEventListener('pointercancel', tEnd, true);
   svg.addEventListener('pointerdown', e => {
-    if (pinch) return;
+    if (pinch || e.button === 2) return; // right button: context menu
     const pt = svgPt(svg, e); const g = e.target.closest('[data-m]'); const ug = e.target.closest('[data-u]');
     if (S.place) { placeUnit(S.place, pt); S.place = null; keep(); return draw(); }
     if (e.target.closest('[data-roth]')) { const u = P.units.find(x => x.uid === S.sel?.u); const m = u && u.models.find(x => x.id === S.sel.m);
@@ -285,6 +306,8 @@ function bindBoard() {
     if (d.kind === 'pan' && !d.moved) { S.sel = null; }
     if (d.kind === 'pan') redrawBoard(); else draw(); };
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+  svg.addEventListener('contextmenu', e => { const g = e.target.closest('[data-m]'), ug = e.target.closest('[data-u]'); e.preventDefault(); if (!g || !ug) return;
+    const u = P.units.find(x => x.uid === ug.dataset.u); const m = u && u.models.find(x => x.id === g.dataset.m); if (!m) return; drag = null; S.sel = { u: u.uid, m: m.id }; ctxMenu(e, u, m); });
   svg.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.15 : 0.87, svgPt(svg, e)); }, { passive: false });
 }
 // turn models around centre c by d degrees from their original [x, y, rot]: facing and position (a formation turns as one)
