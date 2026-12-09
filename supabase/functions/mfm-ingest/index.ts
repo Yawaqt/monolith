@@ -1,5 +1,5 @@
 // MFM ingest: receives the rendered text of a faction page of the online Munitorum Field Manual (posted from a browser that
-// has the page open, with a one-time token), parses it and stores it in public.mfm_factions. Earlier header kept below:
+// has the page open, with the token from lb_settings 'mfm_token'), parses it and stores it in public.mfm_factions. Earlier header kept below:
 // MFM sync: reads the online Munitorum Field Manual (40k-rules.warhammer-community.com, the official points pages) and stores
 // per faction the unit costs (with the "1st to 2nd / 3rd+" tiers), wargear costs, leader/support targets, detachments and
 // enhancements in public.mfm_factions. ?f=<slug> syncs one faction; ?all=1 reads the faction list and runs every faction as
@@ -16,7 +16,7 @@ function lines(html: string) {
 }
 const up = (s: string) => /[A-Z]/.test(s) && s === s.toUpperCase();
 const arrows = (s: string) => /^[▲▼]+$/.test(s);
-const price = (s: string) => { const m = s.match(/(\d+)\s*pts$/i); return m ? +m[1] : null; };
+const price = (s: string) => { const m = s.match(/(\d[\d,]*)\s*pts$/i); return m ? +m[1].replace(/,/g, '') : null; };
 function tier(h: string) {
   if (/^YOUR UNITS? COSTS?$/i.test(h)) return { from: 1, to: null };
   const m = h.match(/YOUR (\d+)(?:ST|ND|RD|TH)(?: TO (\d+)(?:ST|ND|RD|TH))?\s*(\+)?\s*UNITS? COSTS?/i);
@@ -56,6 +56,7 @@ function parse(L: string[]) {
   for (const x of units) { if (!x.ch) delete x.ch; for (const k of ['wargear', 'leader', 'support']) if (!x[k].length) delete x[k]; }
   return { name, version, units, detachments: dets };
 }
+async function token() { const url = Deno.env.get('SUPABASE_URL')!, key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!; const r = await fetch(`${url}/rest/v1/lb_settings?key=eq.mfm_token&select=value`, { headers: { apikey: key, Authorization: `Bearer ${key}` } }); if (!r.ok) return null; const j = await r.json(); return j[0] ? String(j[0].value).replace(/^"|"$/g, '') : null; }
 async function store(slug: string, v: any) {
   const url = Deno.env.get('SUPABASE_URL')!, key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   const r = await fetch(`${url}/rest/v1/mfm_factions?on_conflict=slug`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'content-type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -67,7 +68,7 @@ Deno.serve(async (req) => {
   const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', ...CORS } });
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   try {
-    const b = await req.json(); const tok = Deno.env.get('MFM_TOKEN');
+    const b = await req.json(); const tok = await token();
     if (!tok || b.token !== tok) return json({ error: 'token' }, 401);
     if (!b.slug || !/^[a-z0-9-]+$/.test(b.slug) || typeof b.text !== 'string' || b.text.length > 400000) return json({ error: 'input' }, 400);
     const L = b.text.split('\n').map((x: string) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
