@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091129';
-import { db, DEMO } from './db.js?v=202612091129';
-import { getLang } from './i18n.js?v=202612091129';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091129';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091129';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091213';
+import { db, DEMO } from './db.js?v=202612091213';
+import { getLang } from './i18n.js?v=202612091213';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091213';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091213';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -14,6 +14,9 @@ const OFF = H + 3, OH = 15, HT = OFF + OH; const FIT = [-1, -1, W + 2, HT + 2];
 const onBoard = m => m.y <= H + 0.5;
 const DISP = ['Take and Hold', 'Purge the Foe', 'Disruption', 'Reconnaissance', 'Priority Assets'];
 const slug = s => String(s).toLowerCase().replace(/\s+/g, '-');
+// layouts changed in the Warhammer Event Companion 1.4 (9 December 2026) that the 40kdc data does not have yet: shown with a warning
+const CHANGED = new Set('Take and Hold|Take and Hold|B,Take and Hold|Take and Hold|C,Take and Hold|Purge the Foe|A,Take and Hold|Purge the Foe|C,Take and Hold|Reconnaissance|B,Take and Hold|Reconnaissance|C,Take and Hold|Priority Assets|C,Purge the Foe|Purge the Foe|C,Reconnaissance|Reconnaissance|A,Reconnaissance|Reconnaissance|C,Priority Assets|Priority Assets|A,Priority Assets|Priority Assets|C,Purge the Foe|Reconnaissance|B,Purge the Foe|Reconnaissance|C,Purge the Foe|Priority Assets|A,Purge the Foe|Priority Assets|C,Purge the Foe|Disruption|A,Disruption|Reconnaissance|A,Disruption|Reconnaissance|B,Disruption|Reconnaissance|C,Disruption|Take and Hold|A,Disruption|Take and Hold|B,Disruption|Take and Hold|C,Disruption|Priority Assets|A,Disruption|Priority Assets|B,Disruption|Priority Assets|C'.split(',').map(x => { const [a, b, v] = x.split('|'); return [slug(a), slug(b)].sort().join('|') + '|' + 'ABC'.indexOf(v); }));
+const changedNow = () => D && D.built_pkg !== 'v14' && CHANGED.has([slug(P.me), slug(P.opp)].sort().join('|') + '|' + (P.v - 1));
 const SIDE = { a: { col: '#1D9E75', ink: '#0b4d39', name: () => L('Ich', 'Me') }, b: { col: '#c0392b', ink: '#6e1c13', name: () => L('Gegner', 'Opponent') } };
 const uid = () => Math.random().toString(36).slice(2, 9);
 const cache = new Map();
@@ -202,6 +205,7 @@ function draw() {
       <div class="seg dp-lay" role="group" aria-label="Layout">${[1, 2, 3].map(v => `<button type="button" data-v="${v}" aria-pressed="${P.v === v}">${'ABC'[v - 1]}</button>`).join('')}</div>
       <button type="button" class="btn ghost sm" data-flip title="${esc(L('Aufstellungszonen tauschen', 'Swap deployment zones'))}">⇅ ${esc(L('Zone tauschen', 'Swap zones'))}</button>
     </div>
+    ${changedNow() ? `<p class="dp-warn small">⚠ ${esc(L('Dieses Layout wurde im Event Companion 1.4 (9. Dezember 2026) geändert. Der Planer zeigt noch die vorige Version, bis die Layout-Daten nachgezogen sind – Gelände bitte mit dem PDF vergleichen.', 'This layout was changed in the Event Companion 1.4 (9 December 2026). The planner still shows the previous version until the layout data catches up – please compare the terrain with the PDF.'))}</p>` : ''}
     <p class="mute small dp-info">${lay ? `${esc(lay.dpn)} · ${esc(L('Layout', 'Layout'))} ${'ABC'[P.v - 1]}${mu ? ` · ${esc(mu.mission.replace(/-/g, ' '))}` : ''}` : esc(L('Für dieses Matchup gibt es kein Layout.', 'No layout for this matchup.'))}</p>
     <div class="dp-grid2"><div class="dp-main">
       <div class="dp-tools" role="toolbar">
