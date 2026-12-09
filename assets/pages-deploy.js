@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091118';
-import { db, DEMO } from './db.js?v=202612091118';
-import { getLang } from './i18n.js?v=202612091118';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091118';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091118';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612091124';
+import { db, DEMO } from './db.js?v=202612091124';
+import { getLang } from './i18n.js?v=202612091124';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612091124';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612091124';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -32,7 +32,7 @@ let PLANS = null; // saved plans of this account (list for the save panel)
 let el0 = null;
 
 const fresh = () => ({ sv: 2, name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [], steps: [], step: 0, marks: [],
-  show: { obj: true, ter: true, move: true, threat: false, aura: false, los: false, deny: false, names: true }, aura: 6 });
+  show: { obj: true, ter: true, move: true, threat: false, aura: false, los: false, deny: false, names: true, terr: false, outf: false, resv: false, centre: false }, aura: 6 });
 
 export async function deploy(el) {
   el0 = el; el.innerHTML = head() + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
@@ -135,6 +135,13 @@ function board() {
   const ter = lay && P.show.ter ? lay.pieces.map(pc => pc.t === 'a' ? poly(pc.v, 'class="dp-area"') : (pc.w.length ? pc.w.map(w => `<polyline points="${w.p.map(x => x.join(',')).join(' ')}" class="dp-wall ${pc.c}" stroke-width="${w.th}"/>`).join('') : poly(pc.v, `class="dp-feat ${pc.c}"`))).join('') : '';
   // eye icons of the event companion: open = the footprints count as one terrain area, crossed = separate
   const eyes = lay && P.show.ter ? (lay.eyes || []).map(([x, y, open]) => `<g class="dp-eye${open ? '' : ' x'}" transform="translate(${x} ${y})"><title>${esc(open ? L('Ein Geländebereich: beide Footprints zählen zusammen', 'Single terrain area: both footprints count together') : L('Getrennte Geländebereiche', 'Separate terrain areas'))}</title><circle r=".95" class="dp-eye-b"/><path d="M-.62 0Q0 -.52 .62 0Q0 .52 -.62 0Z" class="dp-eye-o"/><circle r=".2" class="dp-eye-p"/>${open ? '' : '<line x1="-.6" y1="-.6" x2=".6" y2=".6" class="dp-eye-s"/>'}</g>`).join('') : '';
+  // map overlays: territory line (between attacker and defender territory), outflank 6″ and reserves 8″ from the battlefield edges, centre ground 3″ / 6″
+  const onEdge = (a, b) => (a[0] === b[0] && (a[0] <= 0.01 || a[0] >= W - .01)) || (a[1] === b[1] && (a[1] <= 0.01 || a[1] >= H - .01));
+  const terrLine = lay && P.show.terr ? (() => { const t = (lay.ter || []).find(z => z.pl === 'attacker') || (lay.ter || [])[0]; if (!t) return '';
+    return t.p.map((a, i) => { const b = t.p[(i + 1) % t.p.length]; return onEdge(a, b) ? '' : `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="dp-terr"/>`; }).join(''); })() : '';
+  const band = (d, cls, label) => `<path d="M0 0H${W}V${H}H0Z M${d} ${d}V${H - d}H${W - d}V${d}Z" fill-rule="evenodd" class="${cls}"/><rect x="${d}" y="${d}" width="${W - 2 * d}" height="${H - 2 * d}" class="${cls}-l"/><text x="${d + .4}" y="${d - .35}" class="dp-ovt">${label}</text>`;
+  const ovl = (P.show.resv ? band(8, 'dp-resv', esc(L('Reserven 8″', 'Reserves 8″'))) : '') + (P.show.outf ? band(6, 'dp-outf', esc(L('Outflank 6″', 'Outflank 6″'))) : '') +
+    (P.show.centre ? `<circle cx="${W / 2}" cy="${H / 2}" r="6" class="dp-cg"/><circle cx="${W / 2}" cy="${H / 2}" r="3" class="dp-cg in"/><text x="${W / 2}" y="${H / 2 - 6.3}" class="dp-ovt mid">${esc(L('Centre Ground', 'Centre ground'))}</text>` : '') + terrLine;
   const obj = lay && P.show.obj ? lay.obj.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${3 + 20 / MM}" class="dp-ocr"/><circle cx="${x}" cy="${y}" r="${20 / MM}" class="dp-obj"/>`).join('') : '';
   // rings of the selected unit (drawn per model inside one group, so overlaps don't add up)
   const live = u => u.models.filter(m => m.on && onBoard(m));
@@ -170,7 +177,7 @@ function board() {
   const place = S.place ? `<rect x="0" y="0" width="${W}" height="${HT}" class="dp-placehint"/>` : '';
   return `<svg class="dp-svg" viewBox="${S.vb.join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L('Spielfeld 60 × 44 Zoll mit Reservebereich', 'Board 60 × 44 inches with reserve area'))}">
     <defs>${arrows}<clipPath id="dpclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
-    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${eyes}${obj}<g clip-path="url(#dpclip)">${losFrom ? losSvg(losFrom) : ''}${deny}${rings}</g>${offArea}${models}${names}${pens}${roth}${rul}<line class="dp-pen dp-pv" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>${place}
+    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${ovl}${eyes}${obj}<g clip-path="url(#dpclip)">${losFrom ? losSvg(losFrom) : ''}${deny}${rings}</g>${offArea}${models}${names}${pens}${roth}${rul}<line class="dp-pen dp-pv" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>${place}
     <rect x="0" y="0" width="${W}" height="${H}" class="dp-edge"/></svg>`;
 }
 
@@ -208,7 +215,7 @@ function draw() {
     </div>
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
-        ${[['ter', L('Gelände', 'Terrain')], ['obj', L('Missionsziele (3″)', 'Objectives (3″)')], ['names', L('Namen am Feld', 'Names on the board')], ['deny', L('Sperrzone 8″ um den Gegner', '8″ exclusion zone around the enemy')], ['move', L('Bewegung (M)', 'Movement (M)')], ['threat', L('Bedrohung (M + 12″ Angriff)', 'Threat (M + 12″ charge)')], ['aura', L('Aura', 'Aura')], ['los', L('Sichtlinie (vereinfacht)', 'Line of sight (simplified)')]].map(([k, l]) => `<label class="lb-chk dp-chk"><input type="checkbox" data-show="${k}"${P.show[k] ? ' checked' : ''}><span>${esc(l)}</span></label>${k === 'aura' ? `<span class="dp-aurab"><input type="number" class="dp-aura" data-aura min="1" max="24" value="${P.aura}" aria-label="${esc(L('Aura in Zoll', 'Aura in inches'))}">″</span>` : ''}`).join('')}
+        ${[['ter', L('Gelände', 'Terrain')], ['obj', L('Missionsziele (3″)', 'Objectives (3″)')], ['names', L('Namen am Feld', 'Names on the board')], ['terr', L('Territory-Linie', 'Territory line')], ['centre', L('Centre Ground (3″ / 6″)', 'Centre ground (3″ / 6″)')], ['outf', L('Outflank (6″ vom Rand)', 'Outflank (6″ from the edges)')], ['resv', L('Reserven (8″ vom Rand)', 'Reserves (8″ from the edges)')], ['deny', L('Sperrzone 8″ um den Gegner', '8″ exclusion zone around the enemy')], ['move', L('Bewegung (M)', 'Movement (M)')], ['threat', L('Bedrohung (M + 12″ Angriff)', 'Threat (M + 12″ charge)')], ['aura', L('Aura', 'Aura')], ['los', L('Sichtlinie (vereinfacht)', 'Line of sight (simplified)')]].map(([k, l]) => `<label class="lb-chk dp-chk"><input type="checkbox" data-show="${k}"${P.show[k] ? ' checked' : ''}><span>${esc(l)}</span></label>${k === 'aura' ? `<span class="dp-aurab"><input type="number" class="dp-aura" data-aura min="1" max="24" value="${P.aura}" aria-label="${esc(L('Aura in Zoll', 'Aura in inches'))}">″</span>` : ''}`).join('')}
         <p class="mute small">${esc(L('Ringe und Sichtlinie gelten für die ausgewählte Einheit. Sichtlinie: Footprints und dichte Wände blockieren – steht ein Modell auf einem Footprint oder berührt ihn, blockieren dieser und seine Wände für dieses Modell nicht. Bei „Ganze Einheit“ zählt, was irgendein Modell der Einheit sieht, bei „Einzelnes Modell“ nur das ausgewählte; Footprints mit offenem Auge (👁) zählen als einer, durchgestrichenes Auge = getrennt. Ohne Höhen.', 'Rings and line of sight are for the selected unit. Line of sight: footprints and dense walls block – a model on or touching a footprint sees past it and its walls. “Whole unit” shows what any model of the unit sees, “single model” only the selected one; footprints with an open eye (👁) count as one, a crossed eye means separate. No heights.'))}</p></section>
       ${sel ? `<section class="dp-card dp-selc"><h3>${esc(sel.name)}</h3>
         ${(sel.wr || []).length ? `<span class="lbl">${esc(L('Waffenreichweiten', 'Weapon ranges'))}</span>${sel.wr.map(w => `<label class="lb-chk dp-chk"><input type="checkbox" data-wr="${esc(w[0])}"${(sel.wsel || []).includes(w[0]) ? ' checked' : ''}><span>${esc(w[0])} <b>${w[1]}″</b></span></label>`).join('')}` : `<p class="mute small">${esc(L('Keine Fernkampfwaffen.', 'No ranged weapons.'))}</p>`}
@@ -229,13 +236,26 @@ function stickTop() { const t = Math.max(0, ...[...document.querySelectorAll('.t
 // ---------- right click on a model: copy the model (into its unit) or the whole unit
 function ctxMenu(e, u, m) {
   closeCtx(); const box = document.createElement('div'); box.className = 'dp-ctx'; box.setAttribute('role', 'menu');
-  box.innerHTML = `<button type="button" role="menuitem" data-cx="m">${esc(L('Modell kopieren', 'Copy model'))}</button><button type="button" role="menuitem" data-cx="u">${esc(L('Einheit kopieren', 'Copy unit'))}</button>${u.models.length > 1 ? `<button type="button" role="menuitem" data-cx="d">${esc(L('Modell entfernen', 'Remove model'))}</button>` : ''}`;
-  box.style.left = Math.min(e.clientX, innerWidth - 190) + 'px'; box.style.top = Math.min(e.clientY, innerHeight - 130) + 'px'; document.body.appendChild(box);
+  const it = (k, t) => `<button type="button" role="menuitem" data-cx="${k}">${esc(t)}</button>`; const hr = '<hr>';
+  box.innerHTML = it('m', L('Modell kopieren', 'Copy model')) + it('u', L('Einheit kopieren', 'Copy unit')) + (u.models.length > 1 ? it('d', L('Modell entfernen', 'Remove model')) : '') + hr +
+    it('r90', L('Um 90° drehen', 'Rotate 90°')) + it('r180', L('Um 180° drehen', 'Rotate 180°')) + hr +
+    it('ruler', L('Von hier messen', 'Measure from here')) + it('los', L('Sichtlinie von diesem Modell', 'Line of sight from this model')) + it('rings', L('Bewegung + Bedrohung zeigen', 'Show movement + threat')) + hr +
+    it('res0', L('In Reserve', 'To reserves')) + it('res1', L('In Transporter', 'Embark')) + it('off', L('Zurück in die Ablage', 'Back to the tray')) + hr +
+    it('base', L('Base / Hull ändern', 'Change base / hull')) + (u.models.length > 1 ? it('split', L('Einheit teilen', 'Split unit')) : '');
+  box.style.left = Math.min(e.clientX, innerWidth - 230) + 'px'; box.style.top = Math.max(8, Math.min(e.clientY, innerHeight - 470)) + 'px'; document.body.appendChild(box);
   box.addEventListener('click', ev => { const b = ev.target.closest('[data-cx]'); if (!b) return; closeCtx(); const k = b.dataset.cx;
     if (k === 'm') { const c = { ...m, id: uid() }; const d = 2 * maxR(m) + .4; c.x = Math.min(W, m.x + d); u.models.push(c); S.sel = { u: u.uid, m: c.id }; }
     if (k === 'u') { const off = Math.max(...u.models.map(x => maxR(x))) * 2 + 1.5; const nu = { ...u, uid: uid(), wsel: [...(u.wsel || [])], models: u.models.map(x => ({ ...x, id: uid(), y: Math.min(HT, x.y + (x.on ? off : 0)) })) }; delete nu.split; delete nu.base;
       P.units.splice(P.units.indexOf(u) + 1, 0, nu); S.sel = { u: nu.uid, m: nu.models[0].id }; }
     if (k === 'd') { u.models = u.models.filter(x => x.id !== m.id); S.sel = { u: u.uid, m: (u.models.find(x => x.on) || u.models[0]).id }; }
+    if (k === 'r90' || k === 'r180') return rotateSel(k === 'r90' ? 90 : 180);
+    if (k === 'ruler') { S.mode = 'ruler'; S.ruler = [{ m: m.id }]; return draw(); }
+    if (k === 'los') { P.show.los = true; S.unitDrag = false; keep(); return draw(); }
+    if (k === 'rings') { P.show.move = true; P.show.threat = true; keep(); return draw(); }
+    if (k === 'res0' || k === 'res1') { placeOff(u.uid, k === 'res1' ? 1 : 0); keep(); return draw(); }
+    if (k === 'off') { u.models.forEach(x => { x.on = false; }); S.sel = null; keep(); return draw(); }
+    if (k === 'base') return editBases(u);
+    if (k === 'split') return splitUnit(u);
     keep(); draw(); toast(k === 'm' ? L('Modell kopiert.', 'Model copied.') : k === 'u' ? L('Einheit kopiert.', 'Unit copied.') : L('Modell entfernt.', 'Model removed.')); });
   setTimeout(() => { document.addEventListener('pointerdown', ctxAway, true); addEventListener('scroll', closeCtx, { once: true, capture: true }); document.addEventListener('keydown', ctxEsc); }, 0);
 }
