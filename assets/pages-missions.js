@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612091550';
-import { t, getLang } from './i18n.js?v=202612091550';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612091550';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612091550';
-import qrcode from './qr.js?v=202612091550';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612091550';
+import { db, DEMO } from './db.js?v=202612092123';
+import { t, getLang } from './i18n.js?v=202612092123';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612092123';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612092123';
+import qrcode from './qr.js?v=202612092123';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612092123';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -383,7 +383,7 @@ function drawCards(s, msgs, n = 1) {
   while (s.active.length < want && s.deck.length && guard--) {
     const id = rnd(s.deck); s.deck = s.deck.filter(x => x !== id); const c = secById(id);
     if (c.redraw === 'r1-must' && M.round === 1) { s.deck.push(id); if (s.deck.length === 1) break; msgs.push(L(`${c.name} wurde in Runde 1 gezogen und zurückgemischt.`, `${c.name} was drawn in round 1 and shuffled back.`)); continue; }
-    s.active.push(id);
+    s.active.push(id); s.drawnAt = { ...(s.drawnAt || {}), [id]: M.round };
   }
 }
 const canRedraw = (s, c) => ((c.redraw === 'r1-may' || c.redraw === 'r1-must') && M.round === 1) || c.redraw === 'target' || (c.redraw === 'plunder' && s.active.includes('plunder')) || (c.redraw === 'cleanse' && s.active.includes('cleanse'));
@@ -399,7 +399,7 @@ async function pickCards(s, title, max) {
   if (!v) return [];
   return Object.entries(v).filter(([k, on]) => on && k.startsWith('c_')).map(([k]) => k.slice(2));
 }
-function takeCards(s, ids) { for (const id of ids) { s.deck = s.deck.filter(x => x !== id); if (!s.active.includes(id)) s.active.push(id); } }
+function takeCards(s, ids) { for (const id of ids) { s.deck = s.deck.filter(x => x !== id); if (!s.active.includes(id)) s.active.push(id); s.drawnAt = { ...(s.drawnAt || {}), [id]: M.round }; } }
 
 // screen stays on while a game is open (not only while a clock runs); re-taken when the tab comes back, released when leaving the tracker
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && M && M.started && /^#\/(missions|game\/)/.test(location.hash)) { wake = null; keepAwake(true); } });
@@ -479,7 +479,7 @@ export async function missions(el, opts) {
         : `<button type="button" class="ms2-row light" data-sec="${k}|${id}|${i}|one"><span class="ms2-row-t">${esc(lab(o))}</span>${vpPill(vp)}</button>`; };
     return `<article class="ms2-sc${fixed ? ' fixed' : ''}"><div class="ms2-sc-h"><span class="ms2-sc-ico" aria-hidden="true">${fixed ? '📌' : '🎴'}</span><b>${esc(c.name)}</b>${info('sm', c.name)}${fixed ? `<span class="ms2-sc-cap num">${fixedSum(s, id)}/${FIXED_MAX}</span>` : ''}</div>
       ${c.note ? `<p class="ms2-note">${esc(lab(c.note))}</p>` : ''}<div class="ms2-rows">${c.opts.map(opt).join('')}</div>
-      ${fixed ? '' : `<div class="ms2-sc-a"><button type="button" data-discard="${k}|${id}">${esc(L('Abwerfen · +1 CP', 'Discard · +1 CP'))}</button><button type="button" data-swap="${k}|${id}"${s.swapUsed || s.cp < 1 ? ' disabled' : ''}>${esc(L('Tauschen · 1 CP', 'Swap · 1 CP'))}</button>${canRedraw(s, c) ? `<button type="button" data-redraw="${k}|${id}">${esc(redrawDiscards(c) ? L('Abwerfen & neu ziehen · gratis', 'Discard & draw new · free') : c.redraw === 'r1-must' ? L('Zurückmischen & neu ziehen · Pflicht in Runde 1', 'Shuffle back & draw new · required in round 1') : L('Zurückmischen & neu ziehen · gratis', 'Shuffle back & draw new · free'))}</button>` : ''}</div>`}</article>`; };
+      ${fixed ? '' : `<div class="ms2-sc-a"><button type="button" data-putback="${k}|${id}" title="${esc(L('Versehentlich gezogen: Karte zurück in den Stapel', 'Drawn by mistake: card back into the deck'))}">↩ ${esc(L('Zurücklegen', 'Put back'))}</button><button type="button" data-discard="${k}|${id}">${esc(L('Abwerfen · +1 CP', 'Discard · +1 CP'))}</button><button type="button" data-swap="${k}|${id}"${s.swapUsed || s.cp < 1 ? ' disabled' : ''}>${esc(L('Tauschen · 1 CP', 'Swap · 1 CP'))}</button>${canRedraw(s, c) ? `<button type="button" data-redraw="${k}|${id}">${esc(redrawDiscards(c) ? L('Abwerfen & neu ziehen · gratis', 'Discard & draw new · free') : c.redraw === 'r1-must' ? L('Zurückmischen & neu ziehen · Pflicht in Runde 1', 'Shuffle back & draw new · required in round 1') : L('Zurückmischen & neu ziehen · gratis', 'Shuffle back & draw new · free'))}</button>` : ''}</div>`}</article>`; };
   const secondary = k => { const s = M[k]; const got = s.sec.filter(e => e.r === r);
     let body;
     if (s.mode === 'fixed') {
@@ -567,6 +567,11 @@ export async function missions(el, opts) {
       s.sec.push({ r, card: id, vp, ...(fixed ? {} : { from: 'active' }) }); addLog('score', `${nm(k)}: ${cd.name} +${vp} VP – ${lab(o)}`, k);
       if (!fixed) { s.active = s.active.filter(x => x !== id); s.done.push(id); }
       if (navigator.vibrate) navigator.vibrate(15); save(); toast(`${cd.name}: +${vp} VP`); return keepY(); }
+    // drawn by mistake: the card goes back into the deck; if it was drawn this round, the draw of this round is given back too
+    const pb = q('[data-putback]'); if (pb) { const [k, id] = pb.dataset.putback.split('|'); const s = M[k]; if (!s.active.includes(id)) return;
+      s.active = s.active.filter(x => x !== id); if (!s.deck.includes(id)) s.deck.push(id);
+      const at = (s.drawnAt || {})[id] ?? M.round; /* cards drawn before this was recorded: the current round */ if (at != null && drawnIn(s, at) > 0) s.drawn = { ...(s.drawn || {}), [at]: drawnIn(s, at) - 1 }; if (s.drawnAt) delete s.drawnAt[id];
+      addLog('card', L(`${nm(k)}: ${secById(id).name} zurück in den Stapel`, `${nm(k)}: ${secById(id).name} put back into the deck`), k); save(); toast(L(`${secById(id).name} zurückgelegt.`, `${secById(id).name} put back.`)); return keepY(); }
     const dc = q('[data-discard]'); if (dc) { const [k, id] = dc.dataset.discard.split('|'); const s = M[k]; s.active = s.active.filter(x => x !== id); s.done.push(id); s.cp += 1; addLog('cp', L(`${nm(k)}: ${secById(id).name} abgeworfen · CP +1 → ${s.cp}`, `${nm(k)}: ${secById(id).name} discarded · CP +1 → ${s.cp}`), k); save(); return keepY(); }
     const sw = q('[data-swap]'); if (sw && M[sw.dataset.swap.split('|')[0]].manual) { const [k, id] = sw.dataset.swap.split('|'); const s = M[k]; if (s.swapUsed || s.cp < 1) return;
       const ids = await pickCards(s, L(`${secById(id).name} tauschen (1 CP)`, `Swap ${secById(id).name} (1 CP)`), 1); if (!ids.length) return;
