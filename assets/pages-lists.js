@@ -2,9 +2,9 @@
 // Only points: pick a faction and detachment, add units in their sizes, wargear and enhancements; the costs follow the MFM
 // tiers ("your 1st to 2nd units cost …, your 3rd+ …"). Lists stay on this device; export as text (also loads into the
 // deployment planner).
-import { client, DEMO } from './db.js?v=202612091235';
-import { getLang } from './i18n.js?v=202612091235';
-import { esc, toast, confirmBox } from './core.js?v=202612091235';
+import { client, DEMO } from './db.js?v=202612091246';
+import { getLang } from './i18n.js?v=202612091246';
+import { esc, toast, confirmBox } from './core.js?v=202612091246';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const KEY = 'monolith.lists.v1';
@@ -88,8 +88,8 @@ function render() {
       <label>${esc(L('Größe', 'Size'))}<select data-limit>${LIMITS.map(x => `<option${x === l.limit ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
       <div class="ls-total${over ? ' over' : ''}"><b>${total}</b> / ${l.limit} ${esc(L('Pkt', 'pts'))}</div></div>
     ${F ? `<div class="ls-dets"><span class="lbl">${esc(L('Detachments', 'Detachments'))} <b class="${dp > R.dp ? 'ls-bad' : ''}">${dp} / ${R.dp} DP</b></span>
-      ${dsel.map(d => `<span class="ls-det">${esc(title(d.n))} <small>${d.dp} DP · ${esc(d.disp.map(title).join(', '))}${d.unique ? ' · ' + esc(title(d.unique)) : ''}</small><button type="button" class="icon xs" data-detrm="${esc(d.n)}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></span>`).join('')}
-      ${(F.detachments || []).some(d => !(l.dets || []).includes(d.n) && d.dp <= R.dp - dp) ? `<select data-detadd aria-label="${esc(L('Detachment hinzufügen', 'Add detachment'))}"><option value="">+ ${esc(L('Detachment', 'Detachment'))} (${R.dp - dp} DP ${esc(L('frei', 'left'))})</option>${(F.detachments || []).filter(d => !(l.dets || []).includes(d.n) && d.dp <= R.dp - dp).map(d => `<option value="${esc(d.n)}">${esc(title(d.n))} (${d.dp} DP · ${esc(d.disp.map(title).join(', '))})</option>`).join('')}</select>` : ''}
+      ${dsel.map(d => `<span class="ls-det">${esc(title(d.n))} <small>${d.dp} DP${d.ch ? ' ' + esc(d.ch) : ''} · ${esc(d.disp.map(title).join(', '))}${d.unique ? ' · ' + esc(title(d.unique)) : ''}</small><button type="button" class="icon xs" data-detrm="${esc(d.n)}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></span>`).join('')}
+      ${(F.detachments || []).some(d => !(l.dets || []).includes(d.n) && d.dp <= R.dp - dp) ? `<select data-detadd aria-label="${esc(L('Detachment hinzufügen', 'Add detachment'))}"><option value="">+ ${esc(L('Detachment', 'Detachment'))} (${R.dp - dp} DP ${esc(L('frei', 'left'))})</option>${(F.detachments || []).filter(d => !(l.dets || []).includes(d.n) && d.dp <= R.dp - dp).map(d => `<option value="${esc(d.n)}">${esc(title(d.n))} (${d.dp} DP${d.ch ? ' ' + esc(d.ch) : ''} · ${esc(d.disp.map(title).join(', '))})</option>`).join('')}</select>` : ''}
       <small class="mute">${esc(L(`Enhancements: ${nEnh} / ${R.enh}`, `Enhancements: ${nEnh} / ${R.enh}`))}${l.limit > 2000 ? ' · ' + esc(L('über 2000 Punkte: Grenzen wie Strike Force angenommen', 'above 2000 points: Strike Force limits assumed')) : ''}</small></div>` : ''}
     ${warn.length ? `<p class="dp-warn small">${warn.map(esc).join('<br>')}</p>` : ''}
     <div class="ls-grid"><section class="dp-card"><h3>${esc(L('Armeeliste', 'Army list'))} <small class="mute">${l.units.length} ${esc(L('Einheiten', 'units'))}</small></h3>

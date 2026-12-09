@@ -1,20 +1,9 @@
 // MFM ingest: receives the rendered text of a faction page of the online Munitorum Field Manual (posted from a browser that
-// has the page open, with the token from lb_settings 'mfm_token'), parses it and stores it in public.mfm_factions. Earlier header kept below:
-// MFM sync: reads the online Munitorum Field Manual (40k-rules.warhammer-community.com, the official points pages) and stores
-// per faction the unit costs (with the "1st to 2nd / 3rd+" tiers), wargear costs, leader/support targets, detachments and
-// enhancements in public.mfm_factions. ?f=<slug> syncs one faction; ?all=1 reads the faction list and runs every faction as
-// its own call (each has its own CPU budget). Called daily by pg_cron and by hand; only public points data is stored.
-const BASE = 'https://40k-rules.warhammer-community.com/en';
-const UA = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', accept: 'text/html' };
+// has the page open, with the token from lb_settings 'mfm_token'; see tools/mfm), parses it and stores it in public.mfm_factions:
+// unit costs with the "1st to 2nd / 3rd+" tiers, wargear costs, leader/support targets, detachments (DP) and enhancements.
 const DISP = new Set(['TAKE AND HOLD', 'PURGE THE FOE', 'DISRUPTION', 'RECONNAISSANCE', 'PRIORITY ASSETS']);
-const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', ndash: '–', mdash: '—' };
-const decode = (s: string) => s.replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) : (ENT[e] ?? m));
-function lines(html: string) {
-  const a = html.indexOf('<main'), b = html.indexOf('</main>'); let h = a >= 0 ? html.slice(a, b > a ? b : undefined) : html;
-  h = h.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, '\n');
-  return decode(h).split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-}
 const up = (s: string) => /[A-Z]/.test(s) && s === s.toUpperCase();
+const NOTE = /(CHANGED|UPDATED|NEW)$/; // change notes on the MFM page ("FORCE DISPOSITION(S) CHANGED", "UNIQUE TAG UPDATED")
 const arrows = (s: string) => /^[▲▼]+$/.test(s);
 const price = (s: string) => { const m = s.match(/(\d[\d,]*)\s*pts$/i); return m ? +m[1].replace(/,/g, '') : null; };
 function tier(h: string) {
@@ -28,12 +17,13 @@ function parse(L: string[]) {
   const name = L[0];
   const iU = L.indexOf('UNITS'); const iD = L.indexOf('DETACHMENTS', iU + 1);
   const units: any[] = []; let u: any = null, t: any = null, mode = '', pend: number | null = null, wg: string | null = null;
-  const isStart = (i: number) => { if (!up(L[i]) || /^YOUR /.test(L[i]) || /^(LEADER|SUPPORT|WARGEAR OPTIONS)$/.test(L[i])) return false; let j = i + 1; while (j < L.length && arrows(L[j])) j++; return /^YOUR /.test(L[j] || ''); };
+  const isStart = (i: number) => { if (!up(L[i]) || /^YOUR /.test(L[i]) || /^(LEADER|SUPPORT|WARGEAR OPTIONS)$/.test(L[i])) return false; let j = i + 1; while (j < L.length && (arrows(L[j]) || NOTE.test(L[j]))) j++; return /^YOUR /.test(L[j] || ''); };
   for (let i = iU + 1; i < (iD > 0 ? iD : L.length); i++) {
     const x = L[i];
     if (isStart(i)) { u = { n: x, tiers: [], wargear: [], leader: [], support: [], ch: '' }; units.push(u); t = null; mode = ''; pend = null; continue; }
     if (!u) continue;
     if (arrows(x)) { if (!u.tiers.length) u.ch = x; continue; }
+    if (NOTE.test(x) && !/ pts$/.test(x)) continue;
     if (/^YOUR /.test(x)) { t = { ...tier(x), sizes: [] }; u.tiers.push(t); mode = 'cost'; continue; }
     if (x === 'WARGEAR OPTIONS') { mode = 'wg'; continue; }
     if (x === 'LEADER' || x === 'SUPPORT') { const nx = L[i + 1] || ''; (x === 'LEADER' ? u.leader : u.support).push(...nx.split(/,\s*/).filter(Boolean)); i++; continue; }
@@ -43,7 +33,9 @@ function parse(L: string[]) {
   const dets: any[] = []; let d: any = null, en: string | null = null, emode = false;
   if (iD > 0) for (let i = iD + 1; i < L.length; i++) {
     const x = L[i];
-    if (up(x) && /^\d+DP$/.test(L[i + 1] || '')) { d = { n: x, dp: parseInt(L[i + 1]), disp: [], unique: '', enh: [] }; dets.push(d); i++; emode = false; continue; }
+    // the DP line can carry a change arrow ("2DP ▼"); notes such as "FORCE DISPOSITION(S) CHANGED" are skipped
+    if (up(x) && /^\d+DP(\s*[▲▼]+)?$/.test(L[i + 1] || '')) { const ch = (L[i + 1].match(/[▲▼]+/) || [''])[0]; d = { n: x, dp: parseInt(L[i + 1]), disp: [], unique: '', enh: [], ...(ch ? { ch } : {}) }; dets.push(d); i++; emode = false; continue; }
+    if (NOTE.test(x) && !emode) { if (d) (d.notes = d.notes || []).push(x); continue; }
     if (!d) continue;
     if (DISP.has(x) && !emode) { d.disp.push(x); continue; }
     if (/^UNIQUE:/i.test(x)) { d.unique = x.replace(/^UNIQUE:\s*/i, ''); continue; }
