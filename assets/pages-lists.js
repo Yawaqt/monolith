@@ -1,10 +1,10 @@
 // Simple list builder on the current Munitorum Field Manual points (public.mfm_factions, read from the official online MFM).
 // Only points: pick a faction and detachment, add units in their sizes, wargear and enhancements; the costs follow the MFM
-// tiers ("your 1st to 2nd units cost …, your 3rd+ …"). Lists stay on this device; export as text (also loads into the
+// tiers ("your 1st to 2nd units cost …, your 3rd+ …"). Lists are kept on the device and, when signed in, in the account (public.ls_lists: same on every device, can be shared with the team read-only); export as text (also loads into the
 // deployment planner).
-import { client, DEMO } from './db.js?v=202612101140';
-import { getLang } from './i18n.js?v=202612101140';
-import { esc, toast, confirmBox } from './core.js?v=202612101140';
+import { client, DEMO } from './db.js?v=202612101159';
+import { getLang } from './i18n.js?v=202612101159';
+import { esc, toast, confirmBox } from './core.js?v=202612101159';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const KEY = 'monolith.lists.v1';
@@ -29,7 +29,33 @@ function allies(fac) {
 }
 let ST = load();
 function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && Array.isArray(v.lists)) return v; } catch {} return { lists: [], cur: null }; }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch {} };
+const save = (touch = true) => { const c0 = touch && cur(); if (c0) c0.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch {} schedule(); };
+
+// ---------- account sync: every list that differs from what the account holds is written there (debounced); a list that was
+// in the account once and is gone there was deleted on another device. Shared lists of other members can be copied.
+let ME = null, SHARED = [], SYNC = 'off', timer = null; const PUSHED = {};
+const body = l => { const { sy, sh, ...d } = l; return JSON.stringify(d); };
+function schedule() { if (!ME) return; clearTimeout(timer); timer = setTimeout(push, 700); }
+async function push() { if (!ME) return; const c = await client(); const todo = ST.lists.filter(l => PUSHED[l.id] !== body(l) + '|' + !!l.sh); if (!todo.length) return;
+  SYNC = 'busy'; status();
+  try { for (const l of todo) { const { error } = await c.from('ls_lists').upsert({ user_id: ME, id: l.id, name: l.name.slice(0, 120), data: JSON.parse(body(l)), shared: !!l.sh, updated_at: new Date().toISOString() }, { onConflict: 'user_id,id' }); if (error) throw error;
+      PUSHED[l.id] = body(l) + '|' + !!l.sh; l.sy = true; }
+    try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch {} SYNC = 'ok'; } catch (e) { console.error(e); SYNC = 'err'; } status(); }
+async function removeRemote(id) { if (!ME) return; try { const c = await client(); await c.from('ls_lists').delete().match({ user_id: ME, id }); } catch (e) { console.error(e); } }
+async function syncDown() {
+  if (DEMO) return; const c = await client(); const { data: ses } = await c.auth.getSession(); ME = ses && ses.session ? ses.session.user.id : null; if (!ME) { SYNC = 'off'; return; }
+  const { data, error } = await c.from('ls_lists').select('user_id,id,name,data,shared,owner_name,updated_at').order('updated_at', { ascending: false }); if (error) { SYNC = 'err'; return; }
+  const mine = (data || []).filter(r => r.user_id === ME); SHARED = (data || []).filter(r => r.user_id !== ME && r.shared);
+  const ids = new Set(mine.map(r => r.id));
+  ST.lists = ST.lists.filter(l => !l.sy || ids.has(l.id)); // deleted on another device
+  for (const r of mine) { const d = { ...r.data, id: r.id, sh: r.shared, sy: true }; const i = ST.lists.findIndex(l => l.id === r.id);
+    if (i < 0) ST.lists.push(d); else if ((r.data.at || 0) > (ST.lists[i].at || 0)) ST.lists[i] = d; else ST.lists[i].sh = r.shared;
+    const l = ST.lists.find(x => x.id === r.id); PUSHED[r.id] = (l.at || 0) === (r.data.at || 0) ? body(l) + '|' + !!r.shared : ''; } // jsonb reorders keys, so compare by the change time
+  ST.lists.sort((a, b) => (b.at || 0) - (a.at || 0)); if (!ST.lists.some(l => l.id === ST.cur)) ST.cur = ST.lists[0] ? ST.lists[0].id : null;
+  try { localStorage.setItem(KEY, JSON.stringify(ST)); } catch {} SYNC = 'ok'; push();
+}
+const stTxt = () => SYNC === 'busy' ? L('Speichert …', 'Saving …') : SYNC === 'ok' ? L('✓ Im Konto gespeichert', '✓ Saved in your account') : SYNC === 'err' ? L('⚠ Konto-Speichern fehlgeschlagen – lokal gespeichert', '⚠ Saving to the account failed – kept on this device') : L('Nur auf diesem Gerät gespeichert (nicht angemeldet)', 'Saved on this device only (not signed in)');
+function status() { const e = el0 && el0.querySelector('[data-sync]'); if (e) { e.textContent = stTxt(); e.classList.toggle('err', SYNC === 'err'); } }
 const cur = () => { const l = ST.lists.find(x => x.id === ST.cur) || null; if (l && !Array.isArray(l.dets)) { l.dets = l.det ? [l.det] : []; delete l.det; } return l; };
 
 async function facs() {
@@ -66,6 +92,7 @@ export async function lists(el) {
   if (DEMO) { el.innerHTML = head() + `<p class="mute">${esc(L('In der Demo gibt es keine MFM-Daten.', 'No MFM data in the demo.'))}</p>`; return; }
   try { await facs(); } catch (e) { el.innerHTML = head() + `<p class="err">${esc(e.message)}</p>`; return; }
   if (!FACS.length) { el.innerHTML = head() + `<p class="mute">${esc(L('Noch keine MFM-Daten geladen.', 'No MFM data loaded yet.'))}</p>`; return; }
+  try { await syncDown(); } catch (e) { console.error(e); SYNC = 'err'; }
   if (!cur() && ST.lists.length) ST.cur = ST.lists[0].id;
   const l = cur(); if (l && l.fac) { try { await fac(l.fac); await Promise.all([...new Set(l.units.map(u => u.src).filter(Boolean))].map(fac)); } catch (_) {} }
   draw();
@@ -81,6 +108,9 @@ function render() {
   const l = cur(); const v = FACS[0] ? FACS[0].version : '';
   const top = `<div class="ls-top"><select data-pick aria-label="${esc(L('Liste', 'List'))}">${ST.lists.map(x => `<option value="${x.id}"${x.id === ST.cur ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}${ST.lists.length ? '' : `<option>${esc(L('– keine Liste –', '– no list –'))}</option>`}</select>
     <button type="button" class="btn primary sm" data-new>+ ${esc(L('Neue Liste', 'New list'))}</button>${l ? `<button type="button" class="btn ghost sm" data-dup>${esc(L('Kopieren', 'Duplicate'))}</button><button type="button" class="btn ghost sm" data-del>${esc(L('Löschen', 'Delete'))}</button>` : ''}
+    ${l && ME ? `<label class="lb-chk"><input type="checkbox" data-share${l.sh ? ' checked' : ''}><span>${esc(L('Im Team teilen', 'Share with the team'))}</span></label>` : ''}
+    ${SHARED.length ? `<select data-shared aria-label="${esc(L('Geteilte Listen', 'Shared lists'))}"><option value="">${esc(L(`Geteilte Listen im Team (${SHARED.length}) …`, `Shared team lists (${SHARED.length}) …`))}</option>${SHARED.map((r, i) => `<option value="${i}">${esc(r.name)} – ${esc(r.owner_name || '?')}</option>`).join('')}</select>` : ''}
+    <span class="ls-sync mute small${SYNC === 'err' ? ' err' : ''}" data-sync>${esc(stTxt())}</span>
     <span class="mute small">MFM v${esc(v)} · ${esc(L('Punkte aus dem offiziellen Munitorum Field Manual', 'points from the official Munitorum Field Manual'))}</span></div>`;
   if (!l) { el0.innerHTML = head() + top + `<p class="mute">${esc(L('Lege eine Liste an, um loszulegen.', 'Create a list to start.'))}</p>`; return bind(); }
   const F = l.fac ? DATA[l.fac] : null; const { rows, total } = priceOf(F, l);
@@ -132,7 +162,7 @@ function bind() {
     const q = s => e.target.closest(s); const l = cur();
     if (q('[data-new]')) { const n = { id: uid(), name: L('Neue Liste', 'New list'), fac: l ? l.fac : '', dets: [], limit: 2000, units: [] }; ST.lists.unshift(n); ST.cur = n.id; save(); return draw(); }
     if (q('[data-dup]') && l) { const n = JSON.parse(JSON.stringify(l)); n.id = uid(); n.name = l.name + ' (2)'; n.units.forEach(u => { u.uid = uid(); }); ST.lists.unshift(n); ST.cur = n.id; save(); return draw(); }
-    if (q('[data-del]') && l) { if (!await confirmBox(L(`„${l.name}“ löschen?`, `Delete “${l.name}”?`))) return; ST.lists = ST.lists.filter(x => x !== l); ST.cur = ST.lists[0] ? ST.lists[0].id : null; save(); return draw(); }
+    if (q('[data-del]') && l) { if (!await confirmBox(L(`„${l.name}“ löschen?`, `Delete “${l.name}”?`))) return; ST.lists = ST.lists.filter(x => x !== l); ST.cur = ST.lists[0] ? ST.lists[0].id : null; save(false); if (l.sy) removeRemote(l.id); return draw(); }
     if (!l) return;
     if (q('[data-add]')) { const b = q('[data-add]'); l.units.push({ uid: uid(), n: b.dataset.add, size: +b.dataset.size, wg: {}, enh: '', ...(b.dataset.src ? { src: b.dataset.src } : {}) }); save(); return draw(); }
     if (q('[data-src2]')) { S.src = q('[data-src2]').dataset.src2; if (S.src && !DATA[S.src]) { draw(); try { await fac(S.src); } catch (_) {} } return draw(); }
@@ -144,8 +174,11 @@ function bind() {
   };
   el0.onchange = async e => {
     const t = e.target; const l = cur();
-    if (t.matches('[data-pick]')) { ST.cur = t.value; S.src = ''; save(); const n = cur(); if (n && n.fac) { await fac(n.fac); await Promise.all([...new Set(n.units.map(u => u.src).filter(Boolean))].map(fac)); } return draw(); }
+    if (t.matches('[data-shared]')) { const r = SHARED[+t.value]; if (!r) return; const n = { ...JSON.parse(JSON.stringify(r.data)), id: uid(), name: `${r.name} (${r.owner_name || L('geteilt', 'shared')})`.slice(0, 120) }; delete n.sy; delete n.sh; (n.units || []).forEach(u => { u.uid = uid(); });
+      ST.lists.unshift(n); ST.cur = n.id; save(); if (n.fac) { await fac(n.fac); await Promise.all([...new Set((n.units || []).map(u => u.src).filter(Boolean))].map(fac)); } toast(L('Als eigene Kopie geöffnet.', 'Opened as your own copy.')); return draw(); }
+    if (t.matches('[data-pick]')) { ST.cur = t.value; S.src = ''; save(false); const n = cur(); if (n && n.fac) { await fac(n.fac); await Promise.all([...new Set(n.units.map(u => u.src).filter(Boolean))].map(fac)); } return draw(); }
     if (!l) return;
+    if (t.matches('[data-share]')) { l.sh = t.checked; save(false); return; }
     if (t.matches('[data-name]')) { l.name = t.value.trim() || l.name; save(); return draw(); }
     if (t.matches('[data-fac]')) { if (l.units.length && t.value !== l.fac && !await confirmBox(L('Fraktion wechseln? Die Einheiten werden entfernt.', 'Change faction? The units are removed.'))) { t.value = l.fac; return; } if (t.value !== l.fac) { l.units = []; l.dets = []; S.src = ''; } l.fac = t.value; if (l.fac) await fac(l.fac); save(); return draw(); }
     if (t.matches('[data-detadd]')) { if (t.value) { l.dets = [...(l.dets || []), t.value]; save(); } return draw(); }

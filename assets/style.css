@@ -1111,3 +1111,4 @@ label.dp-chk{flex-direction:row!important;align-items:center;gap:8px;margin:3px 
 .dp-chr{opacity:.13;stroke-linejoin:round}.dp-chr circle{stroke:none}.dp-chg{pointer-events:none}.dp-cht{font-size:.95px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:.25;pointer-events:none}.dp-chp{fill:#111315}
 .dp-chl>*{fill:none;stroke-width:.14;stroke-dasharray:.6 .35;filter:brightness(.7)}
 .dp-ghost>*{fill:none;stroke:#111315;stroke-width:.12;stroke-dasharray:.4 .25;opacity:.7}
+.ls-sync.err{color:var(--red)}
