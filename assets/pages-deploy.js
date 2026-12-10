@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101100';
-import { db, DEMO } from './db.js?v=202612101100';
-import { getLang } from './i18n.js?v=202612101100';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101100';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101100';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101104';
+import { db, DEMO } from './db.js?v=202612101104';
+import { getLang } from './i18n.js?v=202612101104';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101104';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101104';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -152,11 +152,24 @@ function losSvg(models) {
   let g = sh[0]; for (let i = sh.length - 2; i >= 0; i--) g = `<g clip-path="url(#dplos${i})">${g}</g>`;
   return `<defs>${defs}</defs><g class="dp-los" opacity=".42" fill="#0e1012">${g}</g>`;
 }
-// a measurement from A to B (each a model {m} or a point {x, y}), base edge to base edge, with the distance in the middle
+// a measurement from A to B (each a model {m} or a point {x, y}): always the shortest way, base edge to base edge, with the distance in the middle
 const ptOf = x => x && x.m ? allModels().find(m => m.id === x.m) || null : x;
-function rulerSvg(A, B, id) { const a = ptOf(A), b = ptOf(B); if (!a || !b) return ''; const dx = b.x - a.x, dy = b.y - a.y, Ld = Math.hypot(dx, dy) || 1;
-  const ea = a.u ? edge(a, dx, dy) : 0, eb = b.u ? edge(b, -dx, -dy) : 0; const d = Math.max(0, Ld - ea - eb);
-  const p1 = [a.x + dx / Ld * ea, a.y + dy / Ld * ea], p2 = [b.x - dx / Ld * eb, b.y - dy / Ld * eb];
+// outline of a model as polygon + rounding radius (a round base = its centre + radius), a point = itself
+function outlineOf(o) { if (!o.u) return { p: [[o.x, o.y]], r: 0 }; const s = shapeOf(o);
+  if (s.k === 'c') return { p: [[o.x, o.y]], r: s.r };
+  if (s.k === 'e') { const p = []; for (let i = 0; i < 48; i++) { const a = i * Math.PI / 24, dx = Math.cos(a), dy = Math.sin(a), r = edge(o, dx, dy); p.push([o.x + dx * r, o.y + dy * r]); } return { p, r: 0 }; }
+  return { p: s.pts.map(([x, y]) => { const [wx, wy] = rot(x, y, o.rot || 0); return [o.x + wx, o.y + wy]; }), r: 0 }; }
+function segPt(px, py, x1, y1, x2, y2) { const ex = x2 - x1, ey = y2 - y1, L = ex * ex + ey * ey; const t = L ? Math.max(0, Math.min(1, ((px - x1) * ex + (py - y1) * ey) / L)) : 0; return [x1 + ex * t, y1 + ey * t]; }
+// shortest way between two outlines: [point on A, point on B, distance]; touching or overlapping = 0
+function closest(A, B) { let best = [A.p[0], B.p[0], Infinity];
+  const scan = (P, Q, sw) => { for (const [px, py] of P) for (let i = 0; i < Q.length; i++) { const [x1, y1] = Q[i], [x2, y2] = Q[(i + 1) % Q.length]; const q = segPt(px, py, x1, y1, x2, y2), d = Math.hypot(q[0] - px, q[1] - py); if (d < best[2]) best = sw ? [q, [px, py], d] : [[px, py], q, d]; } };
+  scan(A.p, B.p, false); scan(B.p, A.p, true);
+  const inside = (pt, Q) => Q.length > 2 && inPoly(pt[0], pt[1], Q);
+  if (A.p.some(pt => inside(pt, B.p)) || B.p.some(pt => inside(pt, A.p))) return [best[0], best[0], 0];
+  let [p, q, d] = best; const ux = d ? (q[0] - p[0]) / d : 0, uy = d ? (q[1] - p[1]) / d : 0;
+  p = [p[0] + ux * Math.min(A.r, d), p[1] + uy * Math.min(A.r, d)]; q = [q[0] - ux * Math.min(B.r, d), q[1] - uy * Math.min(B.r, d)];
+  return [p, q, Math.max(0, d - A.r - B.r)]; }
+function rulerSvg(A, B, id) { const a = ptOf(A), b = ptOf(B); if (!a || !b) return ''; const [p1, p2, d] = closest(outlineOf(a), outlineOf(b));
   return `<g class="dp-mk"${id != null ? ` data-mk="${id}"` : ''}><line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" class="dp-rul"/><circle cx="${p1[0]}" cy="${p1[1]}" r=".18" class="dp-rp"/><circle cx="${p2[0]}" cy="${p2[1]}" r=".18" class="dp-rp"/><g class="dp-rlg" transform="translate(${(p1[0] + p2[0]) / 2} ${(p1[1] + p2[1]) / 2})"><rect x="-2.3" y="-1.05" width="4.6" height="1.6" rx=".4" class="dp-rlb"/><text y=".2" class="dp-rlt">${(Math.round(d * 10) / 10).toFixed(1)}″</text></g></g>`; }
 function board() {
   const lay = layout(); const sel = P.units.find(u => u.uid === S.sel?.u);
