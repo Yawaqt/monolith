@@ -1109,3 +1109,4 @@ label.dp-chk{flex-direction:row!important;align-items:center;gap:8px;margin:3px 
 .dp-box{fill:rgba(47,111,214,.12);stroke:#2f6fd6;stroke-width:.1;stroke-dasharray:.4 .25;pointer-events:none}.dp-unit g.msel>*:first-child{stroke:#2f6fd6!important;stroke-width:.22!important}
 
 .dp-chr{opacity:.13;stroke-linejoin:round}.dp-chr circle{stroke:none}.dp-chg{pointer-events:none}.dp-cht{font-size:.95px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:.25;pointer-events:none}.dp-chp{fill:#111315}
+.dp-chl>*{fill:none;stroke-width:.14;stroke-dasharray:.6 .35;filter:brightness(.7)}

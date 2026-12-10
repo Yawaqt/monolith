@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101106';
-import { db, DEMO } from './db.js?v=202612101106';
-import { getLang } from './i18n.js?v=202612101106';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101106';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101106';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101108';
+import { db, DEMO } from './db.js?v=202612101108';
+import { getLang } from './i18n.js?v=202612101108';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101108';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101108';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -225,7 +225,11 @@ function board() {
   // charge circles: 3 / 6 / 9 / 12″ around a point or a model (measured from its base / hull edge, follows the model)
   const chg = mk.filter(k => k.t === 'c').map(k => { const o = ptOf(k.a); if (!o) return ''; const ol = outlineOf(o); const top = o.u ? edge(o, 0, -1) : 0;
     const shape = R => { const r = R + ol.r; return ol.p.length === 1 ? `<circle cx="${ol.p[0][0]}" cy="${ol.p[0][1]}" r="${r}"/>` : `<polygon points="${ol.p.map(x => x.join(',')).join(' ')}" stroke-width="${2 * r}"/>`; };
-    return `<g data-mk="${all.indexOf(k)}" class="dp-chg">${CHG.map(([R, c]) => `<g class="dp-chr" fill="${c}" stroke="${c}">${shape(R)}</g>`).join('')}${CHG.map(([R, c]) => `<text x="${o.x}" y="${o.y - top - R + .75}" class="dp-cht" fill="${c}">${R}″</text>`).join('')}${o.u ? '' : `<circle cx="${o.x}" cy="${o.y}" r=".3" class="dp-chp"/>`}</g>`; }).join('');
+    // dashed, darker edge of each ring: for an outline the boundary of outline + R (support point per direction)
+    const line = R => { const r = R + ol.r; if (ol.p.length === 1) return `<circle cx="${ol.p[0][0]}" cy="${ol.p[0][1]}" r="${r}"/>`;
+      const pts = []; for (let i = 0; i < 96; i++) { const a = i * Math.PI / 48, dx = Math.cos(a), dy = Math.sin(a); let best = ol.p[0], bv = -Infinity; for (const q of ol.p) { const v = q[0] * dx + q[1] * dy; if (v > bv) { bv = v; best = q; } } pts.push(`${best[0] + dx * r},${best[1] + dy * r}`); }
+      return `<polygon points="${pts.join(' ')}"/>`; };
+    return `<g data-mk="${all.indexOf(k)}" class="dp-chg">${CHG.map(([R, c]) => `<g class="dp-chr" fill="${c}" stroke="${c}">${shape(R)}</g>`).join('')}${CHG.map(([R, c]) => `<g class="dp-chl" stroke="${c}">${line(R)}</g>`).join('')}${CHG.map(([R, c]) => `<text x="${o.x}" y="${o.y - top - R + .75}" class="dp-cht" fill="${c}">${R}″</text>`).join('')}${o.u ? '' : `<circle cx="${o.x}" cy="${o.y}" r=".3" class="dp-chp"/>`}</g>`; }).join('');
   let rul = mk.filter(k => k.t === 'm').map(k => ruler(k.a, k.b, all.indexOf(k))).join('');
   if (S.ruler.length === 1) { const a = ptOf(S.ruler[0]); if (a) rul += `<circle cx="${a.x}" cy="${a.y}" r=".35" class="dp-rp"/>`; }
   const arrows = PEN.map((c, i) => `<marker id="dpa${i}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="${c}"/></marker>`).join('');
