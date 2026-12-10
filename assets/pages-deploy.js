@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612100917';
-import { db, DEMO } from './db.js?v=202612100917';
-import { getLang } from './i18n.js?v=202612100917';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612100917';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612100917';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101025';
+import { db, DEMO } from './db.js?v=202612101025';
+import { getLang } from './i18n.js?v=202612101025';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101025';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101025';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -108,10 +108,10 @@ const poly = (p, a) => `<polygon points="${p.map(x => x.join(',')).join(' ')}" $
 const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
 const baseOn = (m, p) => { if (inPoly(m.x, m.y, p)) return true;
   for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, dx = Math.cos(a), dy = Math.sin(a), r = edge(m, dx, dy) + .05; if (inPoly(m.x + dx * r, m.y + dy * r, p)) return true; } return false; }; // touching counts
-function shadows(o) {
+function shadows(o, body = o) { // o: the point that looks (x, y); body: the model it belongs to (for standing on a footprint)
   const lay = layout(); if (!lay) return ''; const far = 200; const q = [];
   const cast = (A, B) => { const pa = [A[0] + (A[0] - o.x) * far, A[1] + (A[1] - o.y) * far], pb = [B[0] + (B[0] - o.x) * far, B[1] + (B[1] - o.y) * far]; q.push(poly([A, B, pb, pa], '')); };
-  let on = lay.pieces.filter(pc => pc.t === 'a' && baseOn(o, pc.v));
+  let on = lay.pieces.filter(pc => pc.t === 'a' && baseOn(body, pc.v));
   const gs = new Set(on.map(a => a.g).filter(Boolean)); if (gs.size) on = lay.pieces.filter(pc => pc.t === 'a' && (on.includes(pc) || gs.has(pc.g)));
   const ids = new Set(on.map(a => a.a).filter(Boolean));
   // walls of those areas: by the area they belong to; older data without it: walls mostly inside the footprint
@@ -125,8 +125,13 @@ function shadows(o) {
 }
 // line of sight of several models (a whole unit): shadow only where none of them can see – the shadows of the first model,
 // clipped by the shadows of each other model (nested clip paths intersect)
-function losSvg(ms) {
-  if (!ms.length) return ''; const sh = ms.map(o => shadows(o));
+// a model sees from any point of its base or hull: large ones (vehicles, hulls, bases over 50 mm) look from points along their
+// outline as well as from the centre, small bases from the centre
+function eyesOf(m) { const pts = [{ x: m.x, y: m.y }]; if (maxR(m) < 1) return pts;
+  const n = maxR(m) > 2.5 ? 16 : 8; for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n, dx = Math.cos(a), dy = Math.sin(a), r = edge(m, dx, dy) * .97; pts.push({ x: m.x + dx * r, y: m.y + dy * r }); } return pts; }
+function losSvg(models) {
+  // crisp edges: anti-aliased seams between neighbouring shadow pieces would show through the stacked clip paths as light streaks
+  const ms = models.flatMap(m => eyesOf(m).map(p => ({ p, m }))); if (!ms.length) return ''; const sh = ms.map(({ p, m }) => shadows(p, m).replace(/<polygon /g, '<polygon shape-rendering="crispEdges" '));
   if (ms.length === 1) return `<g class="dp-los" opacity=".42" fill="#0e1012">${sh[0]}</g>`;
   const defs = sh.slice(1).map((p, i) => `<clipPath id="dplos${i}">${p}</clipPath>`).join('');
   let g = sh[0]; for (let i = sh.length - 2; i >= 0; i--) g = `<g clip-path="url(#dplos${i})">${g}</g>`;
