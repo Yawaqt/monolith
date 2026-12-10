@@ -23,3 +23,22 @@ end $$;
 drop trigger if exists ls_lists_owner on public.ls_lists;
 create trigger ls_lists_owner before insert or update on public.ls_lists for each row execute function public.ls_lists_owner();
 grant select, insert, update, delete on public.ls_lists to authenticated;
+
+-- Deployment planner: army lists saved as text (pasted / dropped lists) so they can be loaded again; shared ones readable by the team
+create table if not exists public.dp_lists (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  name text not null default 'Liste' check (length(name) <= 120),
+  txt text not null check (length(txt) <= 200000),
+  fac text,
+  shared boolean not null default false,
+  owner_name text,
+  updated_at timestamptz not null default now());
+alter table public.dp_lists enable row level security;
+drop policy if exists dp_lists_own on public.dp_lists;
+create policy dp_lists_own on public.dp_lists for all using (user_id = auth.uid() and public.app_ok('deploy', 'admin')) with check (user_id = auth.uid() and public.app_ok('deploy', 'admin'));
+drop policy if exists dp_lists_shared on public.dp_lists;
+create policy dp_lists_shared on public.dp_lists for select using (shared and public.has_role('team') and public.app_ok('deploy', 'admin'));
+drop trigger if exists dp_lists_owner on public.dp_lists;
+create trigger dp_lists_owner before insert or update on public.dp_lists for each row execute function public.dp_plans_owner();
+grant select, insert, update, delete on public.dp_lists to authenticated;

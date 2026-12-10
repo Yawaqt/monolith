@@ -2,9 +2,9 @@
 // Only points: pick a faction and detachment, add units in their sizes, wargear and enhancements; the costs follow the MFM
 // tiers ("your 1st to 2nd units cost …, your 3rd+ …"). Lists are kept on the device and, when signed in, in the account (public.ls_lists: same on every device, can be shared with the team read-only); export as text (also loads into the
 // deployment planner).
-import { client, DEMO } from './db.js?v=202612101159';
-import { getLang } from './i18n.js?v=202612101159';
-import { esc, toast, confirmBox } from './core.js?v=202612101159';
+import { client, DEMO } from './db.js?v=202612101204';
+import { getLang } from './i18n.js?v=202612101204';
+import { esc, toast, confirmBox } from './core.js?v=202612101204';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const KEY = 'monolith.lists.v1';
@@ -156,6 +156,15 @@ function textOf(l) {
   return [`${l.name} (${total} Points)`, '', f ? title(f.name) : '', (l.dets || []).map(title).join(' + '), `${size} (${l.limit} Points)`, '',
     ...rows.map(r => [`${title(r.u.n)} (${r.p} Points)`, `  • ${r.u.size}x ${title(r.u.n)}`, ...Object.entries(r.u.wg || {}).filter(([, c]) => c > 0).map(([w, c]) => `    ◦ ${c}x ${w}`), ...(r.u.enh ? [`  • Enhancement: ${r.u.enh}`] : []), ''].join('\n')),
     `MFM v${f ? f.version : ''}`].join('\n');
+}
+// for the deployment planner: my lists from the account as text (GW app format), so they can be loaded as an army
+export async function myListTexts() {
+  if (DEMO) return []; const c = await client(); const { data: ses } = await c.auth.getSession(); const me = ses && ses.session ? ses.session.user.id : null; if (!me) return [];
+  const { data, error } = await c.from('ls_lists').select('id,name,data').eq('user_id', me).order('updated_at', { ascending: false }); if (error || !data || !data.length) return [];
+  await facs(); const out = [];
+  for (const r of data) { const l = { ...r.data, name: r.name, dets: r.data.dets || [] }; if (!l.fac || !(l.units || []).length) continue;
+    try { await fac(l.fac); await Promise.all([...new Set(l.units.map(u => u.src).filter(Boolean))].map(fac)); out.push({ id: r.id, name: r.name, fac: l.fac, txt: textOf(l) }); } catch (_) {} }
+  return out;
 }
 function bind() {
   el0.onclick = async e => {

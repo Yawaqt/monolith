@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101159';
-import { db, DEMO } from './db.js?v=202612101159';
-import { getLang } from './i18n.js?v=202612101159';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101159';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101159';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101204';
+import { db, DEMO } from './db.js?v=202612101204';
+import { getLang } from './i18n.js?v=202612101204';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101204';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101204';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -654,7 +654,11 @@ async function findElsewhere(names, fac, facs) {
 // load an army: file (NewRecruit JSON / text), pasted text from the GW app or NewRecruit, or a list from our list builder
 async function importList(side) {
   const ix = await json('assets/data/kdc/index.json'); const facs = kdcFactions(ix);
-  let lists = []; if (!DEMO) { try { lists = await db.list('lb_lists', ['updated_at', 'desc']); } catch (_) {} }
+  let lists = [], saved = [], mfm = []; if (!DEMO) { try { lists = await db.list('lb_lists', ['updated_at', 'desc']); } catch (_) {}
+    try { saved = await db.list('dp_lists', ['updated_at', 'desc']); } catch (_) {}
+    try { mfm = await (await import('./pages-lists.js' + new URL(import.meta.url).search)).myListTexts(); } catch (_) {} }
+  // saved army lists (pasted text, mine and shared in the team) and my lists from "Listen (MFM)" – both go in as text
+  const pick = [...saved.map(r => ({ v: 's' + r.id, t: `${r.name}${mine(r) ? '' : ' · ' + (r.owner_name || '')}`, txt: r.txt, fac: r.fac, r })), ...mfm.map(r => ({ v: 'm' + r.id, t: `${r.name} · Listen (MFM)`, txt: r.txt, fac: '' }))];
   if (PLANS === null) await loadPlans();
   // armies from saved deployments: my own and those shared in the team (each plan has two sides)
   const armies = (PLANS || []).filter(r => (mine(r) || r.shared) && r.data && (r.data.units || []).length).flatMap(r => ['a', 'b'].filter(sd => r.data.units.some(u => u.side === sd)).map(sd => ({ v: `${r.id}:${sd}`,
@@ -662,6 +666,9 @@ async function importList(side) {
   const v = await modal(L('Armeeliste laden', 'Load army list'), `
     <div class="dp-drop" data-drop tabindex="0"><b>${esc(L('Datei hierher ziehen', 'Drop a file here'))}</b><span>${esc(L('oder tippen zum Auswählen – NewRecruit JSON oder Text (.json, .txt)', 'or tap to choose – NewRecruit JSON or text (.json, .txt)'))}</span><input type="file" accept=".json,.txt,.ros,application/json,text/plain" hidden data-file></div>
     <label>${esc(L('…oder Liste einfügen (GW App: „Liste teilen → Text kopieren“, NewRecruit: „Export → Text/JSON“)', '…or paste a list (GW app: “Share list → copy text”, NewRecruit: “Export → text/JSON”)'))}<textarea name="txt" rows="6" placeholder="Necron Warriors (90 Points)&#10;  • 10x Necron Warrior"></textarea></label>
+    ${pick.length ? `<label>${esc(L('…oder gespeicherte Liste', '…or a saved list'))}<select name="sv"><option value="">–</option>${pick.map(a => `<option value="${a.v}">${esc(a.t)}</option>`).join('')}</select></label>
+      ${saved.some(mine) ? `<details class="dp-svl"><summary class="mute small">${esc(L('Gespeicherte Listen verwalten', 'Manage saved lists'))}</summary>${saved.filter(mine).map(r => `<div class="dp-svr" data-svr="${r.id}"><span>${esc(r.name)}</span><label class="lb-chk"><input type="checkbox" data-svsh="${r.id}"${r.shared ? ' checked' : ''}><span>${esc(L('Team', 'Team'))}</span></label><button type="button" class="btn ghost sm" data-svdel="${r.id}">${esc(L('Löschen', 'Delete'))}</button></div>`).join('')}</details>` : ''}` : ''}
+    ${DEMO ? '' : `<div class="dp-svsave"><label class="lb-chk"><input type="checkbox" name="keep"><span>${esc(L('Eingefügte Liste speichern als', 'Save the pasted list as'))}</span></label><input name="kname" maxlength="120" placeholder="${esc(L('Name, z. B. Drukhari Raider-Spam', 'Name, e.g. Drukhari raider spam'))}"><label class="lb-chk"><input type="checkbox" name="kshare"><span>${esc(L('im Team teilen', 'share with the team'))}</span></label></div>`}
     <label>${esc(L('Fraktion', 'Faction'))}<select name="f"><option value="">${esc(L('automatisch erkennen', 'detect automatically'))}</option>${facs.map(f => `<option value="${f.key}">${esc(f.name)}</option>`).join('')}</select></label>
     ${lists.length ? `<label>${esc(L('…oder aus dem List Builder', '…or from the list builder'))}<select name="id"><option value="">–</option>${lists.map(l => `<option value="${l.id}">${esc(l.name)} · ${l.points} ${esc(L('Pkt', 'pts'))}</option>`).join('')}</select></label>` : ''}
     ${armies.length ? `<label>${esc(L('…oder Armee aus einer gespeicherten Aufstellung (eigene und im Team geteilte)', '…or an army from a saved deployment (yours and shared in the team)'))}<select name="arm"><option value="">–</option>${armies.map(a => `<option value="${a.v}">${esc(a.t)}</option>`).join('')}</select></label>` : ''}
@@ -674,6 +681,9 @@ async function importList(side) {
       ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
       ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
       dz.addEventListener('drop', e => read(e.dataTransfer.files[0]));
+      const sv = f.querySelector('[name=sv]'); if (sv) sv.addEventListener('change', () => { const a = pick.find(x => x.v === sv.value); if (!a) return; ta.value = a.txt; const g = a.fac || guessFaction(parseAny(ta.value)?.factionText || ta.value, facs); if (g) f.querySelector('[name=f]').value = g; const k = f.querySelector('[name=keep]'); if (k) k.checked = false; });
+      f.addEventListener('click', async e => { const d = e.target.closest('[data-svdel]'); if (!d) return; e.preventDefault(); try { await db.remove('dp_lists', { id: +d.dataset.svdel }); d.closest('.dp-svr').remove(); const o = sv && sv.querySelector(`option[value="s${d.dataset.svdel}"]`); if (o) o.remove(); toast(L('Liste gelöscht.', 'List deleted.')); } catch (er) { toast(er.message, true); } });
+      f.addEventListener('change', async e => { const c = e.target.closest('[data-svsh]'); if (!c) return; try { await db.update('dp_lists', { id: +c.dataset.svsh }, { shared: c.checked }); toast(c.checked ? L('Im Team geteilt.', 'Shared with the team.') : L('Nicht mehr geteilt.', 'No longer shared.')); } catch (er) { toast(er.message, true); } });
       ta.addEventListener('input', () => { const g = guessFaction(parseAny(ta.value)?.factionText || ta.value, facs); if (g) f.querySelector('[name=f]').value = g; });
     } });
   if (!v) return;
@@ -690,6 +700,8 @@ async function importList(side) {
     keep(); toast(L(`${n} Einheiten geladen.`, `${n} units loaded.`)); return draw();
   }
   const res = parseAny(v.txt); if (!res || !res.units.length) return toast(L('In der Liste wurden keine Einheiten erkannt.', 'No units found in the list.'), true);
+  if (v.keep && !DEMO) { const nm = String(v.kname || '').trim() || String(v.txt).split('\n').map(x => x.trim()).find(Boolean).replace(/\s*\([^)]*\)\s*$/, '').slice(0, 120) || L('Liste', 'List');
+    try { await db.insert('dp_lists', { name: nm, txt: String(v.txt).slice(0, 200000), fac: v.f || guessFaction(res.factionText, facs) || null, shared: !!v.kshare }); toast(L(`„${nm}“ gespeichert.`, `“${nm}” saved.`)); } catch (e) { toast(e.message, true); } }
   const fk = v.f || guessFaction(res.factionText, facs); if (!fk) return toast(L('Fraktion nicht erkannt – bitte auswählen.', 'Faction not detected – please choose it.'), true);
   const f = await factionDoc(fk); if (!f) return toast(L('Fraktion nicht gefunden.', 'Faction not found.'), true);
   S.lastFac = fk; let n = 0; const miss = [];

@@ -1112,3 +1112,4 @@ label.dp-chk{flex-direction:row!important;align-items:center;gap:8px;margin:3px 
 .dp-chl>*{fill:none;stroke-width:.14;stroke-dasharray:.6 .35;filter:brightness(.7)}
 .dp-ghost>*{fill:none;stroke:#111315;stroke-width:.12;stroke-dasharray:.4 .25;opacity:.7}
 .ls-sync.err{color:var(--red)}
+.dp-svsave{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0 8px}.dp-svsave input[name=kname]{flex:1 1 180px;min-width:0}.dp-svl{margin:-2px 0 8px}.dp-svr{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)}.dp-svr>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

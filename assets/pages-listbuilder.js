@@ -1,10 +1,10 @@
 // List builder (admins, in test): build army lists from the 40kdc community dataset (CC BY 4.0; built weekly into assets/data/kdc by tools/kdc).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { db, DEMO } from './db.js?v=202612101159';
-import { getLang } from './i18n.js?v=202612101159';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101159';
-import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612101159';
+import { db, DEMO } from './db.js?v=202612101204';
+import { getLang } from './i18n.js?v=202612101204';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101204';
+import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612101204';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
