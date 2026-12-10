@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101110';
-import { db, DEMO } from './db.js?v=202612101110';
-import { getLang } from './i18n.js?v=202612101110';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101110';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101110';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101140';
+import { db, DEMO } from './db.js?v=202612101140';
+import { getLang } from './i18n.js?v=202612101140';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101140';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101140';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -515,6 +515,48 @@ async function play() {
   for (let j = 0; j < idx.length && S.playing; j++) { P.step = idx[j]; markStep(); await animateTo(P.steps[idx[j]], j ? 900 : 300); await new Promise(r => setTimeout(r, 700)); }
   S.playing = false; keep(); draw();
 }
+// ---------- the stored phases as a video (MP4): every frame is the board drawn as SVG onto a canvas, encoded with WebCodecs (no screen recording, so it is smooth on any device)
+function setPos(a, b, e) { for (const u of P.units) { const A = a[u.uid], B = b[u.uid]; if (!A || !B) continue;
+  u.models.forEach((m, i) => { const p = A[i], q = B[i]; if (!p || !q) return; m.x = p[0] + (q[0] - p[0]) * e; m.y = p[1] + (q[1] - p[1]) * e; m.rot = p[2] + (q[2] - p[2]) * e; m.on = e < 1 ? !!(p[3] || q[3]) : !!q[3]; }); } }
+function svgCss() { let css = ''; const vars = new Set();
+  for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch { continue; }
+    for (const r of rules) if (r.selectorText && /dp-/.test(r.selectorText)) { css += r.cssText + '\n'; (r.cssText.match(/var\(--[\w-]+/g) || []).forEach(v => vars.add(v.slice(4))); } }
+  const cs = getComputedStyle(document.body); return `svg{font-family:${cs.fontFamily};${[...vars].map(v => `${v}:${cs.getPropertyValue(v)}`).join(';')}}\n` + css; }
+async function saveClip() {
+  if (!('VideoEncoder' in window)) return toast(L('Dieser Browser kann keine Videos erzeugen – bitte Chrome, Edge oder ein aktuelles Safari verwenden.', 'This browser cannot create videos – please use Chrome, Edge or a current Safari.'), true);
+  const idx = P.steps.map((x, i) => x ? i : -1).filter(i => i >= 0); if (idx.length < 2) return toast(L('Mindestens zwei gespeicherte Phasen nötig.', 'At least two stored phases needed.'), true);
+  const FPS = 30, CW = 1280, BH = Math.round(CW * (H + 2) / (W + 2) / 2) * 2, TOP = 64, CH = BH + TOP;
+  let cfg = { codec: 'avc1.640028', width: CW, height: CH, bitrate: 6e6, framerate: FPS };
+  if (!(await VideoEncoder.isConfigSupported(cfg)).supported) cfg = { ...cfg, codec: 'avc1.4d0028' };
+  if (!(await VideoEncoder.isConfigSupported(cfg)).supported) return toast(L('H.264-Video wird hier nicht unterstützt.', 'H.264 video is not supported here.'), true);
+  const { Muxer, ArrayBufferTarget } = await import('./vendor/mp4-muxer.mjs');
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: CW, height: CH }, fastStart: 'in-memory' });
+  let fail = null; const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { fail = e; } }); enc.configure(cfg);
+  const cv = document.createElement('canvas'); cv.width = CW; cv.height = CH; const cx = cv.getContext('2d');
+  const css = svgCss().replace(/</g, '&lt;'); const saved = snap().pos, keepS = { vb: S.vb, sel: S.sel, multi: S.multi, ruler: S.ruler, step: P.step };
+  S.vb = [-1, -1, W + 2, H + 2]; S.sel = null; S.multi = []; S.ruler = []; S.playing = true;
+  const btn = el0.querySelector('[data-stclip]'); const lbl = btn ? btn.textContent : '';
+  const frames = idx.reduce((a, _, j) => a + Math.round((j ? 0.9 : 0) * FPS) + Math.round((j === idx.length - 1 ? 1.6 : 0.8) * FPS), 0); let n = 0;
+  const frame = async step => { const svg = board().replace('<svg class="dp-svg"', `<svg xmlns="http://www.w3.org/2000/svg" width="${CW}" height="${BH}" class="dp-svg"`).replace('<defs>', `<defs><style>${css}</style>`);
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })); const img = new Image(); img.src = url; await img.decode(); URL.revokeObjectURL(url);
+    cx.fillStyle = '#111315'; cx.fillRect(0, 0, CW, CH); cx.drawImage(img, 0, TOP, CW, BH);
+    cx.fillStyle = '#fff'; cx.font = `700 30px ${getComputedStyle(document.body).fontFamily}`; cx.textBaseline = 'middle'; cx.fillText(RN(step), 24, TOP / 2);
+    cx.textAlign = 'right'; cx.font = `500 22px ${getComputedStyle(document.body).fontFamily}`; cx.fillStyle = '#b9bec4'; cx.fillText((P.name || '').slice(0, 60), CW - 24, TOP / 2); cx.textAlign = 'left';
+    const vf = new VideoFrame(cv, { timestamp: Math.round(n * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); enc.encode(vf, { keyFrame: n % (FPS * 2) === 0 }); vf.close(); n++;
+    if (enc.encodeQueueSize > 8) await new Promise(r => enc.addEventListener('dequeue', r, { once: true }));
+    if (btn && n % 5 === 0) btn.textContent = `${L('Video', 'Video')} ${Math.round(n / frames * 100)} %`; };
+  try {
+    for (let j = 0; j < idx.length && !fail; j++) { const to = P.steps[idx[j]].pos; P.step = idx[j];
+      if (j) { const from = P.steps[idx[j - 1]].pos, T = Math.round(0.9 * FPS); for (let f = 1; f <= T; f++) { const k = f / T; setPos(from, to, k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2); await frame(idx[j]); } }
+      else setPos(to, to, 1);
+      const hold = Math.round((j === idx.length - 1 ? 1.6 : 0.8) * FPS); for (let f = 0; f < hold; f++) await frame(idx[j]); }
+    await enc.flush(); if (fail) throw fail; muxer.finalize();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([muxer.target.buffer], { type: 'video/mp4' }));
+    a.download = `${(P.name || 'aufstellung').replace(/[^\w\-äöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '-') || 'aufstellung'}.mp4`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(L('Video gespeichert.', 'Video saved.'));
+  } catch (e) { console.error(e); toast(L('Video konnte nicht erstellt werden.', 'Could not create the video.'), true); }
+  finally { try { enc.close(); } catch {} setPos(saved, saved, 1); Object.assign(S, { vb: keepS.vb, sel: keepS.sel, multi: keepS.multi, ruler: keepS.ruler, playing: false }); P.step = keepS.step; if (btn) btn.textContent = lbl; draw(); }
+}
 async function goRound(i) {
   if (S.playing || i < 0 || i >= NS) return; let src = P.steps[i];
   if (!src) for (let k = i - 1; k >= 0 && !src; k--) src = P.steps[k]; // empty round: start from the last stored one
@@ -525,7 +567,7 @@ function stepsHtml() {
   rounds(); const n = P.steps.filter(Boolean).length;
   return `<div class="dp-steps"><span class="lbl">${esc(L('Runde', 'Round'))}</span>
     <div class="dp-steps-l">${P.steps.map((x, i) => `<button type="button" class="dp-step${x ? ' has' : ''}" data-step="${i}" aria-pressed="${P.step === i}" title="${esc(RN(i))}">${i === 0 ? esc(L('Aufst.', 'Depl.')) : i === 1 ? 'Scout' : i - 1}</button>`).join('')}</div>
-    <div class="dp-steps-a">${n > 1 ? `<button type="button" class="btn ${S.playing ? 'primary' : 'ghost'} sm" data-stplay>${esc(S.playing ? L('■ Stopp', '■ Stop') : L('▶ Abspielen', '▶ Play'))}</button>` : ''}
+    <div class="dp-steps-a">${n > 1 ? `<button type="button" class="btn ${S.playing ? 'primary' : 'ghost'} sm" data-stplay>${esc(S.playing ? L('■ Stopp', '■ Stop') : L('▶ Abspielen', '▶ Play'))}</button><button type="button" class="btn ghost sm" data-stclip${S.playing ? ' disabled' : ''} title="${esc(L('Alle gespeicherten Phasen als MP4-Video herunterladen', 'Download all stored phases as an MP4 video'))}">${esc(L('🎬 Als Video speichern', '🎬 Save as video'))}</button>` : ''}
       ${P.step > 0 && P.steps[P.step] ? `<button type="button" class="btn ghost sm" data-stdel>${esc(L(`${RN(P.step)} leeren`, `Clear ${RN(P.step).toLowerCase()}`))}</button>` : ''}</div>
     <p class="mute small dp-steps-h">${esc(L(`${RN(P.step)}: Bewegungen werden hier gespeichert. Eine leere Phase übernimmt den Stand davor.`, `${RN(P.step)}: moves are stored here. An empty phase starts from the one before.`))}</p></div>`;
 }
@@ -759,6 +801,7 @@ function bind() {
     if (q('[data-del]')) { const id = q('[data-del]').dataset.del; P.units = P.units.filter(u => u.uid !== id); if (S.sel?.u === id) S.sel = null; keep(); return draw(); }
     if (q('[data-res]')) { if (!S.sel) return; placeOff(S.sel.u, +q('[data-res]').dataset.res); keep(); return draw(); }
     if (q('[data-step]')) return goRound(+q('[data-step]').dataset.step);
+    if (q('[data-stclip]')) return saveClip();
     if (q('[data-stplay]')) { if (S.playing) { S.playing = false; return; } return play(); }
     if (q('[data-stdel]')) { if (P.step > 0) { P.steps[P.step] = null; P.marks = (P.marks || []).filter(k => (k.r || 0) !== P.step); } P.step = Math.max(0, P.step - 1); if (P.steps[P.step]) await animateTo(P.steps[P.step], 400); keep(); return draw(); }
     if (q('[data-save]')) return save();
