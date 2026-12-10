@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101035';
-import { db, DEMO } from './db.js?v=202612101035';
-import { getLang } from './i18n.js?v=202612101035';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101035';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101035';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101100';
+import { db, DEMO } from './db.js?v=202612101100';
+import { getLang } from './i18n.js?v=202612101100';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101100';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101100';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -27,7 +27,7 @@ async function json(path) { if (cache.has(path)) return cache.get(path); const i
 let D = null;        // deploy.json: layouts, matchups, hulls
 let P = null;        // the plan: { name, me, opp, v, flip, units:[…], show:{…}, aura }
 let PLAN = null;     // saved row { id, name } or null
-let S = { sel: null, mode: 'move', unitDrag: true, ruler: [], place: null, vb: null, pen: { k: 'a', c: '#c0392b' } };
+let S = { sel: null, multi: [], mode: 'move', unitDrag: true, ruler: [], place: null, vb: null, pen: { k: 'a', c: '#c0392b' } };
 // marks: measurements that stay on the board ({t:'m', a, b} – an end is a model {m} or a point {x, y}, so it follows the model)
 // and pen strokes ({t:'l' line | 'a' arrow, p:[[x,y],[x,y]], c}); each belongs to the round it was made in (r)
 const PEN = ['#c0392b', '#1D9E75', '#2f6fd6', '#e6a100', '#8e44ad', '#111315', '#ffffff'];
@@ -186,13 +186,21 @@ function board() {
   const engS = sel ? [sel.side === 'a' ? 'b' : 'a'] : ['a', 'b'];
   const eng = P.show.eng ? engS.map(sd => `<g class="dp-r eng ${sd}">${P.units.filter(u => u.side === sd).flatMap(u => live(u).map(m => `<circle cx="${m.x}" cy="${m.y}" r="${maxR(m) + 1}"/>`)).join('')}</g>`).join('') : '';
   const losFrom = sel && P.show.los ? (S.unitDrag ? live(sel) : [live(sel).find(m => m.id === S.sel.m) || live(sel)[0]].filter(Boolean)) : null;
-  const names = P.show.names ? P.units.map(u => { const ms = u.models.filter(m => m.on); if (!ms.length) return ''; const x = ms.reduce((a, m) => a + m.x, 0) / ms.length, y = Math.min(...ms.map(m => m.y - maxR(m)));
-    return `<text x="${x}" y="${y - 0.35}" class="dp-name-t" fill="${SIDE[u.side].ink}">${esc(u.name.length > 22 ? u.name.slice(0, 21) + '…' : u.name)}</text>`; }).join('') : '';
+  // unit names: a single model (vehicle, monster) carries its name along its upper edge and turns with it (at most 45°, never upside down);
+  // a unit of several models gets it above the highest base edge
+  const names = P.show.names ? P.units.map(u => { const ms = u.models.filter(m => m.on); if (!ms.length) return ''; const nm = esc(u.name.length > 22 ? u.name.slice(0, 21) + '…' : u.name);
+    if (ms.length === 1) { const m = ms[0]; const norm = x => { x = ((x % 180) + 180) % 180; return x > 90 ? x - 180 : x; };
+      // of the model's two edge directions the one closest to horizontal: the name lies along that edge, on the upper side
+      const a1 = norm(m.rot || 0), a2 = norm((m.rot || 0) + 90), a = Math.abs(a1) <= Math.abs(a2) ? a1 : a2;
+      const r = a * Math.PI / 180, ux = Math.sin(r), uy = -Math.cos(r); const d = edge(m, ux, uy) + .35, x = m.x + ux * d, y = m.y + uy * d;
+      return `<text x="${x}" y="${y}" class="dp-name-t" fill="${SIDE[u.side].ink}"${a ? ` transform="rotate(${a} ${x} ${y})"` : ''}>${nm}</text>`; }
+    const x = ms.reduce((a, m) => a + m.x, 0) / ms.length, y = Math.min(...ms.map(m => m.y - edge(m, 0, -1)));
+    return `<text x="${x}" y="${y - 0.35}" class="dp-name-t" fill="${SIDE[u.side].ink}">${nm}</text>`; }).join('') : '';
   const offArea = `<g class="dp-off">${['a', 'b'].map(sd => { const y = offY(sd), who = sd === 'a' ? L('Ich', 'Me') : L('Gegner', 'Opponent');
     return `<rect x="0" y="${y}" width="${W / 2 - 1}" height="${OH}" rx=".6" class="${sd}"/><rect x="${W / 2 + 1}" y="${y}" width="${W / 2 - 1}" height="${OH}" rx=".6" class="${sd}"/>
     <text x="0.8" y="${y + 1.4}" class="dp-off-t">${esc(who + ' · ' + L('Reserven / Deep Strike', 'Reserves / deep strike'))}</text><text x="${W / 2 + 1.8}" y="${y + 1.4}" class="dp-off-t">${esc(who + ' · ' + L('In Transportern', 'Embarked in transports'))}</text>`; }).join('')}</g>`;
   const models = P.units.map(u => { const co = coherency(u);
-    return `<g data-u="${u.uid}" class="dp-unit${S.sel?.u === u.uid ? ' sel' : ''}">${u.models.filter(m => m.on).map(m => `<g data-m="${m.id}" transform="translate(${m.x} ${m.y}) rotate(${m.rot || 0})">${shapeSvg(m, `fill="${SIDE[u.side].col}" class="dp-base${S.sel?.m === m.id ? ' cur' : ''}${co.bad.has(m.id) ? ' incoh' : ''}"`)}</g>`).join('')}</g>`; }).join('');
+    return `<g data-u="${u.uid}" class="dp-unit${S.sel?.u === u.uid ? ' sel' : ''}">${u.models.filter(m => m.on).map(m => `<g data-m="${m.id}"${S.multi.includes(m.id) ? ' class="msel"' : ''} transform="translate(${m.x} ${m.y}) rotate(${m.rot || 0})">${shapeSvg(m, `fill="${SIDE[u.side].col}" class="dp-base${S.sel?.m === m.id ? ' cur' : ''}${co.bad.has(m.id) ? ' incoh' : ''}"`)}</g>`).join('')}</g>`; }).join('');
   // rotation handle on the selected model: drag the knob to turn the model (or, in "whole unit" mode, the whole formation)
   const hm = sel && S.mode === 'move' && !S.place ? sel.models.find(m => m.id === S.sel.m && m.on) : null; let roth = '';
   if (hm) { const R = maxR(hm) + 1.3; roth = `<g class="dp-roth" data-roth transform="translate(${hm.x} ${hm.y}) rotate(${hm.rot || 0})"><line x1="0" y1="0" x2="0" y2="${-R}"/><circle cx="0" cy="${-R}" r=".75" class="dp-roth-k"/><text x="0" y="${-R + .32}" class="dp-roth-t">⟳</text></g>`; }
@@ -207,7 +215,7 @@ function board() {
   const place = S.place ? `<rect x="0" y="0" width="${W}" height="${HT}" class="dp-placehint"/>` : '';
   return `<svg class="dp-svg" viewBox="${S.vb.join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L('Spielfeld 60 × 44 Zoll mit Reservebereich', 'Board 60 × 44 inches with reserve area'))}">
     <defs>${arrows}<clipPath id="dpclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
-    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${ovl}${eyes}${obj}<g clip-path="url(#dpclip)">${losFrom ? losSvg(losFrom) : ''}${pauras}${deny}${eng}${rings}</g>${offArea}${models}${names}${pens}${roth}${rul}<g class="dp-mpv"></g><line class="dp-pen dp-pv" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>${place}
+    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${ovl}${eyes}${obj}<g clip-path="url(#dpclip)">${losFrom ? losSvg(losFrom) : ''}${pauras}${deny}${eng}${rings}</g>${offArea}${models}${names}${pens}${roth}${rul}<g class="dp-mpv"></g><rect class="dp-box" x="0" y="0" width="0" height="0" visibility="hidden"/><line class="dp-pen dp-pv" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>${place}
     <rect x="0" y="0" width="${W}" height="${H}" class="dp-edge"/></svg>`;
 }
 
@@ -243,7 +251,7 @@ function draw() {
       </div>
       <div class="dp-stage" data-stage>${board()}</div>
       ${stepsHtml()}
-      <p class="mute small dp-hint">${esc(S.place ? L('Tippe aufs Feld, wo die Einheit stehen soll.', 'Tap the board where the unit should go.') : S.mode === 'ruler' ? L('Ziehen = live messen (z. B. wie weit 12″ sind), loslassen = Messung bleibt stehen. Oder zwei Modelle (oder Punkte) antippen – gemessen wird von Base-Kante zu Base-Kante. Die Messung bleibt stehen und wandert mit den Modellen mit; Zahl antippen = entfernen.', 'Drag to measure live (e.g. how far 12″ is), release and the measurement stays. Or tap two models (or points) – measured base edge to base edge. The measurement stays and follows the models; tap the number to remove it.') : S.mode === 'pen' ? L('Ziehen = Linie oder Pfeil zeichnen. Eine Linie antippen = entfernen. Gezeichnetes gehört zur gewählten Runde.', 'Drag to draw a line or arrow. Tap a stroke to remove it. Drawings belong to the selected round.') : L('Oben wählen, ob ein einzelnes Modell oder die ganze Einheit gezogen wird (mit gedrückter Umschalttaste umgekehrt). Drehen: den Griff ⟳ am ausgewählten Modell ziehen, die Knöpfe ⟲ ⟳ oder Q / E. Leere Fläche ziehen = verschieben, Mausrad oder zwei Finger = Zoom.', 'Choose above whether a single model or the whole unit is dragged (hold Shift for the other). Rotate: drag the ⟳ handle on the selected model, the ⟲ ⟳ buttons or Q / E. Drag empty space to pan, mouse wheel or two fingers to zoom.'))}</p>
+      <p class="mute small dp-hint">${esc(S.place ? L('Tippe aufs Feld, wo die Einheit stehen soll.', 'Tap the board where the unit should go.') : S.mode === 'ruler' ? L('Ziehen = live messen (z. B. wie weit 12″ sind), loslassen = Messung bleibt stehen. Oder zwei Modelle (oder Punkte) antippen – gemessen wird von Base-Kante zu Base-Kante. Die Messung bleibt stehen und wandert mit den Modellen mit; Zahl antippen = entfernen.', 'Drag to measure live (e.g. how far 12″ is), release and the measurement stays. Or tap two models (or points) – measured base edge to base edge. The measurement stays and follows the models; tap the number to remove it.') : S.mode === 'pen' ? L('Ziehen = Linie oder Pfeil zeichnen. Eine Linie antippen = entfernen. Gezeichnetes gehört zur gewählten Runde.', 'Drag to draw a line or arrow. Tap a stroke to remove it. Drawings belong to the selected round.') : L('Oben wählen, ob ein einzelnes Modell oder die ganze Einheit gezogen wird (mit gedrückter Umschalttaste umgekehrt). Drehen: den Griff ⟳ am ausgewählten Modell ziehen, die Knöpfe ⟲ ⟳ oder Q / E. Leere Fläche ziehen = Rahmen aufziehen und mehrere Modelle auswählen (Strg+Klick = einzeln dazu), dann gemeinsam ziehen oder drehen. Karte verschieben: Mausrad gedrückt halten (am Handy mit einem Finger), Mausrad oder zwei Finger = Zoom.', 'Choose above whether a single model or the whole unit is dragged (hold Shift for the other). Rotate: drag the ⟳ handle on the selected model, the ⟲ ⟳ buttons or Q / E. Drag on empty space to draw a box and select several models (Ctrl+click adds one), then drag or rotate them together. Move the map: hold the mouse wheel (one finger on a phone); mouse wheel or two fingers zoom.'))}</p>
     </div>
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
@@ -315,10 +323,12 @@ function bindBoard() {
   svg.addEventListener('pointerup', tEnd, true); svg.addEventListener('pointercancel', tEnd, true);
   svg.addEventListener('pointerdown', e => {
     if (pinch || e.button === 2) return; // right button: context menu
+    // middle button (mouse wheel held): move the map, wherever the pointer is
+    if (e.button === 1) { e.preventDefault(); drag = { kind: 'pan', start: { x: e.clientX, y: e.clientY }, vb: S.vb.slice(), moved: false, mid: true }; svg.setPointerCapture(e.pointerId); return; }
     const pt = svgPt(svg, e); const g = e.target.closest('[data-m]'); const ug = e.target.closest('[data-u]');
     if (S.place) { placeUnit(S.place, pt); S.place = null; keep(); return draw(); }
     if (e.target.closest('[data-roth]')) { const u = P.units.find(x => x.uid === S.sel?.u); const m = u && u.models.find(x => x.id === S.sel.m);
-      if (u && m) { const list = S.unitDrag ? u.models.filter(x => x.on && onBoard(x) === onBoard(m)) : [m]; const c = list.length > 1 ? { x: list.reduce((a, x) => a + x.x, 0) / list.length, y: list.reduce((a, x) => a + x.y, 0) / list.length } : { x: m.x, y: m.y };
+      if (u && m) { const list = (S.multi.includes(m.id) && multiModels()) || (S.unitDrag ? u.models.filter(x => x.on && onBoard(x) === onBoard(m)) : [m]); const c = list.length > 1 ? { x: list.reduce((a, x) => a + x.x, 0) / list.length, y: list.reduce((a, x) => a + x.y, 0) / list.length } : { x: m.x, y: m.y };
         drag = { kind: 'rot', u, m, list, c, a0: Math.atan2(pt.y - c.y, pt.x - c.x), orig: list.map(x => [x.x, x.y, x.rot || 0]), moved: false }; svg.setPointerCapture(e.pointerId); e.preventDefault(); return; } }
     const mkHit = e.target.closest('[data-mk]');
     if (S.mode === 'ruler') { if (mkHit && e.target.closest('.dp-rlg')) { P.marks.splice(+mkHit.dataset.mk, 1); keep(); return redrawBoard(); } // tap a distance label to remove it
@@ -329,17 +339,25 @@ function bindBoard() {
       const v = drag.pv; v.setAttribute('x1', pt.x); v.setAttribute('y1', pt.y); v.setAttribute('x2', pt.x); v.setAttribute('y2', pt.y); v.setAttribute('stroke', S.pen.c);
       if (S.pen.k === 'a') v.setAttribute('marker-end', `url(#dpa${PEN.indexOf(S.pen.c)})`); else v.removeAttribute('marker-end');
       svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
-    if (g && ug) { const u = P.units.find(x => x.uid === ug.dataset.u); S.sel = { u: u.uid, m: g.dataset.m };
+    if (g && ug && (e.ctrlKey || e.metaKey)) { const id = g.dataset.m; S.multi = S.multi.includes(id) ? S.multi.filter(x => x !== id) : [...S.multi, id]; if (S.multi.length) { const u = P.units.find(x => x.uid === ug.dataset.u); S.sel = { u: u.uid, m: id }; } return redrawBoard(); }
+    if (g && ug && S.multi.length > 1 && S.multi.includes(g.dataset.m)) { const list = multiModels(); S.sel = { u: ug.dataset.u, m: g.dataset.m };
+      drag = { kind: 'multi', list, els: list.map(m => svg.querySelector(`[data-m="${m.id}"]`)), start: pt, moved: false }; svg.setPointerCapture(e.pointerId); return; }
+    if (g && ug) { S.multi = []; const u = P.units.find(x => x.uid === ug.dataset.u); S.sel = { u: u.uid, m: g.dataset.m };
       const whole = (e.shiftKey || e.altKey) ? !S.unitDrag : S.unitDrag;
       drag = { kind: whole ? 'unit' : 'model', u, m: u.models.find(m => m.id === g.dataset.m), start: pt, el: whole ? ug : g, moved: false };
       svg.querySelectorAll('.dp-unit.sel').forEach(x => x.classList.remove('sel')); ug.classList.add('sel');
       svg.setPointerCapture(e.pointerId); return; }
+    if (e.pointerType === 'mouse') { drag = { kind: 'box', start: pt, end: pt, moved: false, el: svg.querySelector('.dp-box'), add: e.ctrlKey || e.metaKey || e.shiftKey }; svg.setPointerCapture(e.pointerId); return; }
     drag = { kind: 'pan', start: { x: e.clientX, y: e.clientY }, vb: S.vb.slice(), moved: false }; svg.setPointerCapture(e.pointerId);
   });
   svg.addEventListener('pointermove', e => {
     if (!drag) return;
     if (drag.kind === 'pan') { const r = svg.getBoundingClientRect(); const k = Math.max(drag.vb[2] / r.width, drag.vb[3] / r.height);
       S.vb = [drag.vb[0] - (e.clientX - drag.start.x) * k, drag.vb[1] - (e.clientY - drag.start.y) * k, drag.vb[2], drag.vb[3]]; svg.setAttribute('viewBox', S.vb.join(' ')); drag.moved = true; return; }
+    if (drag.kind === 'box') { const pt = svgPt(svg, e); drag.end = pt; if (Math.hypot(pt.x - drag.start.x, pt.y - drag.start.y) > .3) drag.moved = true;
+      const r = drag.el; r.setAttribute('x', Math.min(pt.x, drag.start.x)); r.setAttribute('y', Math.min(pt.y, drag.start.y)); r.setAttribute('width', Math.abs(pt.x - drag.start.x)); r.setAttribute('height', Math.abs(pt.y - drag.start.y)); r.setAttribute('visibility', drag.moved ? 'visible' : 'hidden'); return; }
+    if (drag.kind === 'multi') { const pt = svgPt(svg, e); const dx = pt.x - drag.start.x, dy = pt.y - drag.start.y; drag.moved = true; drag.d = [dx, dy];
+      drag.list.forEach((m, i) => { if (drag.els[i]) drag.els[i].setAttribute('transform', `translate(${m.x + dx} ${m.y + dy}) rotate(${m.rot || 0})`); }); return; }
     if (drag.kind === 'meas') { const pt = svgPt(svg, e); drag.cx = e.clientX; drag.cy = e.clientY; if (!drag.a) return;
       if (!drag.moved && Math.hypot(pt.x - drag.start.x, pt.y - drag.start.y) > .3) drag.moved = true;
       if (drag.moved) { drag.end = pt; drag.pv.innerHTML = rulerSvg(drag.a, { x: pt.x, y: pt.y }); } return; }
@@ -355,6 +373,14 @@ function bindBoard() {
   });
   const end = () => { if (!drag) return; const d = drag; drag = null;
     if (d.kind === 'rot') { if (d.moved) keep(); return draw(); }
+    if (d.kind === 'box') { d.el.setAttribute('visibility', 'hidden'); if (!d.moved) { S.sel = null; S.multi = []; return draw(); }
+      const x0 = Math.min(d.start.x, d.end.x), x1 = Math.max(d.start.x, d.end.x), y0 = Math.min(d.start.y, d.end.y), y1 = Math.max(d.start.y, d.end.y);
+      const hit = allModels().filter(m => m.x >= x0 && m.x <= x1 && m.y >= y0 && m.y <= y1);
+      // in "whole unit" mode a unit touched by the box comes along completely
+      const ids = S.unitDrag ? [...new Set(hit.map(m => m.u))].flatMap(u => u.models.filter(x => x.on).map(x => x.id)) : hit.map(m => m.id);
+      S.multi = [...new Set([...(d.add ? S.multi : []), ...ids])]; const f = allModels().find(m => S.multi.includes(m.id)); S.sel = f ? { u: f.u.uid, m: f.id } : null;
+      if (S.multi.length === 1) S.multi = []; return draw(); }
+    if (d.kind === 'multi') { if (d.moved && d.d) { const [dx, dy] = d.d; for (const m of d.list) { m.x = Math.min(W, Math.max(0, m.x + dx)); m.y = Math.min(HT, Math.max(0, m.y + dy)); } keep(); } return draw(); }
     if (d.kind === 'meas') { if (d.pv) d.pv.innerHTML = '';
       if (d.moved && d.end) { const t = document.elementFromPoint(d.cx, d.cy); const gm = t && t.closest && t.closest('[data-m]'); const b = gm && (!d.a.m || gm.dataset.m !== d.a.m) ? { m: gm.dataset.m } : { x: d.end.x, y: d.end.y };
         if (!P.marks) P.marks = []; P.marks.push({ t: 'm', a: d.a, b, r: P.step }); S.ruler = []; keep(); return redrawBoard(); }
@@ -366,7 +392,7 @@ function bindBoard() {
       return redrawBoard(); }
     if (d.kind !== 'pan' && d.moved && d.d) { const [dx, dy] = d.d; const list = d.kind === 'unit' ? d.u.models.filter(m => m.on) : [d.m];
       for (const m of list) { m.x = Math.min(W, Math.max(0, m.x + dx)); m.y = Math.min(HT, Math.max(0, m.y + dy)); } keep(); }
-    if (d.kind === 'pan' && !d.moved) { S.sel = null; }
+    if (d.kind === 'pan' && !d.moved && !d.mid) { S.sel = null; S.multi = []; }
     if (d.kind === 'pan') redrawBoard(); else draw(); };
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
   svg.addEventListener('contextmenu', e => { const g = e.target.closest('[data-m]'), ug = e.target.closest('[data-u]'); e.preventDefault(); if (!g || !ug) return;
@@ -376,8 +402,9 @@ function bindBoard() {
 // turn models around centre c by d degrees from their original [x, y, rot]: facing and position (a formation turns as one)
 function turn(list, orig, c, d) { list.forEach((m, i) => { const [x, y, r0] = orig[i]; const [rx, ry] = rot(x - c.x, y - c.y, d);
   m.x = Math.min(W, Math.max(0, c.x + rx)); m.y = Math.min(HT, Math.max(0, c.y + ry)); m.rot = ((r0 + d) % 360 + 360) % 360; }); }
-function rotateSel(d) { const u = P.units.find(x => x.uid === S.sel?.u); if (!u) return; const m = u.models.find(x => x.id === S.sel.m) || u.models.find(x => x.on);
-  const list = S.unitDrag ? u.models.filter(x => x.on && onBoard(x) === onBoard(m)) : [m]; if (!list.length) return;
+const multiModels = () => S.multi.length > 1 ? allModels().filter(m => S.multi.includes(m.id)).map(m => m.u.models.find(x => x.id === m.id)) : null;
+function rotateSel(d) { const mm = multiModels(); const u = P.units.find(x => x.uid === S.sel?.u); if (!u && !mm) return; const m = mm ? mm[0] : u.models.find(x => x.id === S.sel.m) || u.models.find(x => x.on);
+  const list = mm || (S.unitDrag ? u.models.filter(x => x.on && onBoard(x) === onBoard(m)) : [m]); if (!list.length) return;
   const c = list.length > 1 ? { x: list.reduce((a, x) => a + x.x, 0) / list.length, y: list.reduce((a, x) => a + x.y, 0) / list.length } : { x: m.x, y: m.y };
   turn(list, list.map(x => [x.x, x.y, x.rot || 0]), c, d); keep(); redrawBoard(); }
 // keyboard: Q / E turn the selection by 15° (with Shift 5°)
@@ -386,6 +413,7 @@ function bindKeys() { if (keysOn) return; keysOn = true;
   document.addEventListener('keydown', e => { if (!el0 || !el0.isConnected || !el0.querySelector('.dp')) return;
     if (/^(input|textarea|select)$/i.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('.dialog')) return;
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
+    if (e.key === 'Escape' && (S.multi.length || S.sel)) { S.multi = []; S.sel = null; return draw(); }
     if (!S.sel || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase(); if (k !== 'q' && k !== 'e') return; e.preventDefault(); rotateSel((k === 'q' ? -1 : 1) * (e.shiftKey ? 5 : 15)); }); }
 function redrawBoard() { const st = el0.querySelector('[data-stage]'); if (!st) return; st.innerHTML = board(); bindBoard();
