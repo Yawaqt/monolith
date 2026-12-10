@@ -1,16 +1,17 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101025';
-import { db, DEMO } from './db.js?v=202612101025';
-import { getLang } from './i18n.js?v=202612101025';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101025';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101025';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101032';
+import { db, DEMO } from './db.js?v=202612101032';
+import { getLang } from './i18n.js?v=202612101032';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101032';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101032';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
 // below the board: an area for units that are not on the table (strategic reserves, deep strike, embarked in a transport)
-const OFF = H + 3, OH = 15, HT = OFF + OH; const FIT = [-1, -1, W + 2, HT + 2];
+// below the board: reserves / deep strike and transports, one row for my army and one for the opponent
+const OFF = H + 3, OH = 15, OG = 1, HT = OFF + 2 * OH + OG; const offY = side => side === 'b' ? OFF + OH + OG : OFF; const FIT = [-1, -1, W + 2, HT + 2];
 const onBoard = m => m.y <= H + 0.5;
 const DISP = ['Take and Hold', 'Purge the Foe', 'Disruption', 'Reconnaissance', 'Priority Assets'];
 const slug = s => String(s).toLowerCase().replace(/\s+/g, '-');
@@ -34,7 +35,7 @@ const marksHere = () => (P.marks || []).filter(k => (k.r || 0) === P.step);
 let PLANS = null; // saved plans of this account (list for the save panel)
 let el0 = null;
 
-const fresh = () => ({ sv: 2, name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [], steps: [], step: 0, marks: [],
+const fresh = () => ({ sv: 3, name: L('Neue Aufstellung', 'New deployment'), me: 'Take and Hold', opp: 'Take and Hold', v: 1, flip: false, units: [], steps: [], step: 0, marks: [],
   show: { obj: true, ter: true, move: true, threat: false, aura: false, los: false, deny: false, names: true, terr: false, outf: false, resv: false, centre: false, eng: false }, aura: 6 });
 
 export async function deploy(el) {
@@ -50,8 +51,15 @@ const head = () => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${esc(L(
 const NS = 7;
 const RN = i => i === 0 ? L('Aufstellung', 'Deployment') : i === 1 ? L('Scout-Phase', 'Scout moves') : L(`Runde ${i - 1}`, `Round ${i - 1}`);
 // plans saved before the scout phase existed (6 steps: deployment + rounds): the rounds move up by one, marks too
-function migrate(p) { if (!p || p.sv === 2) return p; if (Array.isArray(p.steps) && p.steps.length) p.steps = [p.steps[0] || null, null, ...p.steps.slice(1)];
-  if (p.step >= 1) p.step += 1; for (const k of p.marks || []) if ((k.r || 0) >= 1) k.r += 1; p.sv = 2; return p; }
+function migrate(p) { if (!p) return p;
+  if (p.sv !== 2 && p.sv !== 3) { if (Array.isArray(p.steps) && p.steps.length) p.steps = [p.steps[0] || null, null, ...p.steps.slice(1)];
+    if (p.step >= 1) p.step += 1; for (const k of p.marks || []) if ((k.r || 0) >= 1) k.r += 1; p.sv = 2; }
+  // v3: the opponent got reserve / transport boxes of its own in a second row – its off-board models move down there
+  if (p.sv === 2) { const d = OH + OG, sideOf = new Map((p.units || []).map(u => [u.uid, u.side]));
+    for (const u of p.units || []) if (u.side === 'b') for (const m of u.models || []) if (m.y > H + .5) m.y += d;
+    for (const st of p.steps || []) if (st && st.pos) for (const [k, arr] of Object.entries(st.pos)) if (sideOf.get(k) === 'b') for (const q of arr) if (q && q[1] > H + .5) q[1] += d;
+    p.sv = 3; }
+  return p; }
 function rounds() { migrate(P); if (!Array.isArray(P.steps)) P.steps = []; P.steps = P.steps.slice(0, NS).map(x => x && x.pos ? { pos: x.pos } : null); while (P.steps.length < NS) P.steps.push(null); if (!(P.step >= 0 && P.step < NS)) P.step = 0; }
 const keep = () => { try { if (P && P.steps && P.steps.length === NS && !S.playing && !anim) P.steps[P.step] = snap(); } catch {} try { localStorage.setItem('monolith.deploy.v1', JSON.stringify({ ...P, _plan: PLAN })); } catch {} };
 
@@ -167,8 +175,9 @@ function board() {
   const losFrom = sel && P.show.los ? (S.unitDrag ? live(sel) : [live(sel).find(m => m.id === S.sel.m) || live(sel)[0]].filter(Boolean)) : null;
   const names = P.show.names ? P.units.map(u => { const ms = u.models.filter(m => m.on); if (!ms.length) return ''; const x = ms.reduce((a, m) => a + m.x, 0) / ms.length, y = Math.min(...ms.map(m => m.y - maxR(m)));
     return `<text x="${x}" y="${y - 0.35}" class="dp-name-t" fill="${SIDE[u.side].ink}">${esc(u.name.length > 22 ? u.name.slice(0, 21) + '…' : u.name)}</text>`; }).join('') : '';
-  const offArea = `<g class="dp-off"><rect x="0" y="${OFF}" width="${W / 2 - 1}" height="${OH}" rx=".6"/><rect x="${W / 2 + 1}" y="${OFF}" width="${W / 2 - 1}" height="${OH}" rx=".6"/>
-    <text x="0.8" y="${OFF + 1.4}" class="dp-off-t">${esc(L('Reserven / Deep Strike', 'Reserves / deep strike'))}</text><text x="${W / 2 + 1.8}" y="${OFF + 1.4}" class="dp-off-t">${esc(L('In Transportern', 'Embarked in transports'))}</text></g>`;
+  const offArea = `<g class="dp-off">${['a', 'b'].map(sd => { const y = offY(sd), who = sd === 'a' ? L('Ich', 'Me') : L('Gegner', 'Opponent');
+    return `<rect x="0" y="${y}" width="${W / 2 - 1}" height="${OH}" rx=".6" class="${sd}"/><rect x="${W / 2 + 1}" y="${y}" width="${W / 2 - 1}" height="${OH}" rx=".6" class="${sd}"/>
+    <text x="0.8" y="${y + 1.4}" class="dp-off-t">${esc(who + ' · ' + L('Reserven / Deep Strike', 'Reserves / deep strike'))}</text><text x="${W / 2 + 1.8}" y="${y + 1.4}" class="dp-off-t">${esc(who + ' · ' + L('In Transportern', 'Embarked in transports'))}</text>`; }).join('')}</g>`;
   const models = P.units.map(u => { const co = coherency(u);
     return `<g data-u="${u.uid}" class="dp-unit${S.sel?.u === u.uid ? ' sel' : ''}">${u.models.filter(m => m.on).map(m => `<g data-m="${m.id}" transform="translate(${m.x} ${m.y}) rotate(${m.rot || 0})">${shapeSvg(m, `fill="${SIDE[u.side].col}" class="dp-base${S.sel?.m === m.id ? ' cur' : ''}${co.bad.has(m.id) ? ' incoh' : ''}"`)}</g>`).join('')}</g>`; }).join('');
   // rotation handle on the selected model: drag the knob to turn the model (or, in "whole unit" mode, the whole formation)
@@ -366,7 +375,7 @@ function zoom(k, at) { const [x, y, w, h] = S.vb; const nw = Math.min(W * 2, Mat
   S.vb = [c.x - (c.x - x) * nw / w, c.y - (c.y - y) * nh / h, nw, nh]; const svg = el0.querySelector('.dp-svg'); if (svg) svg.setAttribute('viewBox', S.vb.join(' ')); }
 
 // ---------- placing a unit: a compact block, bases ¾″ apart (inside the 2″ / 9″ coherency)
-function blockAt(u, pt) { const ms = u.models; const per = Math.max(1, Math.ceil(Math.sqrt(ms.length * 1.3)));
+function blockAt(u, pt) { const ms = u.models; const per = Math.max(1, Math.min(ms.length, Math.ceil(Math.sqrt(ms.length * 1.3)))); // a single model sits on the point itself
   const sz = ms.map(m => { const s = shapeOf(m); return s.k === 'c' ? s.r * 2 : s.k === 'e' ? Math.max(s.a, s.b) * 2 : maxR(m) * 2; });
   const step = Math.max(...sz) + 0.75; const rows = Math.ceil(ms.length / per);
   return ms.map((m, i) => { const c = i % per, r = Math.floor(i / per); return { x: Math.min(W, Math.max(0, pt.x + (c - (per - 1) / 2) * step)), y: Math.min(HT, Math.max(0, pt.y + (r - (rows - 1) / 2) * step)) }; }); }
@@ -400,9 +409,10 @@ function deployAll(side) {
   toast(L(`${n} Einheiten aufgestellt${res ? `, ${res} passten nicht und sind in der Reserve` : ''}.`, `${n} units deployed${res ? `, ${res} did not fit and went to reserves` : ''}.`));
 }
 
-function placeOff(id, area) { // area 0 = reserves, 1 = transports: next free slot in that box
-  const x0 = area ? W / 2 + 1 : 0; const inBox = u => u.uid !== id && u.models.some(m => m.on && m.y > H + 1 && (area ? m.x > W / 2 : m.x < W / 2));
-  const k = P.units.filter(inBox).length; placeUnit(id, { x: x0 + 5 + (k % 3) * 9.5, y: OFF + 6 + Math.floor(k / 3) * 5 });
+function placeOff(id, area) { // area 0 = reserves, 1 = transports: next free slot in that box of the unit's own side
+  const u0 = P.units.find(u => u.uid === id); const y0 = offY(u0 ? u0.side : 'a');
+  const x0 = area ? W / 2 + 1 : 0; const inBox = u => u.uid !== id && u.models.some(m => m.on && m.y >= y0 && m.y <= y0 + OH && (area ? m.x > W / 2 : m.x < W / 2));
+  const k = P.units.filter(inBox).length; placeUnit(id, { x: x0 + 5 + (k % 3) * 9.5, y: y0 + 6 + Math.floor(k / 3) * 5 });
 }
 // ---------- replay: steps keep every model's position; playing moves the models smoothly from step to step
 const snap = () => ({ pos: Object.fromEntries(P.units.map(u => [u.uid, u.models.map(m => [m.x, m.y, m.rot || 0, m.on ? 1 : 0])])) });
@@ -543,8 +553,11 @@ async function importList(side) {
     } });
   if (!v) return;
   if (v.arm && !String(v.txt || '').trim()) { const [pid, sd] = v.arm.split(':'); const r = (PLANS || []).find(x => +x.id === +pid); if (!r) return;
-    const us = cloneUnits(r.data.units.filter(u => u.side === sd), side); us.forEach(u => { u.models.forEach(m => { m.on = false; }); });
-    P.units.push(...us); keep(); draw(); return toast(L(`${us.length} Einheiten geladen.`, `${us.length} units loaded.`)); }
+    const src = r.data.units.filter(u => u.side === sd); const us = cloneUnits(src, side);
+    // units that were in reserves / transports there go into the same box of the side they are loaded to; the rest to the tray
+    const box = src.map(u => { const m = u.models.find(x => x.on && x.y > H + .5); return m ? (m.x > W / 2 ? 1 : 0) : -1; });
+    us.forEach(u => { u.models.forEach(m => { m.on = false; }); }); P.units.push(...us); us.forEach((u, i) => { if (box[i] >= 0) placeOff(u.uid, box[i]); }); S.sel = null;
+    keep(); draw(); return toast(L(`${us.length} Einheiten geladen.`, `${us.length} units loaded.`)); }
   if (v.id && !String(v.txt || '').trim()) { // list builder
     const row = lists.find(l => +l.id === +v.id); const f = await factionDoc(row.faction); if (!f) return toast(L('Fraktion nicht gefunden.', 'Faction not found.'), true);
     const by = new Map(f.doc.ds.map(d => [d.i, d])); let n = 0;
