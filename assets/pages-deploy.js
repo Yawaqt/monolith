@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612092123';
-import { db, DEMO } from './db.js?v=202612092123';
-import { getLang } from './i18n.js?v=202612092123';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612092123';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612092123';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612100917';
+import { db, DEMO } from './db.js?v=202612100917';
+import { getLang } from './i18n.js?v=202612100917';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612100917';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612100917';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -498,6 +498,19 @@ function unitFrom(ds, size, side, fac) {
 }
 async function factionDoc(key) { const ix = await json('assets/data/kdc/index.json'); const fac = kdcFactions(ix).find(f => f.key === kdcKey(key)); if (!fac) return null;
   const [own, par] = await Promise.all([json(`assets/data/kdc/${fac.kdc}.json`), fac.parent ? json(`assets/data/kdc/${fac.parent}.json`) : null]); return { fac, doc: kdcMerge(fac, own, par, ix) }; }
+// units an army can take from another faction (Harlequins in a Drukhari list, agents / knights in Imperium lists, daemons /
+// knights in Chaos lists): entries not found in the army's own datasheets are looked up there, then in every other faction
+const IMP_K = ['adepta-sororitas', 'adeptus-astartes', 'adeptus-custodes', 'adeptus-mechanicus', 'astra-militarum', 'black-templars', 'blood-angels', 'dark-angels', 'deathwatch', 'grey-knights', 'imperial-fists', 'iron-hands', 'raven-guard', 'salamanders', 'space-wolves', 'ultramarines', 'white-scars', 'imperial-knights', 'agents-of-the-imperium'];
+const CHA_K = ['chaos-space-marines', 'death-guard', 'thousand-sons', 'world-eaters', 'emperors-children', 'chaos-daemons', 'chaos-knights'];
+const allyKdc = k => k === 'drukhari' ? ['aeldari'] : k === 'aeldari' ? ['drukhari'] : IMP_K.includes(k) ? ['agents-of-the-imperium', 'imperial-knights', 'adeptus-titanicus'] : CHA_K.includes(k) ? ['chaos-daemons', 'chaos-knights', 'titanicus-traitoris'] : [];
+async function findElsewhere(names, fac, facs) {
+  const found = new Map(); let left = [...names];
+  const order = [...allyKdc(fac.kdc), ...facs.map(f => f.kdc).filter(k => !allyKdc(fac.kdc).includes(k))].filter(k => k !== fac.kdc && k !== fac.parent);
+  for (const k of [...new Set(order)]) { if (!left.length) break; const f = facs.find(x => x.kdc === k); if (!f) continue;
+    let doc; try { doc = await json(`assets/data/kdc/${k}.json`); } catch (_) { continue; }
+    for (const n of [...left]) { const ds = matchDs(n, doc.ds || []); if (ds) { found.set(n, { ds, fac: f.name }); left = left.filter(x => x !== n); } } }
+  return found;
+}
 // load an army: file (NewRecruit JSON / text), pasted text from the GW app or NewRecruit, or a list from our list builder
 async function importList(side) {
   const ix = await json('assets/data/kdc/index.json'); const facs = kdcFactions(ix);
@@ -537,7 +550,10 @@ async function importList(side) {
   const fk = v.f || guessFaction(res.factionText, facs); if (!fk) return toast(L('Fraktion nicht erkannt – bitte auswählen.', 'Faction not detected – please choose it.'), true);
   const f = await factionDoc(fk); if (!f) return toast(L('Fraktion nicht gefunden.', 'Faction not found.'), true);
   S.lastFac = fk; let n = 0; const miss = [];
-  for (const u of res.units) { const ds = matchDs(u.name, f.doc.ds); if (!ds) { miss.push(u.name); continue; } P.units.push(unitFrom(ds, sizeFor(u, ds), side, f.fac.name)); n++; }
+  const later = [];
+  for (const u of res.units) { const ds = matchDs(u.name, f.doc.ds); if (!ds) { later.push(u); continue; } P.units.push(unitFrom(ds, sizeFor(u, ds), side, f.fac.name)); n++; }
+  if (later.length) { const el = await findElsewhere([...new Set(later.map(u => u.name))], f.fac, facs);
+    for (const u of later) { const h = el.get(u.name); if (!h) { miss.push(u.name); continue; } P.units.push(unitFrom(h.ds, sizeFor(u, h.ds), side, h.fac)); n++; } }
   keep(); draw();
   if (miss.length) await modal(L(`${n} Einheiten geladen`, `${n} units loaded`), `<p>${esc(L('Diese Einträge wurden nicht gefunden und fehlen – über „+ Einheit“ ergänzen:', 'These entries were not found – add them with “+ Unit”:'))}</p><ul>${miss.map(m => `<li>${esc(m)}</li>`).join('')}</ul>`, { submit: 'OK', single: true });
   else toast(L(`${n} Einheiten geladen.`, `${n} units loaded.`));
