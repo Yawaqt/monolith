@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101204';
-import { db, DEMO } from './db.js?v=202612101204';
-import { getLang } from './i18n.js?v=202612101204';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101204';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101204';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101310';
+import { db, DEMO } from './db.js?v=202612101310';
+import { getLang } from './i18n.js?v=202612101310';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101310';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101310';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -671,7 +671,9 @@ async function importList(side) {
     ${DEMO ? '' : `<div class="dp-svsave"><label class="lb-chk"><input type="checkbox" name="keep"><span>${esc(L('Eingefügte Liste speichern als', 'Save the pasted list as'))}</span></label><input name="kname" maxlength="120" placeholder="${esc(L('Name, z. B. Drukhari Raider-Spam', 'Name, e.g. Drukhari raider spam'))}"><label class="lb-chk"><input type="checkbox" name="kshare"><span>${esc(L('im Team teilen', 'share with the team'))}</span></label></div>`}
     <label>${esc(L('Fraktion', 'Faction'))}<select name="f"><option value="">${esc(L('automatisch erkennen', 'detect automatically'))}</option>${facs.map(f => `<option value="${f.key}">${esc(f.name)}</option>`).join('')}</select></label>
     ${lists.length ? `<label>${esc(L('…oder aus dem List Builder', '…or from the list builder'))}<select name="id"><option value="">–</option>${lists.map(l => `<option value="${l.id}">${esc(l.name)} · ${l.points} ${esc(L('Pkt', 'pts'))}</option>`).join('')}</select></label>` : ''}
-    ${armies.length ? `<label>${esc(L('…oder Armee aus einer gespeicherten Aufstellung (eigene und im Team geteilte)', '…or an army from a saved deployment (yours and shared in the team)'))}<select name="arm"><option value="">–</option>${armies.map(a => `<option value="${a.v}">${esc(a.t)}</option>`).join('')}</select></label>` : ''}
+    ${armies.length ? `<label>${esc(L('…oder Armee aus einer gespeicherten Aufstellung (eigene und im Team geteilte)', '…or an army from a saved deployment (yours and shared in the team)'))}<select name="arm"><option value="">–</option>${armies.map(a => `<option value="${a.v}">${esc(a.t)}</option>`).join('')}</select></label>
+      <label class="lb-chk"><input type="checkbox" name="both" checked><span>${esc(side === 'a' ? L('Die andere Armee dieser Aufstellung als Gegner mitladen', 'Also load the other army of that deployment as the opponent') : L('Die andere Armee dieser Aufstellung als meine Seite mitladen', 'Also load the other army of that deployment as my side'))}</span></label>
+      <p class="mute small">${esc(L('Geladen wird eine Kopie: Änderungen hier ändern die gespeicherte bzw. geteilte Aufstellung nicht.', 'A copy is loaded: changes here do not change the saved or shared deployment.'))}</p>` : ''}
     <p class="mute small">${esc(L('Die Einheiten kommen in die Ablage und werden dann einzeln aufgestellt.', 'Units go to reserves and are deployed one by one.'))}</p>`, { submit: L('Laden', 'Load'), onOpen: f => {
       const dz = f.querySelector('[data-drop]'), fi = f.querySelector('[data-file]'), ta = f.querySelector('[name=txt]');
       const read = async file => { if (!file) return; if (file.size > 3e6) return toast(L('Datei zu groß.', 'File too large.'), true); ta.value = await file.text(); dz.classList.add('ok'); dz.querySelector('b').textContent = file.name;
@@ -688,11 +690,13 @@ async function importList(side) {
     } });
   if (!v) return;
   if (v.arm && !String(v.txt || '').trim()) { const [pid, sd] = v.arm.split(':'); const r = (PLANS || []).find(x => +x.id === +pid); if (!r) return;
-    const src = r.data.units.filter(u => u.side === sd); const us = cloneUnits(src, side);
-    // units that were in reserves / transports there go into the same box of the side they are loaded to; the rest to the tray
-    const box = src.map(u => { const m = u.models.find(x => x.on && x.y > H + .5); return m ? (m.x > W / 2 ? 1 : 0) : -1; });
-    us.forEach(u => { u.models.forEach(m => { m.on = false; }); }); P.units.push(...us); us.forEach((u, i) => { if (box[i] >= 0) placeOff(u.uid, box[i]); }); S.sel = null;
-    keep(); draw(); return toast(L(`${us.length} Einheiten geladen.`, `${us.length} units loaded.`)); }
+    // a copy of the army (and, if wanted, the other army of that plan on the other side): the saved / shared plan stays as it is
+    const load = (from, to) => { const src = r.data.units.filter(u => u.side === from); if (!src.length) return 0; const us = cloneUnits(src, to);
+      // units that were in reserves / transports there go into the same box of the side they are loaded to; the rest to the tray
+      const box = src.map(u => { const m = u.models.find(x => x.on && x.y > H + .5); return m ? (m.x > W / 2 ? 1 : 0) : -1; });
+      us.forEach(u => { u.models.forEach(m => { m.on = false; }); }); P.units.push(...us); us.forEach((u, i) => { if (box[i] >= 0) placeOff(u.uid, box[i]); }); return us.length; };
+    const other = side === 'a' ? 'b' : 'a'; const n1 = load(sd, side), n2 = v.both ? load(sd === 'a' ? 'b' : 'a', other) : 0; S.sel = null;
+    keep(); draw(); return toast(n2 ? L(`${n1} + ${n2} Einheiten geladen (beide Armeen).`, `${n1} + ${n2} units loaded (both armies).`) : L(`${n1} Einheiten geladen.`, `${n1} units loaded.`)); }
   if (v.id && !String(v.txt || '').trim()) { // list builder
     const row = lists.find(l => +l.id === +v.id); const f = await factionDoc(row.faction); if (!f) return toast(L('Fraktion nicht gefunden.', 'Faction not found.'), true);
     const by = new Map(f.doc.ds.map(d => [d.i, d])); let n = 0;
