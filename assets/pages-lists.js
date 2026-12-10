@@ -2,9 +2,9 @@
 // Only points: pick a faction and detachment, add units in their sizes, wargear and enhancements; the costs follow the MFM
 // tiers ("your 1st to 2nd units cost …, your 3rd+ …"). Lists stay on this device; export as text (also loads into the
 // deployment planner).
-import { client, DEMO } from './db.js?v=202612101108';
-import { getLang } from './i18n.js?v=202612101108';
-import { esc, toast, confirmBox } from './core.js?v=202612101108';
+import { client, DEMO } from './db.js?v=202612101110';
+import { getLang } from './i18n.js?v=202612101110';
+import { esc, toast, confirmBox } from './core.js?v=202612101110';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const KEY = 'monolith.lists.v1';

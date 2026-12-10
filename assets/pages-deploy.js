@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101108';
-import { db, DEMO } from './db.js?v=202612101108';
-import { getLang } from './i18n.js?v=202612101108';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101108';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101108';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101110';
+import { db, DEMO } from './db.js?v=202612101110';
+import { getLang } from './i18n.js?v=202612101110';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101110';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101110';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -172,6 +172,11 @@ function closest(A, B) { let best = [A.p[0], B.p[0], Infinity];
   return [p, q, Math.max(0, d - A.r - B.r)]; }
 function rulerSvg(A, B, id) { const a = ptOf(A), b = ptOf(B); if (!a || !b) return ''; const [p1, p2, d] = closest(outlineOf(a), outlineOf(b));
   return `<g class="dp-mk"${id != null ? ` data-mk="${id}"` : ''}><line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" class="dp-rul"/><circle cx="${p1[0]}" cy="${p1[1]}" r=".18" class="dp-rp"/><circle cx="${p2[0]}" cy="${p2[1]}" r=".18" class="dp-rp"/><g class="dp-rlg" transform="translate(${(p1[0] + p2[0]) / 2} ${(p1[1] + p2[1]) / 2})"><rect x="-2.3" y="-1.05" width="4.6" height="1.6" rx=".4" class="dp-rlb"/><text y=".2" class="dp-rlt">${(Math.round(d * 10) / 10).toFixed(1)}″</text></g></g>`; }
+// while dragging: the outline where the model stood (dashed) and how far it has moved – every point of the model moves the same distance
+function moveSvg(m, dx, dy) { const d = Math.hypot(dx, dy); if (d < .05) return ''; const ol = outlineOf({ ...m, u: 1 });
+  const ghost = ol.p.length === 1 ? `<circle cx="${m.x}" cy="${m.y}" r="${ol.r}"/>` : `<polygon points="${ol.p.map(x => x.join(',')).join(' ')}"/>`;
+  const x2 = m.x + dx, y2 = m.y + dy;
+  return `<g class="dp-ghost">${ghost}</g><g class="dp-mk"><line x1="${m.x}" y1="${m.y}" x2="${x2}" y2="${y2}" class="dp-rul"/><circle cx="${m.x}" cy="${m.y}" r=".18" class="dp-rp"/><g class="dp-rlg" transform="translate(${(m.x + x2) / 2} ${(m.y + y2) / 2})"><rect x="-2.3" y="-1.05" width="4.6" height="1.6" rx=".4" class="dp-rlb"/><text y=".2" class="dp-rlt">${(Math.round(d * 10) / 10).toFixed(1)}″</text></g></g>`; }
 function board() {
   const lay = layout(); const sel = P.units.find(u => u.uid === S.sel?.u);
   const zones = lay ? lay.zones.map(z => poly(z.p, `class="dp-zone ${z.pl === myRole() ? 'me' : 'op'}"`)).join('') : '';
@@ -385,7 +390,8 @@ function bindBoard() {
     if (drag.kind === 'box') { const pt = svgPt(svg, e); drag.end = pt; if (Math.hypot(pt.x - drag.start.x, pt.y - drag.start.y) > .3) drag.moved = true;
       const r = drag.el; r.setAttribute('x', Math.min(pt.x, drag.start.x)); r.setAttribute('y', Math.min(pt.y, drag.start.y)); r.setAttribute('width', Math.abs(pt.x - drag.start.x)); r.setAttribute('height', Math.abs(pt.y - drag.start.y)); r.setAttribute('visibility', drag.moved ? 'visible' : 'hidden'); return; }
     if (drag.kind === 'multi') { const pt = svgPt(svg, e); const dx = pt.x - drag.start.x, dy = pt.y - drag.start.y; drag.moved = true; drag.d = [dx, dy];
-      drag.list.forEach((m, i) => { if (drag.els[i]) drag.els[i].setAttribute('transform', `translate(${m.x + dx} ${m.y + dy}) rotate(${m.rot || 0})`); }); return; }
+      drag.list.forEach((m, i) => { if (drag.els[i]) drag.els[i].setAttribute('transform', `translate(${m.x + dx} ${m.y + dy}) rotate(${m.rot || 0})`); });
+      const pv = svg.querySelector('.dp-mpv'); if (pv) pv.innerHTML = moveSvg(drag.list.find(m => m.id === S.sel?.m) || drag.list[0], dx, dy); return; }
     if (drag.kind === 'meas') { const pt = svgPt(svg, e); drag.cx = e.clientX; drag.cy = e.clientY; if (!drag.a) return;
       if (!drag.moved && Math.hypot(pt.x - drag.start.x, pt.y - drag.start.y) > .3) drag.moved = true;
       if (drag.moved) { drag.end = pt; drag.pv.innerHTML = rulerSvg(drag.a, { x: pt.x, y: pt.y }); } return; }
@@ -398,6 +404,7 @@ function bindBoard() {
     const pt = svgPt(svg, e); const dx = pt.x - drag.start.x, dy = pt.y - drag.start.y; drag.moved = true; drag.d = [dx, dy];
     if (drag.kind === 'unit') drag.el.setAttribute('transform', `translate(${dx} ${dy})`);
     else drag.el.setAttribute('transform', `translate(${drag.m.x + dx} ${drag.m.y + dy}) rotate(${drag.m.rot || 0})`);
+    const pv = svg.querySelector('.dp-mpv'); if (pv && drag.m) pv.innerHTML = moveSvg(drag.m, dx, dy);
   });
   const end = () => { if (!drag) return; const d = drag; drag = null;
     if (d.kind === 'rot') { if (d.moved) keep(); return draw(); }
