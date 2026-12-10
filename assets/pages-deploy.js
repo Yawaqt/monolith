@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101104';
-import { db, DEMO } from './db.js?v=202612101104';
-import { getLang } from './i18n.js?v=202612101104';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101104';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101104';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612101106';
+import { db, DEMO } from './db.js?v=202612101106';
+import { getLang } from './i18n.js?v=202612101106';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612101106';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612101106';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -30,6 +30,7 @@ let PLAN = null;     // saved row { id, name } or null
 let S = { sel: null, multi: [], mode: 'move', unitDrag: true, ruler: [], place: null, vb: null, pen: { k: 'a', c: '#c0392b' } };
 // marks: measurements that stay on the board ({t:'m', a, b} – an end is a model {m} or a point {x, y}, so it follows the model)
 // and pen strokes ({t:'l' line | 'a' arrow, p:[[x,y],[x,y]], c}); each belongs to the round it was made in (r)
+const CHG = [[12, '#c0392b'], [9, '#e67e22'], [6, '#e6b800'], [3, '#1D9E75']];
 const PEN = ['#c0392b', '#1D9E75', '#2f6fd6', '#e6a100', '#8e44ad', '#111315', '#ffffff'];
 const marksHere = () => (P.marks || []).filter(k => (k.r || 0) === P.step);
 let PLANS = null; // saved plans of this account (list for the save panel)
@@ -219,8 +220,12 @@ function board() {
   if (hm) { const R = maxR(hm) + 1.3; roth = `<g class="dp-roth" data-roth transform="translate(${hm.x} ${hm.y}) rotate(${hm.rot || 0})"><line x1="0" y1="0" x2="0" y2="${-R}"/><circle cx="0" cy="${-R}" r=".75" class="dp-roth-k"/><text x="0" y="${-R + .32}" class="dp-roth-t">⟳</text></g>`; }
   const ruler = rulerSvg;
   const mk = marksHere(); const all = P.marks || [];
-  const pens = mk.filter(k => k.t !== 'm').map(k => { const xy = `x1="${k.p[0][0]}" y1="${k.p[0][1]}" x2="${k.p[1][0]}" y2="${k.p[1][1]}"`;
+  const pens = mk.filter(k => k.t === 'l' || k.t === 'a').map(k => { const xy = `x1="${k.p[0][0]}" y1="${k.p[0][1]}" x2="${k.p[1][0]}" y2="${k.p[1][1]}"`;
     return `<g data-mk="${all.indexOf(k)}"><line ${xy} class="dp-penhit"/><line ${xy} class="dp-pen" stroke="${esc(k.c)}"${k.t === 'a' ? ` marker-end="url(#dpa${Math.max(0, PEN.indexOf(k.c))})"` : ''}/></g>`; }).join('');
+  // charge circles: 3 / 6 / 9 / 12″ around a point or a model (measured from its base / hull edge, follows the model)
+  const chg = mk.filter(k => k.t === 'c').map(k => { const o = ptOf(k.a); if (!o) return ''; const ol = outlineOf(o); const top = o.u ? edge(o, 0, -1) : 0;
+    const shape = R => { const r = R + ol.r; return ol.p.length === 1 ? `<circle cx="${ol.p[0][0]}" cy="${ol.p[0][1]}" r="${r}"/>` : `<polygon points="${ol.p.map(x => x.join(',')).join(' ')}" stroke-width="${2 * r}"/>`; };
+    return `<g data-mk="${all.indexOf(k)}" class="dp-chg">${CHG.map(([R, c]) => `<g class="dp-chr" fill="${c}" stroke="${c}">${shape(R)}</g>`).join('')}${CHG.map(([R, c]) => `<text x="${o.x}" y="${o.y - top - R + .75}" class="dp-cht" fill="${c}">${R}″</text>`).join('')}${o.u ? '' : `<circle cx="${o.x}" cy="${o.y}" r=".3" class="dp-chp"/>`}</g>`; }).join('');
   let rul = mk.filter(k => k.t === 'm').map(k => ruler(k.a, k.b, all.indexOf(k))).join('');
   if (S.ruler.length === 1) { const a = ptOf(S.ruler[0]); if (a) rul += `<circle cx="${a.x}" cy="${a.y}" r=".35" class="dp-rp"/>`; }
   const arrows = PEN.map((c, i) => `<marker id="dpa${i}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="${c}"/></marker>`).join('');
@@ -228,7 +233,7 @@ function board() {
   const place = S.place ? `<rect x="0" y="0" width="${W}" height="${HT}" class="dp-placehint"/>` : '';
   return `<svg class="dp-svg" viewBox="${S.vb.join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L('Spielfeld 60 × 44 Zoll mit Reservebereich', 'Board 60 × 44 inches with reserve area'))}">
     <defs>${arrows}<clipPath id="dpclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
-    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${ovl}${eyes}${obj}<g clip-path="url(#dpclip)">${losFrom ? losSvg(losFrom) : ''}${pauras}${deny}${eng}${rings}</g>${offArea}${models}${names}${pens}${roth}${rul}<g class="dp-mpv"></g><rect class="dp-box" x="0" y="0" width="0" height="0" visibility="hidden"/><line class="dp-pen dp-pv" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>${place}
+    <rect x="0" y="0" width="${W}" height="${H}" class="dp-board"/>${grid}${zones}${ter}${ovl}${eyes}${obj}<g clip-path="url(#dpclip)">${chg}${losFrom ? losSvg(losFrom) : ''}${pauras}${deny}${eng}${rings}</g>${offArea}${models}${names}${pens}${roth}${rul}<g class="dp-mpv"></g><rect class="dp-box" x="0" y="0" width="0" height="0" visibility="hidden"/><line class="dp-pen dp-pv" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>${place}
     <rect x="0" y="0" width="${W}" height="${H}" class="dp-edge"/></svg>`;
 }
 
@@ -253,7 +258,7 @@ function draw() {
     <p class="mute small dp-info">${lay ? `${esc(lay.dpn)} · ${esc(L('Layout', 'Layout'))} ${'ABC'[P.v - 1]}${mu ? ` · ${esc(mu.mission.replace(/-/g, ' '))}` : ''}` : esc(L('Für dieses Matchup gibt es kein Layout.', 'No layout for this matchup.'))}</p>
     <div class="dp-grid2"><div class="dp-main">
       <div class="dp-tools" role="toolbar">
-        <div class="seg">${[['move', L('Bewegen', 'Move')], ['ruler', L('Messen', 'Measure')], ['pen', L('Zeichnen', 'Draw')]].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${S.mode === k}">${esc(l)}</button>`).join('')}</div>
+        <div class="seg">${[['move', L('Bewegen', 'Move')], ['ruler', L('Messen', 'Measure')], ['pen', L('Zeichnen', 'Draw')], ['charge', L('Charge-Kreis', 'Charge circle')]].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${S.mode === k}">${esc(l)}</button>`).join('')}</div>
         ${S.mode === 'move' ? `<div class="seg dp-drag" role="group" aria-label="${esc(L('Ziehen', 'Drag'))}"><button type="button" data-drag="model" aria-pressed="${!S.unitDrag}">${esc(L('Einzelnes Modell', 'Single model'))}</button><button type="button" data-drag="unit" aria-pressed="${S.unitDrag}">${esc(L('Ganze Einheit', 'Whole unit'))}</button></div>` : ''}
         ${S.mode === 'pen' ? `<div class="seg" role="group" aria-label="${esc(L('Stift', 'Pen'))}"><button type="button" data-penk="l" aria-pressed="${S.pen.k === 'l'}">${esc(L('Linie', 'Line'))}</button><button type="button" data-penk="a" aria-pressed="${S.pen.k === 'a'}">${esc(L('Pfeil', 'Arrow'))}</button></div>
           <span class="dp-pens" role="group" aria-label="${esc(L('Farbe', 'Colour'))}">${PEN.map(c => `<button type="button" class="dp-sw" data-penc="${c}" style="background:${c}" aria-pressed="${S.pen.c === c}" aria-label="${c}"></button>`).join('')}</span>` : ''}
@@ -264,7 +269,7 @@ function draw() {
       </div>
       <div class="dp-stage" data-stage>${board()}</div>
       ${stepsHtml()}
-      <p class="mute small dp-hint">${esc(S.place ? L('Tippe aufs Feld, wo die Einheit stehen soll.', 'Tap the board where the unit should go.') : S.mode === 'ruler' ? L('Ziehen = live messen (z. B. wie weit 12″ sind), loslassen = Messung bleibt stehen. Oder zwei Modelle (oder Punkte) antippen – gemessen wird von Base-Kante zu Base-Kante. Die Messung bleibt stehen und wandert mit den Modellen mit; Zahl antippen = entfernen.', 'Drag to measure live (e.g. how far 12″ is), release and the measurement stays. Or tap two models (or points) – measured base edge to base edge. The measurement stays and follows the models; tap the number to remove it.') : S.mode === 'pen' ? L('Ziehen = Linie oder Pfeil zeichnen. Eine Linie antippen = entfernen. Gezeichnetes gehört zur gewählten Runde.', 'Drag to draw a line or arrow. Tap a stroke to remove it. Drawings belong to the selected round.') : L('Oben wählen, ob ein einzelnes Modell oder die ganze Einheit gezogen wird (mit gedrückter Umschalttaste umgekehrt). Drehen: den Griff ⟳ am ausgewählten Modell ziehen, die Knöpfe ⟲ ⟳ oder Q / E. Leere Fläche ziehen = Rahmen aufziehen und mehrere Modelle auswählen (Strg+Klick = einzeln dazu), dann gemeinsam ziehen oder drehen. Karte verschieben: Mausrad gedrückt halten (am Handy mit einem Finger), Mausrad oder zwei Finger = Zoom.', 'Choose above whether a single model or the whole unit is dragged (hold Shift for the other). Rotate: drag the ⟳ handle on the selected model, the ⟲ ⟳ buttons or Q / E. Drag on empty space to draw a box and select several models (Ctrl+click adds one), then drag or rotate them together. Move the map: hold the mouse wheel (one finger on a phone); mouse wheel or two fingers zoom.'))}</p>
+      <p class="mute small dp-hint">${esc(S.place ? L('Tippe aufs Feld, wo die Einheit stehen soll.', 'Tap the board where the unit should go.') : S.mode === 'ruler' ? L('Ziehen = live messen (z. B. wie weit 12″ sind), loslassen = Messung bleibt stehen. Oder zwei Modelle (oder Punkte) antippen – gemessen wird von Base-Kante zu Base-Kante. Die Messung bleibt stehen und wandert mit den Modellen mit; Zahl antippen = entfernen.', 'Drag to measure live (e.g. how far 12″ is), release and the measurement stays. Or tap two models (or points) – measured base edge to base edge. The measurement stays and follows the models; tap the number to remove it.') : S.mode === 'charge' ? L('Auf einen Punkt oder ein Modell tippen = Charge-Kreis mit 3″ / 6″ / 9″ / 12″ (bei Modellen ab der Base-Kante, wandert mit). Einen Kreis antippen = entfernen.', 'Tap a point or a model to place a charge circle with 3″ / 6″ / 9″ / 12″ (from the base edge for models, follows them). Tap a circle to remove it.') : S.mode === 'pen' ? L('Ziehen = Linie oder Pfeil zeichnen. Eine Linie antippen = entfernen. Gezeichnetes gehört zur gewählten Runde.', 'Drag to draw a line or arrow. Tap a stroke to remove it. Drawings belong to the selected round.') : L('Oben wählen, ob ein einzelnes Modell oder die ganze Einheit gezogen wird (mit gedrückter Umschalttaste umgekehrt). Drehen: den Griff ⟳ am ausgewählten Modell ziehen, die Knöpfe ⟲ ⟳ oder Q / E. Leere Fläche ziehen = Rahmen aufziehen und mehrere Modelle auswählen (Strg+Klick = einzeln dazu), dann gemeinsam ziehen oder drehen. Karte verschieben: Mausrad gedrückt halten (am Handy mit einem Finger), Mausrad oder zwei Finger = Zoom.', 'Choose above whether a single model or the whole unit is dragged (hold Shift for the other). Rotate: drag the ⟳ handle on the selected model, the ⟲ ⟳ buttons or Q / E. Drag on empty space to draw a box and select several models (Ctrl+click adds one), then drag or rotate them together. Move the map: hold the mouse wheel (one finger on a phone); mouse wheel or two fingers zoom.'))}</p>
     </div>
     <aside class="dp-side">
       <section class="dp-card"><h3>${esc(L('Anzeigen', 'Show'))}</h3>
@@ -293,7 +298,7 @@ function ctxMenu(e, u, m) {
   const it = (k, t) => `<button type="button" role="menuitem" data-cx="${k}">${esc(t)}</button>`; const hr = '<hr>';
   box.innerHTML = it('m', L('Modell kopieren', 'Copy model')) + it('u', L('Einheit kopieren', 'Copy unit')) + (u.models.length > 1 ? it('d', L('Modell entfernen', 'Remove model')) : '') + hr +
     it('r90', L('Um 90° drehen', 'Rotate 90°')) + it('r180', L('Um 180° drehen', 'Rotate 180°')) + hr +
-    it('ruler', L('Von hier messen', 'Measure from here')) + it('los', L('Sichtlinie von diesem Modell', 'Line of sight from this model')) + it('rings', L('Bewegung + Bedrohung zeigen', 'Show movement + threat')) + it('aura', +u.aura ? L(`Dauerhafte Aura (${u.aura}″) ändern`, `Change permanent aura (${u.aura}″)`) : L('Dauerhafte Aura …', 'Permanent aura …')) + hr +
+    it('ruler', L('Von hier messen', 'Measure from here')) + it('chg', L('Charge-Kreis (3/6/9/12″)', 'Charge circle (3/6/9/12″)')) + it('los', L('Sichtlinie von diesem Modell', 'Line of sight from this model')) + it('rings', L('Bewegung + Bedrohung zeigen', 'Show movement + threat')) + it('aura', +u.aura ? L(`Dauerhafte Aura (${u.aura}″) ändern`, `Change permanent aura (${u.aura}″)`) : L('Dauerhafte Aura …', 'Permanent aura …')) + hr +
     it('res0', L('In Reserve', 'To reserves')) + it('res1', L('In Transporter', 'Embark')) + it('off', L('Zurück in die Ablage', 'Back to the tray')) + hr +
     it('base', L('Base / Hull ändern', 'Change base / hull')) + (u.models.length > 1 ? it('split', L('Einheit teilen', 'Split unit')) : '');
   box.style.left = Math.min(e.clientX, innerWidth - 230) + 'px'; box.style.top = Math.max(8, Math.min(e.clientY, innerHeight - 470)) + 'px'; document.body.appendChild(box);
@@ -304,6 +309,7 @@ function ctxMenu(e, u, m) {
     if (k === 'd') { u.models = u.models.filter(x => x.id !== m.id); S.sel = { u: u.uid, m: (u.models.find(x => x.on) || u.models[0]).id }; }
     if (k === 'r90' || k === 'r180') return rotateSel(k === 'r90' ? 90 : 180);
     if (k === 'ruler') { S.mode = 'ruler'; S.ruler = [{ m: m.id }]; return draw(); }
+    if (k === 'chg') { if (!P.marks) P.marks = []; P.marks.push({ t: 'c', a: { m: m.id }, r: P.step }); keep(); return draw(); }
     if (k === 'los') { P.show.los = true; S.unitDrag = false; keep(); return draw(); }
     if (k === 'rings') { P.show.move = true; P.show.threat = true; keep(); return draw(); }
     if (k === 'res0' || k === 'res1') { placeOff(u.uid, k === 'res1' ? 1 : 0); keep(); return draw(); }
@@ -348,6 +354,11 @@ function bindBoard() {
       const mid = g ? g.dataset.m : null; const hit = mid ? { m: mid } : { x: pt.x, y: pt.y };
       // press and drag: a live measurement from here (the distance follows the pointer); a tap without dragging: tap-tap as before
       drag = { kind: 'meas', a: S.ruler.length ? null : hit, hit, start: pt, moved: false, pv: svg.querySelector('.dp-mpv'), cx: e.clientX, cy: e.clientY }; svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
+    if (S.mode === 'charge') { e.preventDefault(); // tapping the centre point of a circle (within 1″) removes it, anywhere else inside sets a further one
+      const mh = g ? -1 : (P.marks || []).findIndex(k => k.t === 'c' && (k.r || 0) === P.step && !k.a.m && Math.hypot(k.a.x - pt.x, k.a.y - pt.y) < 1);
+      if (mh >= 0) { P.marks.splice(mh, 1); keep(); return redrawBoard(); }
+      if (g) { const old = (P.marks || []).findIndex(k => k.t === 'c' && (k.r || 0) === P.step && k.a.m === g.dataset.m); if (old >= 0) { P.marks.splice(old, 1); keep(); return redrawBoard(); } }
+      if (!P.marks) P.marks = []; const r2 = x => Math.round(x * 100) / 100; P.marks.push({ t: 'c', a: g ? { m: g.dataset.m } : { x: r2(pt.x), y: r2(pt.y) }, r: P.step }); keep(); return redrawBoard(); }
     if (S.mode === 'pen') { drag = { kind: 'pen', start: pt, end: pt, hit: mkHit ? +mkHit.dataset.mk : null, pv: svg.querySelector('.dp-pv') };
       const v = drag.pv; v.setAttribute('x1', pt.x); v.setAttribute('y1', pt.y); v.setAttribute('x2', pt.x); v.setAttribute('y2', pt.y); v.setAttribute('stroke', S.pen.c);
       if (S.pen.k === 'a') v.setAttribute('marker-end', `url(#dpa${PEN.indexOf(S.pen.c)})`); else v.removeAttribute('marker-end');

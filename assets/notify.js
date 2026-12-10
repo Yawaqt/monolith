@@ -1,8 +1,8 @@
 // Notifications (bell in the header): new events, team tournament pairings, mission tracker invitations and change requests.
 // Rows are written by database triggers (public.notify); each account reads and marks only its own.
-import { db, DEMO } from './db.js?v=202612101104';
-import { getLang } from './i18n.js?v=202612101104';
-import { state, esc } from './core.js?v=202612101104';
+import { db, DEMO } from './db.js?v=202612101106';
+import { getLang } from './i18n.js?v=202612101106';
+import { state, esc } from './core.js?v=202612101106';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 let ROWS = [], timer = null, seen = new Set(), first = true;
