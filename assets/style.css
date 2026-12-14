@@ -1206,3 +1206,4 @@ label.dp-chk{flex-direction:row!important;align-items:center;gap:8px;margin:3px 
 .lb-b.at{background:var(--green-bg);color:var(--green-ink)}.lb-b.gu{background:var(--ink);color:#fff}
 .lv-n{font-family:Archivo,Inter,sans-serif;color:var(--ink)}.lv-who{font-style:normal;font-size:10.5px;color:var(--mute)}
 .lv-u.lv-team{border-width:1px 1px 1px 4px;border-style:solid;padding:10px 12px}.lv-sub{font-size:13px;margin:10px 0 2px;padding-top:6px;border-top:1px dashed var(--line2);display:flex;justify-content:space-between}.lv-sub span{color:var(--mute);font-weight:600}
+.ms2-lay-i{position:relative}.ms2-lay-i img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}

@@ -85,7 +85,8 @@ export const LAYOUT_SRC = 'https://gdmissions.app/11th/layouts';
 export function layouts(d1, d2, synced) {
   if (!d1 || !d2) return [];
   const live = synced && synced.pairs && synced.pairs[[d1, d2].sort().join('|')];
-  if (live && live.length) return live.map(l => ({ n: l.n, portrait: !!l.portrait, img: l.img, meas: l.meas, labels: l.labels, ov: !!l.ov }));
+  // addresses from before the Event Companion 1.4 change (no-/with-measurements) are gone on GDM: use the table below instead
+  if (live && live.length && !live.some(l => /\/(no|with)-measurements\//.test(l.img || ''))) return live.map(l => ({ n: l.n, portrait: !!l.portrait, img: l.img, meas: l.meas, labels: l.labels, ov: !!l.ov }));
   const g = LAYOUT_GROUPS[[d1, d2].sort().join('|')]; if (!g) return [];
   // Event Companion 1.4 (Dec 2026): layout 3 is the portrait one everywhere; base picture + transparent overlays
   const base = 'https://gdmissions.app/assets/11th/layouts/';
