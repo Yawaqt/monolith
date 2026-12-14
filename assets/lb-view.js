@@ -2,10 +2,10 @@
 // detachment rules, enhancements, and at the very end all stratagems of the chosen detachments. Used by the list
 // builder's PDF export (phone-sized pages, printed with the browser) and by the mission tracker during a game.
 // Data: the list builder's IRONBUILT documents (assets/data/ib/lb, CC BY-SA 4.0).
-import { db } from './db.js?v=202612141003';
-import { getLang } from './i18n.js?v=202612141003';
-import { esc } from './core.js?v=202612141003';
-import { SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612141003';
+import { db } from './db.js?v=202612141012';
+import { getLang } from './i18n.js?v=202612141012';
+import { esc } from './core.js?v=202612141012';
+import { SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612141012';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -56,11 +56,21 @@ function stratsHtml(ctx) {
   return strats.map(({ s, det }) => `<section class="lv-s"><header><b>${esc(s[0])}</b><span>${esc(s[2])} CP</span></header><p class="lv-s-t">${esc(s[1])} · ${esc(det)}</p>
     <p><b>${esc(L('Wann', 'When'))}:</b> ${para(s[3])}</p><p><b>${esc(L('Ziel', 'Target'))}:</b> ${para(s[4])}</p><p><b>${esc(L('Effekt', 'Effect'))}:</b> ${para(s[5])}</p></section>`).join('') || `<p class="mute">${esc(L('Keine Stratagems (kein Detachment gewählt).', 'No stratagems (no detachment chosen).'))}</p>`;
 }
+// attached characters go with their unit: one entry per unit with its leaders (bodyguard first)
+function teams(rows) {
+  const att = r => r.u.lead && rows.some(x => x.u.uid === r.u.lead);
+  return rows.filter(r => !att(r)).map(r => ({ r, guests: rows.filter(x => x.u.lead === r.u.uid) }));
+}
+function teamBlock(t, rows) {
+  if (!t.guests.length) return unitBlock(t.r, rows);
+  const pts = t.r.pts + t.guests.reduce((a, g) => a + g.pts, 0);
+  return `<div class="lv-team"><p class="lv-team-h"><b>${esc([t.r, ...t.guests].map(x => x.c ? x.c.name : '?').join(' + '))}</b><span>${pts}</span></p>${unitBlock(t.r, rows)}${t.guests.map(g => unitBlock(g, rows)).join('')}</div>`;
+}
 // pieces for the mission tracker's side panels
 export function parts(ctx) {
   const rows = ctx.v.rows; const S = SIZES[ctx.list.size] || SIZES.strike;
   return { title: ctx.list.name, sub: `${ctx.fac.name} · ${S.label} · ${ctx.v.pts} ${L('Pkt', 'pts')}`,
-    units: rows.map(r => ({ uid: r.u.uid, name: r.c ? r.c.name : '?', pts: r.pts, size: r.u.size, enh: r.enh ? r.enh.n : '', group: r.c ? r.c.group : 'Other', warlord: !!r.u.warlord, html: unitBlock(r, rows) })),
+    units: teams(rows).map(t => { const all = [t.r, ...t.guests]; return { uid: t.r.u.uid, name: all.map(x => x.c ? x.c.name : '?').join(' + '), pts: all.reduce((a, x) => a + x.pts, 0), size: t.r.u.size, enh: all.map(x => x.enh ? x.enh.n : '').filter(Boolean).join(', '), group: t.r.c ? t.r.c.group : 'Other', warlord: all.some(x => x.u.warlord), html: all.map(x => unitBlock(x, rows)).join('') }; }),
     rules: rulesHtml(ctx), strats: stratsHtml(ctx) };
 }
 // the whole document; opts.nav adds a jump bar (units / rules / stratagems)
@@ -68,11 +78,11 @@ export function parts(ctx) {
 export function listHtml(ctx, opts = {}) {
   const { list, fac, dets, rules, v } = ctx; const S = SIZES[list.size] || SIZES.strike; const rows = v.rows;
   const chosen = dets.filter(d => (list.dets || []).includes(d.n));
-  const units = GROUP_ORDER.map(g => { const rs = rows.filter(r => (r.c ? r.c.group : 'Other') === g); return rs.length ? `<h2 class="lv-gh">${esc(GROUP_DE[g])}</h2>${rs.map(r => unitBlock(r, rows)).join('')}` : ''; }).join('');
+  const T = teams(rows); const units = GROUP_ORDER.map(g => { const ts = T.filter(t => (t.r.c ? t.r.c.group : 'Other') === g); return ts.length ? `<h2 class="lv-gh">${esc(GROUP_DE[g])}</h2>${ts.map(t => teamBlock(t, rows)).join('')}` : ''; }).join('');
   return `<div class="lv">
     <header class="lv-head"><h1>${esc(list.name)}</h1><p>${esc(fac.name)} · ${esc(S.label)} · <b>${v.pts}</b> / ${S.pts} ${esc(L('Pkt', 'pts'))}</p>
       <p>${chosen.map(d => `${esc(d.name)} (${d.dp} DP)`).join(' · ') || '–'}${list.fd ? ` · ${esc(L('Disposition', 'Disposition'))}: <b>${esc(list.fd)}</b>` : ''}</p>
-      <ol class="lv-toc">${rows.map(r => `<li><span>${esc(r.c ? r.c.name : '?')}${r.u.size > 1 ? ` <small>×${r.u.size}</small>` : ''}${r.enh ? ` <small>· ${esc(r.enh.n)}</small>` : ''}</span><span>${r.pts}</span></li>`).join('')}</ol></header>
+      <ol class="lv-toc">${T.flatMap(t => [t.r, ...t.guests]).map(r => `<li><span>${esc(r.c ? r.c.name : '?')}${r.u.size > 1 ? ` <small>×${r.u.size}</small>` : ''}${r.enh ? ` <small>· ${esc(r.enh.n)}</small>` : ''}</span><span>${r.pts}</span></li>`).join('')}</ol></header>
     ${opts.nav ? `<nav class="lv-nav"><a href="#lv-units" data-lvjump="units">${esc(L('Einheiten', 'Units'))}</a><a href="#lv-rules" data-lvjump="rules">${esc(L('Regeln', 'Rules'))}</a><a href="#lv-strats" data-lvjump="strats">Stratagems</a></nav>` : ''}
     <div id="lv-units" class="lv-sec">${units}</div>
     <div id="lv-rules" class="lv-sec lv-break"><h2 class="lv-gh">${esc(L('Armee- und Detachment-Regeln', 'Army and detachment rules'))}</h2>${rulesHtml(ctx)}</div>

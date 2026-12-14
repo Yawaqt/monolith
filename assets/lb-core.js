@@ -108,8 +108,9 @@ export function detachments(wh, mfm, mfmParent) {
 // ---------- points
 export function tierFor(tiers, k) { return tiers.find(t => t.f <= k && (!t.to || k <= t.to)) || tiers[tiers.length - 1] || { z: [] }; }
 export function unitPts(cat, u, k) {
-  const t = tierFor(cat.tiers, k); const z = t.z.find(x => x[0] === u.size) || t.z[0];
+  const t = tierFor(cat.tiers, k); const z = t.z.find(x => x[0] === u.size) || [...t.z].sort((a, b) => b[0] - a[0]).find(x => x[0] <= u.size) || t.z[0];
   let p = z ? z[1] : 0;
+  if (cat.ds && cat.ds.cm) p += loPts(cat.ds.cm, loState(cat.ds.cm, u));
   for (const [i, n] of Object.entries(u.wg || {})) { const w = cat.wg[+i]; if (w && n > 0) p += w[1] * n; }
   return p;
 }
@@ -141,6 +142,7 @@ export function optMax(text, size) {
 export function loadoutLines(c, u) {
   const out = [];
   if (!c || !c.ds) return out;
+  if (c.ds.cm) return loLines(c.ds.cm, loState(c.ds.cm, u));
   c.ds.o.forEach((o, i) => {
     const v = (u.opts || {})[i]; if (v == null || v === false || v === 0 || v === '') return;
     if (o.c.length) {
@@ -166,6 +168,7 @@ export function validate(list, cat, dets) {
   if (!list.fd) err('Force Disposition wählen.'); else if (chosen.length && !fdOk.includes(list.fd)) err(`Force Disposition „${list.fd}“ kommt von keinem gewählten Detachment.`);
   // unit limits
   const cnt = new Map(); for (const r of rows) cnt.set(r.u.key, (cnt.get(r.u.key) || 0) + 1);
+  for (const r of rows) if (r.c && r.c.ds && r.c.ds.cm) for (const m of loCheck(r.c.ds.cm, loState(r.c.ds.cm, r.u), r.u.size)) err(`${r.c.name}: ${m}`);
   for (const [k, n] of cnt) { const c = rows.find(r => r.u.key === k).c; if (!c) continue; const lim = limitOf(c, S); if (n > lim) err(`${c.name}: ${n}× (erlaubt ${lim}×).`); }
   // enhancements
   const enh = enhList(list, dets); let nEnh = 0; const eSeen = new Map();
@@ -231,4 +234,69 @@ export function exportText(list, fac, cat, dets) {
     }
   }
   return L.filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').trim() + '\n';
+}
+
+// ---------- composition and wargear (IRONBUILT model, ds.cm): model slots, option groups per model, caps
+// lo (saved on the unit): { c: { slotId: models }, o: { 'slotId|groupIndex': { optionId: models } } }
+const slotMin = (cm, s) => s.g >= 0 && cm.tot[s.g] && cm.tot[s.g].min === 0 ? 0 : s.min;
+const isPick = gr => !!gr.def && gr.min >= 1 && (gr.max == null || gr.max === 1); // every model has exactly one of these (default unless replaced)
+export function loDefault(cm, size) {
+  const c = {}; for (const s of cm.slots) c[s.id] = slotMin(cm, s);
+  const sumG = gi => cm.slots.filter(s => s.g === gi).reduce((a, s) => a + c[s.id], 0);
+  cm.tot.forEach((G, gi) => { let need = Math.max(0, G.min - sumG(gi)); for (const s of cm.slots.filter(x => x.g === gi)) { const add = Math.min(need, s.max - c[s.id]); c[s.id] += add; need -= add; } });
+  let rest = (size || 0) - Object.values(c).reduce((a, n) => a + n, 0);
+  for (const s of cm.slots) { if (rest <= 0) break; let room = s.max - c[s.id]; if (s.g >= 0) room = Math.min(room, cm.tot[s.g].max - sumG(s.g)); const add = Math.max(0, Math.min(rest, room)); c[s.id] += add; rest -= add; }
+  return { c, o: {} };
+}
+export function loState(cm, u) { const lo = u.lo && u.lo.c ? u.lo : loDefault(cm, u.size); for (const s of cm.slots) if (lo.c[s.id] == null) lo.c[s.id] = 0; lo.o = lo.o || {}; return lo; }
+export const loSize = (cm, lo) => cm.slots.reduce((a, s) => a + (lo.c[s.id] || 0), 0);
+// chosen count of each option (pick groups: the default gets the models nobody changed)
+export function loPicks(cm, lo) {
+  const out = []; // { s, gi, gr, o, n, def }
+  cm.slots.forEach(s => s.grp.forEach((gr, gi) => { const sel = lo.o[s.id + '|' + gi] || {}; const n0 = lo.c[s.id] || 0;
+    const other = gr.o.filter(o => o.id !== gr.def).reduce((a, o) => a + (sel[o.id] || 0), 0);
+    for (const o of gr.o) { const isDef = isPick(gr) && o.id === gr.def; const n = isDef ? Math.max(0, n0 - other) : (sel[o.id] || 0); out.push({ s, gi, gr, o, n, def: isDef }); } }));
+  return out;
+}
+const lim = (x, size) => x == null ? Infinity : x;
+function capLimit(c, size) { if (c.per) return Math.floor(size / c.per) * (c.pm || 1); if (c.max != null) return c.sa && size >= c.sa && c.sm != null ? c.sm : c.max; return Infinity; }
+// every broken limit as a message (empty = fine)
+export function loCheck(cm, lo, size) {
+  const out = []; const picks = loPicks(cm, lo); const sumG = gi => cm.slots.filter(s => s.g === gi).reduce((a, s) => a + (lo.c[s.id] || 0), 0);
+  for (const s of cm.slots) { const n = lo.c[s.id] || 0; if (n > s.max) out.push(`${s.n}: max. ${s.max}`); if (s.g < 0 && n < s.min) out.push(`${s.n}: min. ${s.min}`); }
+  cm.tot.forEach((G, gi) => { const n = sumG(gi); if (n > G.max) out.push(`${G.n}: max. ${G.max}`); if (n < G.min) out.push(`${G.n}: min. ${G.min}`); });
+  cm.slots.forEach(s => s.grp.forEach((gr, gi) => { const n0 = lo.c[s.id] || 0; const ps = picks.filter(p => p.s === s && p.gi === gi && !p.def && p.n > 0); const tot = ps.reduce((a, p) => a + p.n, 0);
+    const gmax = isPick(gr) ? n0 : n0 * (gr.max == null ? gr.o.length : gr.max); if (tot > gmax) out.push(`${s.n} – ${gr.n}: max. ${gmax}`);
+    const gl = Math.min(lim(gr.um), gr.per ? Math.floor(size / gr.per) * (gr.pm || 1) : Infinity, gr.sa && size >= gr.sa && gr.sm != null ? gr.sm : Infinity); if (tot > gl) out.push(`${gr.n}: max. ${gl}`);
+    for (const p of ps) { const o = p.o; const l = Math.min(n0 * (o.max == null ? 1 : o.max), lim(o.um), o.per ? Math.floor(size / o.per) * (o.pm || 1) : Infinity); if (p.n > l) out.push(`${o.n}: max. ${l}`); } }));
+  for (const c of cm.caps) { const l = capLimit(c, size); if (l === Infinity) continue;
+    const n = picks.filter(p => !p.def && (c.ids.includes(p.o.id) || c.keys.includes(nk(p.o.n)))).reduce((a, p) => a + p.n, 0) + cm.slots.filter(s => c.ids.includes(s.id)).reduce((a, s) => a + (lo.c[s.id] || 0), 0);
+    if (n > l) out.push(`${c.n || 'Limit'}: max. ${l}`); }
+  return out;
+}
+const nk = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export const loPts = (cm, lo) => loPicks(cm, lo).reduce((a, p) => a + (p.def ? 0 : p.n * (p.o.p || 0)), 0);
+// change the number of models of one slot; inside a group the total stays the same where it can (the plain model gives / takes)
+export function loSlot(cm, lo, sid, d) {
+  const s = cm.slots.find(x => x.id === sid); if (!s) return lo; const c = lo.c;
+  if (s.g >= 0) { const G = cm.tot[s.g]; const mates = cm.slots.filter(x => x.g === s.g && x.id !== sid); const sum = cm.slots.filter(x => x.g === s.g).reduce((a, x) => a + (c[x.id] || 0), 0);
+    // the unit size stays: another model of the group gives way (the first one that can – usually the plain model)
+    if (d > 0) { if ((c[sid] || 0) >= s.max) return lo; const giver = mates.find(x => (c[x.id] || 0) > slotMin(cm, x) && !x.grp.length) || mates.find(x => (c[x.id] || 0) > slotMin(cm, x)); if (giver) c[giver.id]--; else if (sum >= G.max) return lo; c[sid] = (c[sid] || 0) + 1; }
+    else { if ((c[sid] || 0) <= slotMin(cm, s)) return lo; const taker = mates.find(x => (c[x.id] || 0) < x.max && !x.grp.length) || mates.find(x => (c[x.id] || 0) < x.max); if (!taker && sum - 1 < G.min) return lo; c[sid]--; if (taker) c[taker.id]++; } }
+  else { c[sid] = Math.max(slotMin(cm, s), Math.min(s.max, (c[sid] || 0) + d)); }
+  // options can't outnumber their models
+  s.grp.forEach((gr, gi) => { const sel = lo.o[sid + '|' + gi]; if (!sel) return; let tot = 0; for (const k of Object.keys(sel)) { sel[k] = Math.max(0, Math.min(sel[k], c[sid] - (isPick(gr) ? tot : 0))); tot += sel[k]; } });
+  return lo;
+}
+export function loOpt(cm, lo, sid, gi, oid, d) {
+  const s = cm.slots.find(x => x.id === sid); const gr = s && s.grp[gi]; if (!gr) return lo; const key = sid + '|' + gi; const sel = lo.o[key] = lo.o[key] || {};
+  if (isPick(gr) && (lo.c[sid] || 0) === 1 && d === 'set') { for (const k of Object.keys(sel)) delete sel[k]; if (oid !== gr.def) sel[oid] = 1; return lo; }
+  sel[oid] = Math.max(0, (sel[oid] || 0) + d); if (!sel[oid]) delete sel[oid]; return lo;
+}
+export function loLines(cm, lo) {
+  const picks = loPicks(cm, lo); const out = [];
+  for (const s of cm.slots) { const n = lo.c[s.id] || 0; if (!n) continue;
+    const ch = picks.filter(p => p.s === s && p.n > 0 && (!p.def || n === 1)).map(p => `${n > 1 ? p.n + '× ' : ''}${p.o.n}`);
+    out.push(`${n > 1 ? n + '× ' : ''}${s.n}${ch.length ? ': ' + ch.join(', ') : ''}`); }
+  return out;
 }

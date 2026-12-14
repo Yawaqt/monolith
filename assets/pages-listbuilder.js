@@ -2,11 +2,11 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612141003';
-import { db, DEMO } from './db.js?v=202612141003';
-import { getLang } from './i18n.js?v=202612141003';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141003';
-import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141003';
+import { loadList, listHtml } from './lb-view.js?v=202612141012';
+import { db, DEMO } from './db.js?v=202612141012';
+import { getLang } from './i18n.js?v=202612141012';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141012';
+import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141012';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -168,13 +168,27 @@ function unitBody(r, v, S) {
   if (isLeader(c)) { const cand = v.rows.filter(x => x.u.uid !== u.uid && x.c && canLead(c, x.c));
     parts.push(`<label class="lb-f"><span>${esc(c.support ? L('Support für', 'Support for') : L('Anschließen an', 'Attach to'))}</span><select data-lead="${u.uid}"><option value="">${esc(c.support ? L('– muss angeschlossen werden –', '– must be attached –') : L('– allein –', '– on its own –'))}</option>${cand.map(x => `<option value="${x.u.uid}"${u.lead === x.u.uid ? ' selected' : ''}>${esc(x.c.name)}${x.u.size > 1 ? ` (${x.u.size})` : ''}</option>`).join('')}</select></label>`); }
   c.wg.forEach(([d, p], i) => { const n = (u.wg || {})[i] || 0; parts.push(`<div class="lb-f"><span>${esc(d.replace(/^per\s+/i, ''))} <small>+${p} ${esc(L('je', 'ea'))}</small></span><span class="lb-st"><button type="button" data-wg="${u.uid}|${i}|-1">−</button><b class="num">${n}</b><button type="button" data-wg="${u.uid}|${i}|1">+</button></span></div>`); });
-  if (c.ds) parts.push(loadout(c, u));
+  if (c.ds && c.ds.cm) parts.push(loEditor(c, u)); else if (c.ds) parts.push(loadout(c, u));
   if (c.ds) parts.push(`<details class="lb-ds"><summary>${esc(L('Datenblatt', 'Datasheet'))}</summary>${sheet(c.ds)}</details>`);
   parts.push(`<div class="lb-u-a"><button type="button" class="btn ghost sm" data-udup="${u.uid}">${esc(L('Duplizieren', 'Duplicate'))}</button><button type="button" class="btn ghost sm danger-text" data-urm="${u.uid}">${esc(L('Entfernen', 'Remove'))}</button></div>`);
   return `<div class="lb-u-b2">${parts.join('')}</div>`;
 }
 const ordinal = n => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
 const tierLabel = t => !t || !t.f ? '' : t.to === 0 ? (t.f === 1 ? L('immer gleich', 'always the same') : `${t.f}.+`) : t.f === t.to ? `${t.f}.` : `${t.f}.–${t.to}.`;
+// composition and wargear like in IRONBUILT: how many of each model, and per model group what they carry
+function loEditor(c, u) {
+  const cm = c.ds.cm; const lo = loState(cm, u); const size = u.size; const now = loCheck(cm, lo, size);
+  const can = fn => { const t = JSON.parse(JSON.stringify(lo)); fn(t); return JSON.stringify(t) !== JSON.stringify(lo) && loCheck(cm, t, size).length <= now.length; };
+  const picks = loPicks(cm, lo); const st = (key, n, plus, minus) => `<span class="lb-st"><button type="button" data-lo="${key}|-1"${minus ? '' : ' disabled'}>−</button><b class="num">${n}</b><button type="button" data-lo="${key}|1"${plus ? '' : ' disabled'}>+</button></span>`;
+  const rows = cm.slots.map(s => { const n = lo.c[s.id] || 0; const multi = s.g >= 0 ? cm.slots.filter(x => x.g === s.g).length > 1 || cm.tot[s.g].min !== cm.tot[s.g].max : s.min !== s.max;
+    if (!n && !multi) return '';
+    const head = `<div class="lb-lo-s"><span><b>${esc(s.n)}</b></span>${multi ? st(`${u.uid}|s|${s.id}`, n, can(t => loSlot(cm, t, s.id, 1)), can(t => loSlot(cm, t, s.id, -1))) : `<small class="mute">${n}×</small>`}</div>`;
+    const groups = n ? s.grp.map((gr, gi) => { const ps = picks.filter(p => p.s === s && p.gi === gi); if (gr.o.length < 2 && !gr.o.some(o => o.p) && !gr.tg) return '';
+      if (gr.def && gr.min >= 1 && (gr.max == null || gr.max === 1) && n === 1) { const cur = (ps.find(p => p.n > 0) || {}).o; return `<label class="lb-lo-g"><span>${esc(gr.n)}</span><select data-lop="${u.uid}|${s.id}|${gi}">${gr.o.map(o => `<option value="${esc(o.id)}"${cur && cur.id === o.id ? ' selected' : ''}>${esc(o.n)}${o.p ? ` (+${o.p})` : ''}</option>`).join('')}</select></label>`; }
+      return `<div class="lb-lo-g"><span>${esc(gr.n)}</span>${ps.map(p => p.def ? `<div class="lb-lo-o def"><span>${esc(p.o.n)}</span><small class="mute">${p.n}×</small></div>` : `<div class="lb-lo-o"><span>${esc(p.o.n)}${p.o.p ? ` <small>+${p.o.p}</small>` : ''}</span>${st(`${u.uid}|o|${s.id}|${gi}|${p.o.id}`, p.n, can(t => loOpt(cm, t, s.id, gi, p.o.id, 1)), p.n > 0)}</div>`).join('')}</div>`; }).join('') : '';
+    return `<div class="lb-lo-slot">${head}${groups}</div>`; }).join('');
+  return `<div class="lb-lo"><span class="lb-l">${esc(L('Zusammensetzung und Ausrüstung', 'Composition and wargear'))}</span>${rows}${now.length ? `<p class="lb-bad small">${now.map(esc).join(' · ')}</p>` : ''}</div>`;
+}
 function loadout(c, u) {
   const o = c.ds.o; const lo = c.ds.lo;
   const ctl = (x, i) => { const max = optMax(x.t, u.size); const val = (u.opts || {})[i];
@@ -217,6 +231,8 @@ function bind(el) {
     if (e.target.matches('[data-q]')) { ED.q = e.target.value; const v = validate(ED.list, ED.cat, ED.dets); const box = el.querySelector('.lb-pick'); const pos = e.target.selectionStart; box.innerHTML = picker(v, SIZES[ED.list.size] || SIZES.strike); const i = box.querySelector('[data-q]'); i.focus(); try { i.setSelectionRange(pos, pos); } catch (_) {} }
   };
   el.onchange = e => {
+    if (e.target.matches('[data-lop]')) { const [id, sid, gi] = e.target.dataset.lop.split('|'); const u = ED.list.units.find(x => x.uid === id); const c = u && ED.cat.find(x => x.key === u.key); if (!c || !c.ds || !c.ds.cm) return;
+      const lo = loState(c.ds.cm, u); loOpt(c.ds.cm, lo, sid, +gi, e.target.value, 'set'); u.lo = lo; save(); return keepY(el); }
     const t = e.target, d = k => t.dataset[k];
     if (d('wl')) return change(() => { for (const x of ED.list.units) x.warlord = false; U(d('wl')).warlord = t.checked; });
     if (d('enh') !== undefined) return change(() => { U(d('enh')).enh = t.value || null; });
@@ -239,7 +255,9 @@ function bind(el) {
       const u = { uid: uid(), key: c.key, size: c.sizes[0] || 1, opts: {}, wg: {}, enh: null, lead: null, warlord: false };
       if (c.isChar && !ED.list.units.some(x => x.warlord)) u.warlord = true;
       ED.list.units.push(u); ED.open.add(u.uid); save(); if (navigator.vibrate) navigator.vibrate(15); toast(`${c.name} ${L('hinzugefügt', 'added')}`); return keepY(el); }
-    if ((b = q('[data-usize]'))) { const [id, n] = b.dataset.usize.split('|'); return change(() => { U(id).size = +n; }); }
+    if ((b = q('[data-usize]'))) { const [id, n] = b.dataset.usize.split('|'); return change(() => { const u = U(id); u.size = +n; const c = ED.cat.find(x => x.key === u.key); if (c && c.ds && c.ds.cm) u.lo = loDefault(c.ds.cm, u.size); }); }
+    if ((b = q('[data-lo]'))) { const p = b.dataset.lo.split('|'); return change(() => { const u = U(p[0]); const c = ED.cat.find(x => x.key === u.key); if (!c || !c.ds || !c.ds.cm) return; const cm = c.ds.cm; const lo = loState(cm, u);
+      if (p[1] === 's') loSlot(cm, lo, p[2], +p[3]); else loOpt(cm, lo, p[2], +p[3], p[4], +p[5]); u.lo = lo; }); }
     if ((b = q('[data-wg]'))) { const [id, i, dd] = b.dataset.wg.split('|'); return change(() => { const u = U(id); u.wg = { ...(u.wg || {}) }; u.wg[i] = Math.max(0, Math.min(u.size, (u.wg[i] || 0) + +dd)); }); }
     if ((b = q('[data-optc]'))) { const [id, i, ci, dd] = b.dataset.optc.split('|'); return change(() => { const u = U(id); const c = ED.cat.find(x => x.key === u.key); const max = optMax(c.ds.o[+i].t, u.size);
       const cur = { ...(typeof (u.opts || {})[i] === 'object' && u.opts[i] ? u.opts[i] : {}) }; const used = Object.values(cur).reduce((a, n) => a + n, 0);

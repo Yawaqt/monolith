@@ -52,7 +52,7 @@ function unit(u) {
   }
   if (!st.length && u.stats) st.push(ST(u.name, u.stats));
   const ab = (u.abilities || []).filter(a => !/^invulnerable save$/i.test(a.name)).map(a => [a.name, tx(a.desc)]);
-  const lead = (u.abilities || []).find(a => a.name === 'Leader'); const ld = lead ? (tx(lead.desc).match(/^\s*-\s*(.+)$/gm) || []).map(x => x.replace(/^\s*-\s*/, '').replace(/\s*\*+$/, '').trim()) : [];
+  const lead = (u.abilities || []).find(a => a.name === 'Leader'); const ld = lead ? (tx(lead.desc).match(/^\s*[-■•*▪●]\s*(.+)$/gm) || []).map(x => x.replace(/^\s*[-■•*▪●]\s*/, '').replace(/\s*[*†‡]+$/, '').replace(/\s*\(.*\)\s*$/, '').trim()).filter(Boolean) : [];
   return { n: u.name, r: u.role || '', kw: u.keywords || [], ...(u.enhancements ? { en: true } : {}), st, iv: inv(u), core: (u.coreRules || []).filter(c => !/invulnerable/i.test(c.name)).map(c => c.value ? `${c.name} ${c.value}` : c.name),
     ab, w: [...weapons.values()], ...(u.legend ? { lg: true } : {}), comp: ms.map(m => [m.name, m.min ?? 1, m.max ?? m.min ?? 1]), opt, ld, b: u.baseSize || '', c: copies(u), ar: u.armyRules || [] };
 }
@@ -93,6 +93,21 @@ const fid = n => slug(n.replace(/\s*\(Codex\)$/, ''));
 const baseOf = (u, mname) => { const det = String(u.baseSizeDetail || ''); for (const part of det.split('·').slice(1)) { const [who, sz] = part.split(':'); if (sz && who.split(',').map(x => x.trim()).includes(mname)) return sz.trim(); } return String(u.baseSize || '').split(',')[0].trim(); };
 const mbOf = (u, ms) => ms.map(m => { const b = baseOf(u, m.name); const o = b.match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i), r = b.match(/(\d+(?:\.\d+)?)\s*mm/i);
   return [m.name, m.min ?? 1, m.max ?? m.min ?? 1, /hull/i.test(b) ? 'h' : o ? 'o' : 'r', o ? +o[1] : r ? +r[1] : 0, o ? +o[2] : r ? +r[1] : 0, null]; });
+// composition and wargear as IRONBUILT models it: model slots (variants inside a group share the group's total),
+// per-model option groups (pick one / add-ons), and caps ("for every 5 models up to 1 …", "max 2 …")
+const num = v => v == null || v === '' ? null : +v;
+function compModel(u) {
+  const slots = [], tot = [], caps = [];
+  const capOf = c => ({ n: c.name || '', ids: c.ids || [], keys: [...(c.optKeys || []), ...(c.weapKeys || [])].map(norm), per: num(c.per), pm: num(c.perMax), max: num(c.max), sa: num(c.scaleAt ?? c.unitScaleAt), sm: num(c.scaleMax ?? c.unitScaleMax) });
+  const slot = (m, g) => ({ id: m.id || slug(m.name), n: m.name, min: num(m.min) ?? 1, max: num(m.max) ?? num(m.min) ?? 1, g,
+    grp: (m.groups || []).map(gr => ({ n: gr.label || gr.name || '', min: num(gr.min) ?? 0, max: num(gr.max), def: gr.default || null, tg: !!gr.toggle, per: num(gr.per), pm: num(gr.perMax), um: num(gr.unitMax), sa: num(gr.scaleAt ?? gr.unitScaleAt), sm: num(gr.scaleMax ?? gr.unitScaleMax),
+      o: (gr.options || []).map(o => ({ id: o.id || slug(o.name), n: o.name, p: o.pts || 0, max: num(o.max), um: num(o.unitMax), per: num(o.per), pm: num(o.perMax), ...(o.requiresOption ? { req: o.requiresOption } : {}) })) })) });
+  for (const m of u.models || []) {
+    if (m && m.isGroup && Array.isArray(m.models)) { const gi = tot.length; tot.push({ n: m.name, min: num(m.min) ?? 0, max: num(m.max) ?? 99 }); for (const x of flat(m.models)) slots.push(slot(x, gi)); (m.capGroups || []).forEach(c => caps.push(capOf(c))); }
+    else if (m) { slots.push(slot(m, -1)); (m.capGroups || []).forEach(c => caps.push(capOf(c))); }
+  }
+  return slots.length ? { slots, tot, caps } : null;
+}
 function lbUnit(u) {
   const x = unit(u); const fm = flat(u.models); const ms = fm.length ? fm : [{ name: u.name, min: 1, max: 1 }];
   const fk = x.kw.filter(z => /^Faction: /.test(z)).map(z => z.slice(9));
@@ -103,7 +118,7 @@ function lbUnit(u) {
   return { i: slug(u.name), n: u.name, kw: x.kw.filter(z => !/^Faction: /.test(z)), fk, lg: !!u.legend, sup: (u.abilities || []).some(a => a.name === 'Support'), xfk: [], ld: x.ld.map(slug), ldk: [],
     m: x.st.map(r => [r[0], r[1], r[2], r[3], x.iv ? x.iv.replace(/\+$/, '') : '-', r[4], r[5], r[6]]), w: x.w.map(w => [w[0], w[2], w[1] === 'M' ? 'Melee' : 'Ranged', w[3], w[4], w[5], w[6], w[7], w[8]]),
     ab: [...x.core.map(c => [c, 'Core', '', '']), ...x.ab.map(a => [a[0], 'Datasheet', a[1], ''])], uc: x.comp.map(c => `${c[1] === c[2] ? c[1] : c[1] + '–' + c[2]} ${c[0]}`),
-    o, lo: defs.join('; '), c: x.c.flatMap(([f, to, z]) => z.map(([m, p]) => [f, to, p, m])), wg, pv: false, mb: mbOf(u, ms), ...(x.b ? { b: x.b } : {}) };
+    ...(() => { const cm = compModel(u); return cm ? { cm, o: [], wg: [] } : { o, wg }; })(), lo: defs.join('; '), c: x.c.flatMap(([f, to, z]) => z.map(([m, p]) => [f, to, p, m])), pv: false, mb: mbOf(u, ms), ...(x.b ? { b: x.b } : {}) };
 }
 const chapterDocs = {}; // kdc chapter id -> its detachment names (hint)
 for (const n of use) {
