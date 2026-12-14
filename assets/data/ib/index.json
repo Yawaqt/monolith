@@ -1,0 +1,186 @@
+{
+ "source": "IRONBUILT community datasets",
+ "url": "https://github.com/IRONBUILT-LLC/ironbuilt-data",
+ "license": "CC BY-SA 4.0 – IRONBUILT community",
+ "version": "2026.12.11-stable-reviewed-fixes",
+ "rules": "2026-12-09",
+ "title": "December 9 Quarterly Balance Update",
+ "built_at": "2026-12-14T07:46:17.177Z",
+ "factions": [
+  {
+   "n": "Chaos Space Marines",
+   "k": "chaos space marines",
+   "file": "chaos-space-marines.json",
+   "units": 58,
+   "dets": 17
+  },
+  {
+   "n": "Astra Militarum",
+   "k": "astra militarum",
+   "file": "astra-militarum.json",
+   "units": 72,
+   "dets": 11
+  },
+  {
+   "n": "Aeldari",
+   "k": "aeldari",
+   "file": "aeldari.json",
+   "units": 76,
+   "dets": 15
+  },
+  {
+   "n": "Thousand Sons",
+   "k": "thousand sons",
+   "file": "thousand-sons.json",
+   "units": 35,
+   "dets": 9
+  },
+  {
+   "n": "World Eaters",
+   "k": "world eaters",
+   "file": "world-eaters.json",
+   "units": 30,
+   "dets": 8
+  },
+  {
+   "n": "Death Guard",
+   "k": "death guard",
+   "file": "death-guard.json",
+   "units": 36,
+   "dets": 9
+  },
+  {
+   "n": "Emperor's Children",
+   "k": "emperors children",
+   "file": "emperors-children.json",
+   "units": 23,
+   "dets": 10
+  },
+  {
+   "n": "Chaos Daemons",
+   "k": "chaos daemons",
+   "file": "chaos-daemons.json",
+   "units": 56,
+   "dets": 9
+  },
+  {
+   "n": "Adeptus Astartes",
+   "k": "adeptus astartes",
+   "file": "adeptus-astartes.json",
+   "units": 183,
+   "dets": 53
+  },
+  {
+   "n": "Adeptus Astartes (Codex)",
+   "k": "adeptus astartes codex",
+   "file": "adeptus-astartes-codex.json",
+   "units": 186,
+   "dets": 35
+  },
+  {
+   "n": "Adepta Sororitas",
+   "k": "adepta sororitas",
+   "file": "adepta-sororitas.json",
+   "units": 33,
+   "dets": 8
+  },
+  {
+   "n": "Adeptus Custodes",
+   "k": "adeptus custodes",
+   "file": "adeptus-custodes.json",
+   "units": 31,
+   "dets": 9
+  },
+  {
+   "n": "Adeptus Custodes (Codex)",
+   "k": "adeptus custodes codex",
+   "file": "adeptus-custodes-codex.json",
+   "units": 29,
+   "dets": 13
+  },
+  {
+   "n": "Imperial Knights",
+   "k": "imperial knights",
+   "file": "imperial-knights.json",
+   "units": 22,
+   "dets": 8
+  },
+  {
+   "n": "Grey Knights",
+   "k": "grey knights",
+   "file": "grey-knights.json",
+   "units": 26,
+   "dets": 9
+  },
+  {
+   "n": "Adeptus Mechanicus",
+   "k": "adeptus mechanicus",
+   "file": "adeptus-mechanicus.json",
+   "units": 34,
+   "dets": 10
+  },
+  {
+   "n": "Agents of the Imperium",
+   "k": "agents of the imperium",
+   "file": "agents-of-the-imperium.json",
+   "units": 29,
+   "dets": 5
+  },
+  {
+   "n": "Chaos Knights",
+   "k": "chaos knights",
+   "file": "chaos-knights.json",
+   "units": 20,
+   "dets": 8
+  },
+  {
+   "n": "Tyranids",
+   "k": "tyranids",
+   "file": "tyranids.json",
+   "units": 52,
+   "dets": 10
+  },
+  {
+   "n": "T'au Empire",
+   "k": "tau empire",
+   "file": "tau-empire.json",
+   "units": 43,
+   "dets": 7
+  },
+  {
+   "n": "Orks",
+   "k": "orks",
+   "file": "orks.json",
+   "units": 67,
+   "dets": 15
+  },
+  {
+   "n": "Necrons",
+   "k": "necrons",
+   "file": "necrons.json",
+   "units": 52,
+   "dets": 12
+  },
+  {
+   "n": "Leagues of Votann",
+   "k": "leagues of votann",
+   "file": "leagues-of-votann.json",
+   "units": 22,
+   "dets": 10
+  },
+  {
+   "n": "Genestealer Cults",
+   "k": "genestealer cults",
+   "file": "genestealer-cults.json",
+   "units": 38,
+   "dets": 9
+  },
+  {
+   "n": "Drukhari",
+   "k": "drukhari",
+   "file": "drukhari.json",
+   "units": 37,
+   "dets": 9
+  }
+ ]
+}
