@@ -1,12 +1,13 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612140939';
-import { t, getLang } from './i18n.js?v=202612140939';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612140939';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612140939';
-import qrcode from './qr.js?v=202612140939';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612140939';
+import { db, DEMO } from './db.js?v=202612141003';
+import { t, getLang } from './i18n.js?v=202612141003';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612141003';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612141003';
+import { loadList, parts as lvParts, myLists } from './lb-view.js?v=202612141003';
+import qrcode from './qr.js?v=202612141003';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612141003';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -507,7 +508,7 @@ export async function missions(el, opts) {
     ${SH && SH.guest ? '' : `<div class="ms2-gbar"><button type="button" class="ms2-games main" data-games><span>☰ ${esc(L('Meine Spiele', 'My games'))}</span>${GAMES && GAMES.filter(g => !g.done).length > 1 ? `<i>${GAMES.filter(g => !g.done).length} ${esc(L('offen', 'open'))}</i>` : ''}</button>${LIST ? '' : `<button type="button" class="ms2-games" data-newgame>+ ${esc(L('Neues Spiel', 'New game'))}</button>`}${!LIST && M.meta && M.meta.kind ? `<span class="ms2-meta">${esc(metaLine(M.meta))}</span>` : ''}</div>`}`;
   if (LIST && !(SH && SH.guest)) { M.big = false; document.body.classList.remove('sc-big-on'); el.innerHTML = eyebrow + listView(); }
   else if (!M.started || M.setup) { M.big = false; document.body.classList.remove('sc-big-on'); el.innerHTML = eyebrow + setupView(); }
-  else el.innerHTML = `${eyebrow}
+  else el.innerHTML = `${eyebrow}<div class="ms2-swipe"><div class="ms2-wrap" style="--i:${LVI}">${lvAside('a')}
     <div class="ms2">
     <div class="ms2-top"><div class="ms2-clocks">${clock('a')}<div class="ms2-mid"><button type="button" class="ms2-ctl" data-pause aria-label="Pause">${M.active ? '❚❚' : '▶'}</button><button type="button" class="ms2-ctl" data-big aria-label="${esc(L('Große Schachuhr', 'Big chess clock'))}">${BIG}</button></div>${clock('b')}</div>
       <div class="ms2-nav">${linkChip()}${M.gid && !(SH && SH.guest) ? `<button type="button" class="ms2-logb" data-watchlink title="${esc(L('Zuschauer-Link fürs Team kopieren', 'Copy the spectator link for the team'))}">👁</button>` : ''}${M.layout && lays().length ? `<button type="button" class="ms2-logb" data-terrain>📐 Terrain</button>` : ''}<button type="button" class="ms2-logb" data-log>${esc(L('Log', 'Log'))}${unseen() ? `<i>${unseen()}</i>` : ''}</button><div class="seg ms2-who-sel" role="tablist">${['a', 'b'].map(k => `<button type="button" role="tab" data-view="${k}" aria-selected="${M.view === k}">${esc(M[k].name || '–')}</button>`).join('')}</div>
@@ -517,7 +518,8 @@ export async function missions(el, opts) {
       <p class="mute small">${esc(L('Primär + Sekundär pro Runde (je max. 15). Max. 45 Primär, 45 Sekundär (feste Karte max. 20), +10 bemalt. Missionen: Chapter Approved 2026-27.', 'Primary + secondary per round (max 15 each). Max 45 primary, 45 secondary (fixed card max 20), +10 painted. Missions: Chapter Approved 2026-27.'))}</p>
       <div class="ms2-end"><button type="button" class="btn ghost" data-setup>${esc(L('Setup', 'Setup'))}</button>
         ${SH && SH.guest ? '' : `<button type="button" class="btn primary" data-finish>${esc(L('Spiel abschließen', 'Finish game'))}</button><button type="button" class="btn ghost" data-newgame>+ ${esc(L('Neues Spiel', 'New game'))}</button>`}</div></section>
-    </div>${M.big ? bigClock() : ''}`;
+    </div>${lvAside('b')}</div></div>${M.big ? bigClock() : ''}`;
+  lvFill(el);
   document.body.classList.toggle('sc-big-on', !!M.big && M.started && !M.setup);
   const top = el.querySelector('.ms2-top'), hdr = document.querySelector('.top'); if (top && hdr) top.style.top = (matchMedia('(orientation: landscape) and (max-height: 520px)').matches ? 0 : hdr.offsetHeight) + 'px'; // stay below the site header (phones held sideways: the header scrolls away)
   const refresh = () => { if (!document.body.contains(el) || (location.hash !== '#/missions' && !location.hash.startsWith('#/game/'))) { if (!document.body.contains(el)) stopPollIfGone(); document.body.classList.remove('sc-big-on'); return clearInterval(tick); } for (const k of ['a', 'b']) for (const n of el.querySelectorAll(`[data-time="${k}"]`)) { n.textContent = clockTxt(k); n.classList.toggle('over', M.minutes * 60000 - usedMs(k) < 0); } };
@@ -527,6 +529,10 @@ export async function missions(el, opts) {
   keepAwake(!LIST && !!M.started);
   el.onclick = async e => {
     const q = s => e.target.closest(s);
+    if (q('[data-lvpick]')) return lvPick(q('[data-lvpick]').dataset.lvpick, el);
+    if (q('[data-lvtab]')) { const [k, tb] = q('[data-lvtab]').dataset.lvtab.split('|'); LVTAB[k] = tb; return lvFill(el); }
+    if (q('[data-lvu]')) { const id = q('[data-lvu]').dataset.lvu; if (LVOPEN.has(id)) LVOPEN.delete(id); else LVOPEN.add(id); return lvFill(el); }
+    if (q('[data-lvgo]')) { const w = el.querySelector('.ms2-wrap'); const g = q('[data-lvgo]').dataset.lvgo; if (w) lvGo(w, g === 'a' ? 0 : g === 'b' ? 2 : 1); return; }
     const c = q('[data-clock]'); if (c) { const k = c.dataset.clock; const nk = M.active === k ? other(k) : k; setActive(nk); M.view = nk; save(); if (navigator.vibrate) navigator.vibrate(30); return keepY(); }
     const dp = q('[data-disp]'); if (dp) { const [k, id] = dp.dataset.disp.split('|'); const s = M[k]; if (s.disp === id) return;
       if ((M.a.prim.length || M.b.prim.length) && !(await modal(L('Disposition ändern', 'Change disposition'), `<p>${esc(L('Damit ändern sich die Primary Missions – bisher gewertete Primary-Punkte werden gelöscht.', 'This changes the Primary Missions – primary VP scored so far are cleared.'))}</p>`, { submit: L('Ändern', 'Change'), danger: true }))) return;
@@ -654,6 +660,38 @@ function terrainDialog() {
   ov.querySelector('.tv-x').onclick = close;
   window.addEventListener('resize', onRot); window.addEventListener('orientationchange', onRot); if (screen.orientation) screen.orientation.addEventListener('change', onRot);
   img.onload = fit; fit();
+}
+// ---------- army lists beside the game: on wide screens left (side a) and right (side b), on phones a swipe to the left /
+// right of the game screen. Each side picks one of the lists saved in their own account (list builder); a copy of it
+// travels with the game state, so both devices see both lists.
+const LV = {}; const LVTAB = { a: 'units', b: 'units' }; const LVOPEN = new Set(); let MYL = null, LVI = 1; // phone: 0 = list a, 1 = game, 2 = list b
+function lvGo(w, i) { LVI = Math.max(0, Math.min(2, i)); w.style.setProperty('--i', LVI); w.querySelectorAll(':scope > *').forEach((c, n) => c.classList.toggle('lv-off', n !== LVI)); if (innerWidth < 1100) scrollTo({ top: 0, behavior: 'smooth' }); }
+const lvKey = k => { const x = M[k] && M[k].lst; return x ? JSON.stringify([x.faction, x.at || x.name]) : ''; };
+function lvAside(k) { return `<aside class="ms2-lv" data-side="${k}"><div class="ms2-lv-in" data-lvfill="${k}"></div></aside>`; }
+async function lvFill(el) {
+  const w = el.querySelector('.ms2-wrap'); if (!w) return;
+  if (!w.dataset.x) { w.dataset.x = '1'; lvGo(w, LVI); let sx = 0, sy = 0, on = false;
+    w.addEventListener('touchstart', e => { if (innerWidth >= 1100 || e.touches.length !== 1) return; on = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    w.addEventListener('touchend', e => { if (!on) return; on = false; const t = e.changedTouches[0]; const dx = t.clientX - sx, dy = t.clientY - sy; if (Math.abs(dx) > 60 && Math.abs(dx) > 1.6 * Math.abs(dy)) lvGo(w, LVI + (dx < 0 ? 1 : -1)); }, { passive: true }); }
+  for (const k of ['a', 'b']) {
+    const box = w.querySelector(`[data-lvfill="${k}"]`); if (!box) continue; const x = M[k].lst; const who = esc(M[k].name || (k === 'a' ? L('Spieler A', 'Player A') : L('Spieler B', 'Player B')));
+    const back = `<button type="button" class="ms2-lv-back" data-lvgo="g">${k === 'a' ? '' : '‹ '}${esc(L('Zum Spiel', 'To the game'))}${k === 'a' ? ' ›' : ''}</button>`;
+    if (!x) { box.innerHTML = back + `<div class="ms2-lv-h"><b>${who}</b><small>${esc(L('Keine Armeeliste', 'No army list'))}</small></div><p class="mute small">${esc(L('Eine Liste aus dem List Builder deines Kontos auswählen – sie ist dann für beide Seiten sichtbar.', 'Pick a list from the list builder in your account – both sides can then see it.'))}</p><button type="button" class="btn primary sm" data-lvpick="${k}">${esc(L('Liste wählen', 'Choose list'))}</button>`; continue; }
+    const key = lvKey(k); if (!LV[key]) { box.innerHTML = `<p class="mute small">${esc(L('Lädt …', 'Loading …'))}</p>`; try { LV[key] = lvParts(await loadList({ name: x.name, faction: x.faction, data: x.data })); } catch (e) { box.innerHTML = `<p class="err small">${esc(e.message)}</p>`; continue; } }
+    const P = LV[key]; const tab = LVTAB[k];
+    box.innerHTML = back + `<div class="ms2-lv-h"><b>${esc(P.title)}</b><small>${who} · ${esc(P.sub)}</small><button type="button" class="icon xs" data-lvpick="${k}" title="${esc(L('Andere Liste', 'Other list'))}" aria-label="${esc(L('Andere Liste', 'Other list'))}">⇄</button></div>
+      <div class="seg ms2-lv-tabs" role="tablist">${[['units', L('Einheiten', 'Units')], ['rules', L('Regeln', 'Rules')], ['strats', 'Stratagems']].map(([t, n]) => `<button type="button" role="tab" data-lvtab="${k}|${t}" aria-selected="${tab === t}">${esc(n)}</button>`).join('')}</div>
+      <div class="lv ms2-lv-body">${tab === 'units' ? P.units.map(u => { const id = k + ':' + u.uid; const open = LVOPEN.has(id);
+        return `<div class="ms2-lvu${open ? ' open' : ''}" data-g="${esc(u.group)}"><button type="button" class="ms2-lvu-h" data-lvu="${esc(id)}" aria-expanded="${open}"><span>${esc(u.name)}${u.size > 1 ? ` <small>×${u.size}</small>` : ''}${u.warlord ? ' <small class="wl">WL</small>' : ''}${u.enh ? ` <small>· ${esc(u.enh)}</small>` : ''}</span><b>${u.pts}</b></button>${open ? u.html : ''}</div>`; }).join('') : tab === 'rules' ? P.rules : P.strats}</div>`;
+  }
+  if (innerWidth < 1100) { const nav = el.querySelector('.ms2-lvnav'); if (!nav) { const g = w.querySelector('.ms2'); g.insertAdjacentHTML('afterbegin', `<div class="ms2-lvnav"><button type="button" data-lvgo="a">‹ ${esc(L('Liste', 'List'))} ${esc(M.a.name || 'A')}</button><button type="button" data-lvgo="b">${esc(L('Liste', 'List'))} ${esc(M.b.name || 'B')} ›</button></div>`); } }
+}
+async function lvPick(k, el) {
+  if (!MYL) MYL = await myLists();
+  if (!MYL.length) return toast(L('In deinem Konto ist keine Liste gespeichert (List Builder).', 'No list saved in your account (list builder).'), true);
+  const v = await modal(L('Armeeliste wählen', 'Choose army list'), `<label>${esc(M[k].name || k)}<select name="id">${MYL.map(r => `<option value="${r.id}">${esc(r.name)} · ${r.points} ${esc(L('Pkt', 'pts'))}</option>`).join('')}</select></label>${M[k].lst ? `<label class="lb-chk"><input type="checkbox" name="off"><span>${esc(L('Liste entfernen', 'Remove list'))}</span></label>` : ''}`, { submit: L('Übernehmen', 'Use') });
+  if (!v) return; if (v.off) M[k].lst = null; else { const r = MYL.find(x => x.id === +v.id); if (!r) return; M[k].lst = { name: r.name, faction: r.faction, data: r.data, at: r.updated_at }; }
+  save(); lvFill(el);
 }
 function bigClock() {
   const half = k => { const s = M[k]; const run = M.active === k;

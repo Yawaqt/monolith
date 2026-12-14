@@ -2,10 +2,11 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { db, DEMO } from './db.js?v=202612140939';
-import { getLang } from './i18n.js?v=202612140939';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140939';
-import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140939';
+import { loadList, listHtml } from './lb-view.js?v=202612141003';
+import { db, DEMO } from './db.js?v=202612141003';
+import { getLang } from './i18n.js?v=202612141003';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141003';
+import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141003';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -23,6 +24,7 @@ const eyebrow = extra => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${
 
 // ================= overview: saved lists + data status
 export async function listbuilder(el, id) {
+  if (id && /\/pdf$/.test(id)) return pdfView(el, id.replace(/\/pdf$/, ''));
   if (id) return editor(el, id);
   el.innerHTML = eyebrow() + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
   let lists = [], ix = null, msMeta = null, lyMeta = null;
@@ -66,6 +68,16 @@ export async function listbuilder(el, id) {
 }
 
 // ================= editor
+// phone-sized document of the list (all units with datasheets, rules, stratagems last) – saved as PDF with the browser
+async function pdfView(el, id) {
+  el.innerHTML = eyebrow('PDF') + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
+  try { const row = await db.get('lb_lists', { id: +id }); if (!row) throw new Error(L('Liste nicht gefunden.', 'List not found.'));
+    const ctx = await loadList(row); document.body.classList.add('lv-print-page');
+    el.innerHTML = `<div class="lv-bar no-print"><a class="btn ghost sm" href="#/listbuilder/${row.id}">← ${esc(L('Zur Liste', 'Back to the list'))}</a><button type="button" class="btn primary sm" data-print>${esc(L('Als PDF speichern / drucken', 'Save as PDF / print'))}</button><small class="mute">${esc(L('Im Druckdialog „Als PDF speichern“ wählen. Das Seitenformat ist fürs Handy gemacht.', 'Choose “Save as PDF” in the print dialog. The page size is made for phones.'))}</small></div>` + listHtml(ctx);
+    el.onclick = e => { if (e.target.closest('[data-print]')) { const t = document.title; document.title = row.name; window.print(); setTimeout(() => { document.title = t; }, 1000); } };
+    const off = () => { if (!location.hash.endsWith('/pdf')) { document.body.classList.remove('lv-print-page'); removeEventListener('hashchange', off); } }; addEventListener('hashchange', off);
+  } catch (e) { el.innerHTML = eyebrow() + `<p class="err">${esc(e.message)}</p>`; }
+}
 let ED = null; // { row, list, fac, cat, dets, open:Set, pick:boolean, q:'' }
 async function editor(el, id) {
   el.innerHTML = eyebrow('…') + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
@@ -104,7 +116,7 @@ function render(el) {
         return [[L('Detachments', 'Detachments'), `${v.dp}/${S.dp} DP`, v.dp > S.dp], [L('Einheiten', 'Units'), String(v.rows.length)], ['Enhancements', String(nEnh)], ['Disposition', list.fd || '–', !list.fd], ['Warlord', wl && wl.c ? wl.c.name : '–', !wl], [L('Frei', 'Left'), `${S.pts - v.pts}`, v.pts > S.pts]]
           .map(([k, val, bad]) => `<span class="lb-chip${bad ? ' bad' : ''}"><small>${esc(k)}</small><b>${esc(val)}</b></span>`).join('') + (chosen.length ? '' : ''); })()}</div></header>
     <div class="lb-grid"><main class="lb-main">${army(v, S)}${units(v, S)}${check(v)}
-      <section class="lb-card lb-acts"><button type="button" class="btn primary" data-export>${esc(L('Liste exportieren', 'Export list'))}</button><button type="button" class="btn ghost" data-copy>${esc(L('Kopieren', 'Copy'))}</button><button type="button" class="btn ghost" data-dup>${esc(L('Duplizieren', 'Duplicate'))}</button><button type="button" class="btn ghost danger-text" data-del>${esc(L('Liste löschen', 'Delete list'))}</button></section></main>
+      <section class="lb-card lb-acts"><a class="btn primary" href="#/listbuilder/${ED.row.id}/pdf">${esc(L('PDF mit Datenblättern', 'PDF with datasheets'))}</a><button type="button" class="btn ghost" data-export>${esc(L('Liste exportieren', 'Export list'))}</button><button type="button" class="btn ghost" data-copy>${esc(L('Kopieren', 'Copy'))}</button><button type="button" class="btn ghost" data-dup>${esc(L('Duplizieren', 'Duplicate'))}</button><button type="button" class="btn ghost danger-text" data-del>${esc(L('Liste löschen', 'Delete list'))}</button></section></main>
       <aside class="lb-pick">${picker(v, S)}</aside></div>
     <button type="button" class="lb-fab" data-pick>+ ${esc(L('Einheit', 'Unit'))}</button></div>`;
 }
