@@ -238,14 +238,20 @@ export function exportText(list, fac, cat, dets) {
 
 // ---------- composition and wargear (IRONBUILT model, ds.cm): model slots, option groups per model, caps
 // lo (saved on the unit): { c: { slotId: models }, o: { 'slotId|groupIndex': { optionId: models } } }
+const slotMax = (s, size) => s.sa && size >= s.sa && s.sm != null ? s.sm : s.max; // e.g. "up to 2 (4 if the unit has 10+ models)"
 const slotMin = (cm, s) => s.g >= 0 && cm.tot[s.g] && cm.tot[s.g].min === 0 ? 0 : s.min;
 const isPick = gr => !!gr.def && gr.min >= 1 && (gr.max == null || gr.max === 1); // every model has exactly one of these (default unless replaced)
 export function loDefault(cm, size) {
   const c = {}; for (const s of cm.slots) c[s.id] = slotMin(cm, s);
   const sumG = gi => cm.slots.filter(s => s.g === gi).reduce((a, s) => a + c[s.id], 0);
-  cm.tot.forEach((G, gi) => { let need = Math.max(0, G.min - sumG(gi)); for (const s of cm.slots.filter(x => x.g === gi)) { const add = Math.min(need, s.max - c[s.id]); c[s.id] += add; need -= add; } });
+  // room left under the caps that count this model type (e.g. "Initiates: max. 5")
+  const capRoom = s => Math.min(Infinity, ...cm.caps.filter(k => k.ids.includes(s.id)).map(k => capLimit(k, size || 0) - cm.slots.filter(x => k.ids.includes(x.id)).reduce((a, x) => a + c[x.id], 0)));
+  const room0 = s => Math.max(0, Math.min(slotMax(s, size || 0) - c[s.id], capRoom(s)));
+  cm.tot.forEach((G, gi) => { let need = Math.max(0, G.min - sumG(gi)); for (const s of cm.slots.filter(x => x.g === gi)) { const add = Math.min(need, room0(s)); c[s.id] += add; need -= add; } });
   let rest = (size || 0) - Object.values(c).reduce((a, n) => a + n, 0);
-  for (const s of cm.slots) { if (rest <= 0) break; let room = s.max - c[s.id]; if (s.g >= 0) room = Math.min(room, cm.tot[s.g].max - sumG(s.g)); const add = Math.max(0, Math.min(rest, room)); c[s.id] += add; rest -= add; }
+  // a single leader model (sergeant, Lead Player, Hekatrix …) first, then the rest in order
+  const order = [...cm.slots.filter(s => s.g >= 0 && cm.tot[s.g].max === 1), ...cm.slots.filter(s => !(s.g >= 0 && cm.tot[s.g].max === 1))];
+  for (const s of order) { if (rest <= 0) break; let room = room0(s); if (s.g >= 0) room = Math.min(room, cm.tot[s.g].max - sumG(s.g)); const add = Math.max(0, Math.min(rest, room)); c[s.id] += add; rest -= add; }
   return { c, o: {} };
 }
 export function loState(cm, u) { const lo = u.lo && u.lo.c ? u.lo : loDefault(cm, u.size); for (const s of cm.slots) if (lo.c[s.id] == null) lo.c[s.id] = 0; lo.o = lo.o || {}; return lo; }
@@ -263,7 +269,7 @@ function capLimit(c, size) { if (c.per) return Math.floor(size / c.per) * (c.pm 
 // every broken limit as a message (empty = fine)
 export function loCheck(cm, lo, size) {
   const out = []; const picks = loPicks(cm, lo); const sumG = gi => cm.slots.filter(s => s.g === gi).reduce((a, s) => a + (lo.c[s.id] || 0), 0);
-  for (const s of cm.slots) { const n = lo.c[s.id] || 0; if (n > s.max) out.push(`${s.n}: max. ${s.max}`); if (s.g < 0 && n < s.min) out.push(`${s.n}: min. ${s.min}`); }
+  for (const s of cm.slots) { const n = lo.c[s.id] || 0; const mx = slotMax(s, size); if (n > mx) out.push(`${s.n}: max. ${mx}`); if (s.g < 0 && n < s.min) out.push(`${s.n}: min. ${s.min}`); }
   cm.tot.forEach((G, gi) => { const n = sumG(gi); if (n > G.max) out.push(`${G.n}: max. ${G.max}`); if (n < G.min) out.push(`${G.n}: min. ${G.min}`); });
   cm.slots.forEach(s => s.grp.forEach((gr, gi) => { const n0 = lo.c[s.id] || 0; const ps = picks.filter(p => p.s === s && p.gi === gi && !p.def && p.n > 0); const tot = ps.reduce((a, p) => a + p.n, 0);
     const gmax = isPick(gr) ? n0 : n0 * (gr.max == null ? gr.o.length : gr.max); if (tot > gmax) out.push(`${s.n} – ${gr.n}: max. ${gmax}`);
@@ -281,9 +287,9 @@ export function loSlot(cm, lo, sid, d) {
   const s = cm.slots.find(x => x.id === sid); if (!s) return lo; const c = lo.c;
   if (s.g >= 0) { const G = cm.tot[s.g]; const mates = cm.slots.filter(x => x.g === s.g && x.id !== sid); const sum = cm.slots.filter(x => x.g === s.g).reduce((a, x) => a + (c[x.id] || 0), 0);
     // the unit size stays: another model of the group gives way (the first one that can – usually the plain model)
-    if (d > 0) { if ((c[sid] || 0) >= s.max) return lo; const giver = mates.find(x => (c[x.id] || 0) > slotMin(cm, x) && !x.grp.length) || mates.find(x => (c[x.id] || 0) > slotMin(cm, x)); if (giver) c[giver.id]--; else if (sum >= G.max) return lo; c[sid] = (c[sid] || 0) + 1; }
+    if (d > 0) { if ((c[sid] || 0) >= slotMax(s, loSize(cm, lo))) return lo; const giver = mates.find(x => (c[x.id] || 0) > slotMin(cm, x) && !x.grp.length) || mates.find(x => (c[x.id] || 0) > slotMin(cm, x)); if (giver) c[giver.id]--; else if (sum >= G.max) return lo; c[sid] = (c[sid] || 0) + 1; }
     else { if ((c[sid] || 0) <= slotMin(cm, s)) return lo; const taker = mates.find(x => (c[x.id] || 0) < x.max && !x.grp.length) || mates.find(x => (c[x.id] || 0) < x.max); if (!taker && sum - 1 < G.min) return lo; c[sid]--; if (taker) c[taker.id]++; } }
-  else { c[sid] = Math.max(slotMin(cm, s), Math.min(s.max, (c[sid] || 0) + d)); }
+  else { c[sid] = Math.max(slotMin(cm, s), Math.min(slotMax(s, loSize(cm, lo)), (c[sid] || 0) + d)); }
   // options can't outnumber their models
   s.grp.forEach((gr, gi) => { const sel = lo.o[sid + '|' + gi]; if (!sel) return; let tot = 0; for (const k of Object.keys(sel)) { sel[k] = Math.max(0, Math.min(sel[k], c[sid] - (isPick(gr) ? tot : 0))); tot += sel[k]; } });
   return lo;

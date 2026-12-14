@@ -99,7 +99,7 @@ const num = v => v == null || v === '' ? null : +v;
 function compModel(u) {
   const slots = [], tot = [], caps = [];
   const capOf = c => ({ n: c.name || '', ids: c.ids || [], keys: [...(c.optKeys || []), ...(c.weapKeys || [])].map(norm), per: num(c.per), pm: num(c.perMax), max: num(c.max), sa: num(c.scaleAt ?? c.unitScaleAt), sm: num(c.scaleMax ?? c.unitScaleMax) });
-  const slot = (m, g) => ({ id: m.id || slug(m.name), n: m.name, min: num(m.min) ?? 1, max: num(m.max) ?? num(m.min) ?? 1, g,
+  const slot = (m, g) => ({ id: m.id || slug(m.name), n: m.name, min: num(m.min) ?? 1, max: num(m.max) ?? num(m.min) ?? 1, g, ...(m.unitScaleAt ?? m.scaleAt ? { sa: num(m.unitScaleAt ?? m.scaleAt), sm: num(m.unitScaleMax ?? m.scaleMax) } : {}),
     grp: (m.groups || []).map(gr => ({ n: gr.label || gr.name || '', min: num(gr.min) ?? 0, max: num(gr.max), def: gr.default || null, tg: !!gr.toggle, per: num(gr.per), pm: num(gr.perMax), um: num(gr.unitMax), sa: num(gr.scaleAt ?? gr.unitScaleAt), sm: num(gr.scaleMax ?? gr.unitScaleMax),
       o: (gr.options || []).map(o => ({ id: o.id || slug(o.name), n: o.name, p: o.pts || 0, max: num(o.max), um: num(o.unitMax), per: num(o.per), pm: num(o.perMax), ...(o.requiresOption ? { req: o.requiresOption } : {}) })) })) });
   for (const m of u.models || []) {
@@ -118,7 +118,10 @@ function lbUnit(u) {
   return { i: slug(u.name), n: u.name, kw: x.kw.filter(z => !/^Faction: /.test(z)), fk, lg: !!u.legend, sup: (u.abilities || []).some(a => a.name === 'Support'), xfk: [], ld: x.ld.map(slug), ldk: [],
     m: x.st.map(r => [r[0], r[1], r[2], r[3], x.iv ? x.iv.replace(/\+$/, '') : '-', r[4], r[5], r[6]]), w: x.w.map(w => [w[0], w[2], w[1] === 'M' ? 'Melee' : 'Ranged', w[3], w[4], w[5], w[6], w[7], w[8]]),
     ab: [...x.core.map(c => [c, 'Core', '', '']), ...x.ab.map(a => [a[0], 'Datasheet', a[1], ''])], uc: x.comp.map(c => `${c[1] === c[2] ? c[1] : c[1] + '–' + c[2]} ${c[0]}`),
-    ...(() => { const cm = compModel(u); return cm ? { cm, o: [], wg: [] } : { o, wg }; })(), lo: defs.join('; '), c: x.c.flatMap(([f, to, z]) => z.map(([m, p]) => [f, to, p, m])), pv: false, mb: mbOf(u, ms), ...(x.b ? { b: x.b } : {}) };
+    ...(() => { const cm = compModel(u); return cm ? { cm, o: [], wg: [] } : { o, wg }; })(), lo: defs.join('; '), c: (() => { const cm = compModel(u); const rows = x.c.flatMap(([f, to, z]) => z.map(([m, p]) => [f, to, p, m]));
+      // points given per unit without a model count: use the smallest legal composition as its size
+      const least = cm ? cm.tot.reduce((a, G) => a + G.min, 0) + cm.slots.filter(s => s.g < 0).reduce((a, s) => a + s.min, 0) : 1;
+      return rows.map(r => [r[0], r[1], r[2], Math.max(r[3], least)]); })(), pv: false, mb: mbOf(u, ms), ...(x.b ? { b: x.b } : {}) };
 }
 const chapterDocs = {}; // kdc chapter id -> its detachment names (hint)
 for (const n of use) {
