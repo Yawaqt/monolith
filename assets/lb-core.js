@@ -28,8 +28,11 @@ export function kdcMerge(fac, own, par, index) {
   const chapters = ((index && index.factions) || []).filter(f => f.parent).map(f => norm(f.name));
   const ch = norm(fac.chapter || '');
   const fits = d => { const fk = (d.fk || []).map(norm); return !fk.some(k => chapters.includes(k) && k !== ch) && !(d.xfk || []).map(norm).includes(ch || '\u0000'); };
-  if (!par) return { ...own, ds: own.ds.filter(fits), kdc: true };
-  const ds = [...own.ds.filter(fits), ...par.ds.filter(d => fits(d) && !own.ds.some(o => o.i === d.i))];
+  // units of other chapters stay in, marked: a detachment can allow some of them (Deathwatch Support)
+  const mark = d => fits(d) ? d : (d.xfk || []).map(norm).includes(ch || '\u0000') ? null : { ...d, xch: (d.fk || []).find(k => chapters.includes(norm(k)) && norm(k) !== ch) };
+  const keep = arr => arr.map(mark).filter(Boolean);
+  if (!par) return { ...own, ds: keep(own.ds), kdc: true };
+  const ds = [...keep(own.ds), ...keep(par.ds.filter(d => !own.ds.some(o => o.i === d.i)))];
   return { ...own, ds, det: [...own.det, ...par.det.filter(d => !d.req.length || d.req.map(norm).includes(ch))], enh: [...own.enh, ...par.enh], kdc: true };
 }
 
@@ -54,8 +57,13 @@ export function catalog(fac, wh, mfm, mfmParent, { legends = false } = {}) {
   const mfmUnits = [...((mfm && mfm.units) || []).map(u => ({ ...u, own: true })), ...((mfmParent && mfmParent.units) || []).map(u => ({ ...u, own: false }))];
   const mBy = new Map(); for (const u of mfmUnits) if (!mBy.has(norm(u.n))) mBy.set(norm(u.n), u);
   const haveMfm = mfmUnits.length > 0;
+  const allyCh = new Set(((wh && wh.det) || []).filter(d => d.ca).map(d => norm(d.ca.ch)));
+  const fkCount = new Map(); for (const ds of (wh && wh.ds) || []) if (!ds.xch) for (const k of ds.fk || []) fkCount.set(k, (fkCount.get(k) || 0) + 1);
+  const mainFk = new Set([...fkCount].sort((a, b) => b[1] - a[1]).slice(0, 1).map(x => norm(x[0])).concat([norm(fac.name), norm(wh && wh.name)]));
+  KNOWN = new Set();
   for (const ds of (wh && wh.ds) || []) {
     if (ds.lg && !legends) continue;
+    if (ds.xch && !allyCh.has(norm(ds.xch))) continue;
     const fk = (ds.fk || []).map(norm);
     if ((wh && wh.kdc) || fac.kdc) { /* 40kdc: chapter filtering done in kdcMerge */ }
     else if (fac.chapter) { if (CHAPTER_KW.some(c => c !== fac.chapter && fk.includes(norm(c)))) continue; }
@@ -63,7 +71,11 @@ export function catalog(fac, wh, mfm, mfmParent, { legends = false } = {}) {
     const m = mBy.get(norm(ds.n));
     if (haveMfm && !m && fac.mfm) { if (fac.chapter || EXTRA[fac.mfm]) continue; } // not part of this army (other chapter / other titan legion)
     if (m) used.add(norm(m.n));
-    out.push(entry(ds, m, haveMfm, !!((wh && wh.kdc) || fac.kdc)));
+    const e = entry(ds, m, haveMfm, !!((wh && wh.kdc) || fac.kdc));
+    if (ds.xch) { e.allyCh = ds.xch; e.section = ds.xch; }
+    else { const al = (ds.fk || []).filter(k => !mainFk.has(norm(k))); if (al.length && !(ds.fk || []).some(k => mainFk.has(norm(k)))) { e.ally = al[0]; e.section = e.section || al[0]; } }
+    for (const k of e.kws) KNOWN.add(k);
+    out.push(e);
   }
   for (const m of mfmUnits) if (!used.has(norm(m.n))) { used.add(norm(m.n)); out.push(entry(null, m, true)); }
   return out.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name));
@@ -82,6 +94,8 @@ function entry(ds, m, haveMfm, kdc) {
     leads: ds ? ds.ld || [] : [], leadKw: ds ? (ds.ldk || []).map(norm) : [], leadNames: m ? [...(m.ld || []), ...(m.sp || [])].map(norm) : [],
     wg: m && m.wg ? m.wg : ds && ds.wg ? ds.wg : [],
     sizes: [...new Set(tiers.flatMap(t => t.z.map(z => z[0])))].sort((a, b) => a - b),
+    kws: [...new Set([...(ds ? ds.kw || [] : []), ...(ds ? ds.fk || [] : []), ds ? ds.n : m.n].map(norm))],
+    abn: ds ? (ds.ab || []).map(a => norm(a[0])) : [],
   };
 }
 function tiersFromWh(ds) {
@@ -94,8 +108,8 @@ function tiersFromWh(ds) {
 export function detachments(wh, mfm, mfmParent) {
   if (wh && (wh.kdc || (wh.det && wh.det[0] && wh.det[0].tags))) {
     const seen = new Set();
-    return wh.det.filter(d => !seen.has(d.i) && seen.add(d.i)).map(d => ({ n: d.n, name: d.n, dp: d.dp, fd: d.fd, u: d.tags && d.tags.length ? d.tags : null, wi: null, rule: d.rule || [], st: d.st || [],
-      e: wh.enh.filter(e => e.d === d.i).map(e => ({ n: e.n, pts: e.c, up: e.up, nc: e.nc, eh: e.eh, cnt: e.cnt !== false, pv: e.pv, only: e.only ? e.only.map(norm) : null, tx: e.tx })) }));
+    return wh.det.filter(d => !seen.has(d.i) && seen.add(d.i)).map(d => ({ n: d.n, name: d.n, dp: d.dp, fd: d.fd, u: d.tags && d.tags.length ? d.tags : null, wi: null, rule: d.rule || [], st: d.st || [], ca: d.ca || null, al: allyGrants(d.rule),
+      e: wh.enh.filter(e => e.d === d.i).map(e => ({ n: e.n, pts: e.c, up: e.up, nc: e.nc, eh: e.eh, cnt: e.cnt !== false, pv: e.pv, only: e.only ? e.only.map(norm) : null, req: enhReq(e.tx), tx: e.tx })) }));
   }
   const whDet = (wh && wh.det) || [], whEnh = (wh && wh.enh) || [];
   const text = name => { const e = whEnh.find(x => norm(x.n) === norm(name)); return e ? e.tx : ''; };
@@ -171,7 +185,7 @@ export function validate(list, cat, dets) {
   for (const r of rows) if (r.c && r.c.ds && r.c.ds.cm) for (const m of loCheck(r.c.ds.cm, loState(r.c.ds.cm, r.u), r.u.size)) err(`${r.c.name}: ${m}`);
   for (const [k, n] of cnt) { const c = rows.find(r => r.u.key === k).c; if (!c) continue; const lim = limitOf(c, S); if (n > lim) err(`${c.name}: ${n}× (erlaubt ${lim}×).`); }
   // enhancements
-  const enh = enhList(list, dets); let nEnh = 0; const eSeen = new Map();
+  prepEnh(dets, cat); const enh = enhList(list, dets); let nEnh = 0; const eSeen = new Map();
   for (const r of rows) {
     if (!r.u.enh) continue; const e = enh.find(x => x.n === r.u.enh);
     if (!e) { err(`${r.c ? r.c.name : '?'}: Enhancement „${r.u.enh}“ gehört zu keinem gewählten Detachment.`); continue; }
@@ -179,15 +193,37 @@ export function validate(list, cat, dets) {
     if ((!e.up || n === 1) && e.cnt !== false) nEnh++;
     if (!e.up && n > 1) err(`Enhancement „${e.n}“ ist mehrfach vergeben.`);
     if (e.up && n > 3) err(`Upgrade „${e.n}“ höchstens 3× (jetzt ${n}×).`);
-    if (r.c && !e.up && !e.nc && !r.c.isChar) err(`${r.c.name}: nur CHARACTER-Einheiten bekommen Enhancements.`);
+    if (r.c && !e.up && !e.nc && !e.ncOk && !r.c.isChar) err(`${r.c.name}: nur CHARACTER-Einheiten bekommen Enhancements.`);
     if (r.c && r.c.isEpic && !e.eh) err(`${r.c.name}: Epic Heroes bekommen keine Enhancements.`);
     if (r.c && e.only && !enhAllowed(e, r.c)) err(`${r.c.name}: „${e.n}“ ist nur für ${e.only.map(x => titleCase(x)).join(', ')}.`);
+    else if (r.c && e.rq && !reqOk(e.rq, r.c)) err(`${r.c.name}: „${e.n}“ ist nur für ${titleCase(reqText(e.rq))}.`);
+    if (r.c && r.c.allyCh) { const d = chosen.find(x => x.ca && norm(x.ca.ch) === norm(r.c.allyCh)); if (d && e.det !== d.n) err(`${r.c.name}: ${r.c.allyCh}-Einheiten nehmen nur Enhancements aus „${d.n}“.`); }
   }
   if (nEnh > S.enh) err(`Enhancements: ${nEnh}/${S.enh}.`);
   // warlord
   const wl = rows.filter(r => r.u.warlord);
   if (!wl.length) err('Warlord wählen (eine CHARACTER-Einheit).'); else if (wl.length > 1) err('Nur ein Warlord.');
   else if (wl[0].c && !wl[0].c.isChar) err(`${wl[0].c.name} ist kein CHARACTER und kann nicht Warlord sein.`);
+  // allies granted by a detachment rule (points cap, no warlord) and allied chapters (Deathwatch Support)
+  const grants = []; for (const d of dets) for (const g of d.al || []) grants.push({ ...g, det: d.n });
+  for (const kw of new Set(grants.map(g => g.kw))) {
+    const rs = rows.filter(r => r.c && r.c.ally && norm(r.c.ally) === kw); if (!rs.length) continue; const gs = grants.filter(g => g.kw === kw); const on = gs.filter(g => (list.dets || []).includes(g.det));
+    const nm = gs[0].name;
+    if (!on.length) { err(`${nm}: nur mit dem Detachment ${gs.map(g => '„' + g.det + '“').join(' oder ')} erlaubt.`); continue; }
+    const cap = on[0].cap[list.size]; const sum = rs.reduce((a, r) => a + r.pts, 0);
+    if (cap != null && sum > cap) err(`${nm}: ${sum} Punkte – erlaubt sind höchstens ${cap}.`);
+    if (on[0].noWl && rs.some(r => r.u.warlord)) err(`${nm}: kann nicht Warlord sein.`);
+  }
+  const caCh = new Set(rows.filter(r => r.c && r.c.allyCh).map(r => r.c.allyCh));
+  for (const ch of caCh) {
+    const rs = rows.filter(r => r.c && r.c.allyCh === ch); const d = chosen.find(x => x.ca && norm(x.ca.ch) === norm(ch));
+    if (!d) { const opt = dets.filter(x => x.ca && norm(x.ca.ch) === norm(ch)).map(x => '„' + x.n + '“'); err(`${ch}-Einheiten nur mit dem Detachment ${opt.join(' oder ') || '?'}.`); continue; }
+    const lim = d.ca.lim || {}; const kt = rs.filter(r => (r.c.kws || []).includes('KILL TEAM')).length, chn = rs.filter(r => r.c.isChar).length;
+    if (lim.killTeam != null && kt > lim.killTeam) err(`${d.n}: höchstens ${lim.killTeam} ${ch} Kill Team (jetzt ${kt}).`);
+    if (lim.character != null && chn > lim.character) err(`${d.n}: höchstens ${lim.character} ${ch}-Charakter (jetzt ${chn}).`);
+    const other = rs.filter(r => !r.c.isChar && !(r.c.kws || []).includes('KILL TEAM')); if (other.length) err(`${d.n}: nur Kill Teams und Charaktere – ${other.map(r => r.c.name).join(', ')} nicht.`);
+    if (rs.some(r => r.u.warlord)) err(`${ch}-Modelle können hier nicht Warlord sein.`);
+  }
   // leaders and support units
   const att = new Map();
   for (const r of rows) {
@@ -205,7 +241,37 @@ export function validate(list, cat, dets) {
   for (const r of rows) if (!r.c) err('Eine Einheit gibt es in den aktuellen Daten nicht mehr – bitte entfernen.');
   return { msgs: out, pts, dp, nEnh, rows };
 }
-export const enhAllowed = (e, c) => !e.only || e.only.includes(norm(c.name)) || (c.mfm && e.only.includes(norm(c.mfm.n)));
+export const enhAllowed = (e, c) => (!e.only || e.only.includes(norm(c.name)) || (c.mfm && e.only.includes(norm(c.mfm.n)))) && reqOk(e.rq !== undefined ? e.rq : e.req, c);
+// per catalogue: a requirement nobody in the army meets is not read right – ignored; one only non-characters meet (War Dogs, Trygon) lets those take it
+export function prepEnh(dets, cat) {
+  for (const d of dets) for (const e of d.e) { if (e._cat === cat) continue; e._cat = cat;
+    const fit = e.req ? cat.filter(c => reqOk(e.req, c)) : []; e.rq = fit.length ? e.req : null; e.ncOk = !!(e.rq && !fit.some(c => c.isChar)); }
+}
+// ---------- "ADEPTUS ASTARTES INFANTRY model only (excluding …)." – who may take an enhancement, read from its text
+let KNOWN = new Set(); // every keyword of the current catalogue: phrases made of unknown words are not checked (no false alarms)
+export function enhReq(tx) {
+  const s = String(tx || '').split(/\n/)[0]; const m = s.match(/^(.+?)\s+(?:models?|units?)\s+(?:with the (.+?) abilit(?:y|ies)\s+)?only(?:\s*\((?:excluding|except) (.+?)\))?\s*\./i); if (!m || m[1].length > 90) return null;
+  const alts = t => t.replace(/\b(models?|units?)\b/gi, ' ').split(/\s*(?:,|\bor\b|\/)\s*/i).map(x => norm(x)).filter(Boolean);
+  return { any: alts(m[1]), ab: m[2] ? norm(m[2]) : null, ex: m[3] ? alts(m[3]) : [] };
+}
+// can the words be split into phrases that are all in `set`?
+function covers(phrase, set) { const w = phrase.split(' '); const ok = [true]; for (let j = 1; j <= w.length; j++) { ok[j] = false; for (let i = 0; i < j; i++) if (ok[i] && set.has(w.slice(i, j).join(' '))) { ok[j] = true; break; } } return ok[w.length]; }
+export function reqOk(req, c) {
+  if (!req || !c) return true; const have = new Set(c.kws || []);
+  const any = req.any.filter(a => !KNOWN.size || covers(a, KNOWN)); // phrases we can't read are ignored
+  if (any.length && !any.some(a => covers(a, have))) return false;
+  if (req.ab && !(c.abn || []).some(n => n.includes(req.ab))) return false;
+  if (req.ex.some(a => covers(a, have))) return false;
+  return true;
+}
+export const reqText = req => !req ? '' : req.any.join(' / ') + (req.ab ? ` (${req.ab})` : '') + (req.ex.length ? ` – ${req.ex.join(', ')} nicht` : '');
+// "PLAGUE LEGIONS ALLIES: … Combined points cap — Incursion: 500 pts, Strike Force: 1000 pts … No PLAGUE LEGIONS models can be your WARLORD."
+export function allyGrants(rule) {
+  const out = []; for (const [, t] of rule || []) { const re = /([A-Z][A-Z' ]+?) ALLIES:([^]*?)(?=\n[A-Z][A-Z' ]+ ALLIES:|$)/g; let m;
+    while ((m = re.exec(String(t || '')))) { const b = m[2]; const inc = b.match(/Incursion:\s*(\d+)/i), sf = b.match(/Strike Force:\s*(\d+)/i);
+      out.push({ kw: norm(m[1]), name: titleCase(m[1]), cap: { incursion: inc ? +inc[1] : null, strike: sf ? +sf[1] : null }, noWl: /can be your WARLORD/i.test(b) && /\bNo\b/.test(b) }); } }
+  return out;
+}
 export const limitOf = (c, S) => c.isEpic ? 1 : (c.isBL || c.isDT ? S.limit * 2 : S.limit);
 export function canLead(lead, body) {
   if (!lead || !body || lead === body) return false;
@@ -228,8 +294,7 @@ export function exportText(list, fac, cat, dets) {
       if (r.u.warlord) L.push('  • Warlord');
       if (r.enh) L.push(`  • Enhancement: ${r.enh.n} (+${r.enh.pts} Points)`);
       if (r.u.lead) { const b = v.rows.find(x => x.u.uid === r.u.lead); if (b && b.c) L.push(`  • Attached to: ${b.c.name}`); }
-      const ll = loadoutLines(r.c, r.u).map(l => /^\d+× /.test(l) ? l.replace(/^(\d+)× /, '$1x ') : `1x ${l}`);
-      if (r.c && r.c.ds && r.c.ds.cm) for (const l of ll) L.push(`  • ${l}`);
+      if (r.c && r.c.ds && r.c.ds.cm) for (const l of gwLines(r.c.ds.cm, loState(r.c.ds.cm, r.u), r.u.size)) L.push(l);
       else { if (r.u.size > 1) L.push(`  • ${r.u.size}x ${r.c ? r.c.name : '?'}`); for (const l of loadoutLines(r.c, r.u)) L.push(`  • ${l}`); }
       for (const [i, n] of Object.entries(r.u.wg || {})) if (n > 0 && r.c && r.c.wg[+i]) L.push(`  • ${n}× ${r.c.wg[+i][0].replace(/^per\s+/i, '')}`);
       L.push('');
@@ -238,6 +303,13 @@ export function exportText(list, fac, cat, dets) {
   return L.filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').trim() + '\n';
 }
 
+// GW app layout: "• 9x Wych" with "◦ 9x Splinter pistol" below; a single model lists its wargear directly
+function gwLines(cm, lo, size) {
+  const picks = loPicks(cm, lo); const slots = cm.slots.filter(s => lo.c[s.id]); const single = slots.length === 1 && lo.c[slots[0].id] === 1 && size === 1; const out = [];
+  for (const s of slots) { const n = lo.c[s.id]; const ws = new Map(); for (const [w, k] of s.dw || []) ws.set(w, (ws.get(w) || 0) + n * k); for (const p of picks) if (p.s === s && p.n > 0) ws.set(p.o.n, (ws.get(p.o.n) || 0) + p.n);
+    if (!single) out.push(`  • ${n}x ${s.n}`); for (const [w, k] of ws) out.push(`${single ? '  •' : '    ◦'} ${k}x ${w}`); }
+  return out;
+}
 // ---------- composition and wargear (IRONBUILT model, ds.cm): model slots, option groups per model, caps
 // lo (saved on the unit): { c: { slotId: models }, o: { 'slotId|groupIndex': { optionId: models } } }
 const slotMax = (s, size) => s.sa && size >= s.sa && s.sm != null ? s.sm : s.max; // e.g. "up to 2 (4 if the unit has 10+ models)"

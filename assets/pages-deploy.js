@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612141102';
-import { db, DEMO } from './db.js?v=202612141102';
-import { getLang } from './i18n.js?v=202612141102';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141102';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612141102';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612141131';
+import { db, DEMO } from './db.js?v=202612141131';
+import { getLang } from './i18n.js?v=202612141131';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141131';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612141131';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -46,6 +46,9 @@ export async function deploy(el) {
   if (!P) { try { P = JSON.parse(localStorage.getItem('monolith.deploy.v1')) || fresh(); } catch { P = fresh(); } P = { ...fresh(), sv: P.sv, ...P, show: { ...fresh().show, ...(P.show || {}) } }; migrate(P); PLAN = P._plan || null; }
   S.vb = S.vb || FIT.slice(); rounds(); try { LAST = JSON.stringify(P); } catch {} UNDO = [];
   draw();
+  // "deploy in the planner" from the list builder: that list goes to my side
+  let lbId = null; try { lbId = sessionStorage.getItem('monolith.deploy.lb'); sessionStorage.removeItem('monolith.deploy.lb'); } catch (_) {}
+  if (lbId) { try { const row = await db.get('lb_lists', { id: +lbId }); if (row) { if ((P.units || []).some(u => u.side === 'a') && !(await confirmBox(L(`„${row.name}“ zusätzlich zu den Einheiten auf deiner Seite laden?`, `Load “${row.name}” in addition to the units on your side?`)))) return; await loadLb(row, 'a'); } } catch (e) { toast(e.message, true); } }
 }
 const head = () => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${esc(L('Deployment-Planer', 'Deployment planner'))}</p>`;
 // fixed phases: 0 = deployment, 1 = scout moves, 2–6 = battle rounds 1–5; whatever is moved is stored in the phase that is selected
@@ -664,6 +667,14 @@ async function ecMap() {
     ${ECM.key ? `<details><summary class="small">${esc(L('Legende', 'Key'))}</summary><img src="${esc(ECM.key)}" alt="" class="dp-ecimg"></details>` : ''}
     <p class="mute small">${esc(L('Bild: IRONBUILT community datasets', 'Picture: IRONBUILT community datasets'))} (<a href="https://github.com/IRONBUILT-LLC/ironbuilt-data" target="_blank" rel="noopener">CC BY-SA 4.0</a>) · © Games Workshop</p>`, { submit: L('Schließen', 'Close'), single: true, wide: true });
 }
+// a list of the list builder: every unit into the tray of that side
+async function loadLb(row, side) {
+  if (!row) return; const f = await factionDoc(row.faction); if (!f) return toast(L('Fraktion nicht gefunden.', 'Faction not found.'), true);
+  const by = new Map(f.doc.ds.map(d => [d.i, d])); const byN = new Map(f.doc.ds.map(d => [nk(d.n), d])); let n = 0, miss = 0;
+  for (const u of (row.data && row.data.units) || []) { const ds = by.get(u.key) || byN.get(nk(String(u.key).replace(/-/g, ' '))); if (!ds) { miss++; continue; } P.units.push(unitFrom(ds, u.size, side, f.fac.name)); n++; }
+  const fd = row.data && row.data.fd; if (DISP.includes(fd)) { if (side === 'a') P.me = fd; else P.opp = fd; rounds(); }
+  keep(); toast(L(`${row.name}: ${n} Einheiten geladen${miss ? `, ${miss} nicht gefunden` : ''}.`, `${row.name}: ${n} units loaded${miss ? `, ${miss} not found` : ''}.`)); return draw();
+}
 async function importList(side) {
   const ix = await json('assets/data/kdc/index.json'); const facs = kdcFactions(ix);
   let lists = [], saved = []; if (!DEMO) { try { lists = await db.list('lb_lists', ['updated_at', 'desc']); } catch (_) {}
@@ -709,10 +720,7 @@ async function importList(side) {
     const other = side === 'a' ? 'b' : 'a'; const n1 = load(sd, side), n2 = v.both ? load(sd === 'a' ? 'b' : 'a', other) : 0; S.sel = null;
     keep(); draw(); return toast(n2 ? L(`${n1} + ${n2} Einheiten geladen (beide Armeen).`, `${n1} + ${n2} units loaded (both armies).`) : L(`${n1} Einheiten geladen.`, `${n1} units loaded.`)); }
   if (v.id && !String(v.txt || '').trim()) { // list builder
-    const row = lists.find(l => +l.id === +v.id); const f = await factionDoc(row.faction); if (!f) return toast(L('Fraktion nicht gefunden.', 'Faction not found.'), true);
-    const by = new Map(f.doc.ds.map(d => [d.i, d])); let n = 0;
-    for (const u of (row.data && row.data.units) || []) { const ds = by.get(u.key); if (!ds) continue; P.units.push(unitFrom(ds, u.size, side, f.fac.name)); n++; }
-    keep(); toast(L(`${n} Einheiten geladen.`, `${n} units loaded.`)); return draw();
+    return loadLb(lists.find(l => +l.id === +v.id), side);
   }
   const res = parseAny(v.txt); if (!res || !res.units.length) return toast(L('In der Liste wurden keine Einheiten erkannt.', 'No units found in the list.'), true);
   if (v.keep && !DEMO) { const nm = String(v.kname || '').trim() || String(v.txt).split('\n').map(x => x.trim()).find(Boolean).replace(/\s*\([^)]*\)\s*$/, '').slice(0, 120) || L('Liste', 'List');

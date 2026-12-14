@@ -1,13 +1,13 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612141102';
-import { t, getLang } from './i18n.js?v=202612141102';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612141102';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612141102';
-import { loadList, parts as lvParts, myLists } from './lb-view.js?v=202612141102';
-import qrcode from './qr.js?v=202612141102';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612141102';
+import { db, DEMO } from './db.js?v=202612141131';
+import { t, getLang } from './i18n.js?v=202612141131';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612141131';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612141131';
+import { loadList, parts as lvParts, myLists } from './lb-view.js?v=202612141131';
+import qrcode from './qr.js?v=202612141131';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612141131';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -190,7 +190,7 @@ async function finishGame() {
   let hid = null;
   try {
     if (v.hist && state.session) {
-      const row = await db.insert('personal_games', { played_on: today, army: a.army, opp_army: b.army, my_score: total(a), opp_score: total(b), kind, event: meta.title || null, opp_name: b.name && b.name !== L('Gegner', 'Opponent') ? b.name : null, notes, mission_game_id: M.gid || null, meta: { ...meta, ...(v.log && toLog ? { in_team_log: true } : {}) }, ...(DEMO ? { user_id: 'demo-user' } : {}) });
+      const row = await db.insert('personal_games', { played_on: today, army: a.army, opp_army: b.army, my_score: total(a), opp_score: total(b), kind, event: meta.title || null, opp_name: b.name && b.name !== L('Gegner', 'Opponent') ? b.name : null, notes, mission_game_id: M.gid || null, meta: { ...meta, ...(v.log && toLog ? { in_team_log: true } : {}), ...(a.lst && a.lst.id ? { list: { id: a.lst.id, name: a.lst.name } } : {}) }, ...(DEMO ? { user_id: 'demo-user' } : {}) });
       hid = row && row.id;
     }
     if (v.log && toLog) {
@@ -692,7 +692,7 @@ async function lvPick(k, el) {
   if (!MYL) MYL = await myLists();
   if (!MYL.length) return toast(L('In deinem Konto ist keine Liste gespeichert (List Builder).', 'No list saved in your account (list builder).'), true);
   const v = await modal(L('Armeeliste wählen', 'Choose army list'), `<label>${esc(M[k].name || k)}<select name="id">${MYL.map(r => `<option value="${r.id}">${esc(r.name)} · ${r.points} ${esc(L('Pkt', 'pts'))}</option>`).join('')}</select></label>${M[k].lst ? `<label class="lb-chk"><input type="checkbox" name="off"><span>${esc(L('Liste entfernen', 'Remove list'))}</span></label>` : ''}`, { submit: L('Übernehmen', 'Use') });
-  if (!v) return; if (v.off) M[k].lst = null; else { const r = MYL.find(x => x.id === +v.id); if (!r) return; M[k].lst = { name: r.name, faction: r.faction, data: r.data, at: r.updated_at }; }
+  if (!v) return; if (v.off) M[k].lst = null; else { const r = MYL.find(x => x.id === +v.id); if (!r) return; M[k].lst = { id: r.id, name: r.name, faction: r.faction, data: r.data, at: r.updated_at }; }
   save(); lvFill(el);
 }
 function bigClock() {
