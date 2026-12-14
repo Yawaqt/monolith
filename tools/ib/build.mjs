@@ -57,6 +57,10 @@ for (const [name, F] of Object.entries(D.factions)) {
   writeFileSync(new URL(file, OUT), JSON.stringify({ n: name, ar, u, d, e }));
   index.factions.push({ n: name, k: norm(name), file, units: units.length, dets: Object.keys(d).length });
   points.f[norm(name)] = Object.fromEntries(units.map(x => { const o = unit(x); const wg = o.opt.flatMap(g => g[1]).filter(z => z[1] > 0); return [norm(x.name), { c: o.c, ...(wg.length ? { wg } : {}), ...(o.b ? { b: o.b } : {}) }]; }));
+  // enhancement costs ("detachment|enhancement") and Detachment Points, for builders that take their datasheets from elsewhere
+  points.e = points.e || {}; points.dp = points.dp || {};
+  points.e[norm(name)] = Object.fromEntries(Object.entries(e).map(([k, v]) => [k, v.c]));
+  points.dp[norm(name)] = Object.fromEntries(Object.entries(dd).filter(([k, v]) => !k.startsWith('_') && v && v.dp != null).map(([k, v]) => [norm(k), +v.dp]));
 }
 writeFileSync(new URL('index.json', OUT), JSON.stringify(index, null, 1));
 writeFileSync(new URL('points.json', OUT), JSON.stringify(points));

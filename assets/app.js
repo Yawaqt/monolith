@@ -1,26 +1,25 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612140849';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612140849';
-import { t, setLang, getLang } from './i18n.js?v=202612140849';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612140849';
-import * as T from './pages-team.js?v=202612140849';
-import * as A from './pages-analysis.js?v=202612140849';
-import * as P from './pages-public.js?v=202612140849';
-import * as TE from './pages-teams.js?v=202612140849';
-import { FACTIONS } from './data.js?v=202612140849';
-import * as SITE from './pages-site.js?v=202612140849';
-import * as H from './pages-history.js?v=202612140849';
-import * as LG from './pages-legal.js?v=202612140849';
-import * as AP from './pages-apps.js?v=202612140849';
-import * as MS from './pages-missions.js?v=202612140849';
-import * as LB from './pages-listbuilder.js?v=202612140849';
-import * as AG from './pages-agenda.js?v=202612140849';
-import * as N from './pages-news.js?v=202612140849';
-import * as AA from './pages-appsadmin.js?v=202612140849';
-import * as NT from './notify.js?v=202612140849';
-import * as BL from './pages-bcplive.js?v=202612140849';
-import * as DP from './pages-deploy.js?v=202612140849';
-import * as LS from './pages-lists.js?v=202612140849';
+import { CONFIG } from './config.js?v=202612140855';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612140855';
+import { t, setLang, getLang } from './i18n.js?v=202612140855';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612140855';
+import * as T from './pages-team.js?v=202612140855';
+import * as A from './pages-analysis.js?v=202612140855';
+import * as P from './pages-public.js?v=202612140855';
+import * as TE from './pages-teams.js?v=202612140855';
+import { FACTIONS } from './data.js?v=202612140855';
+import * as SITE from './pages-site.js?v=202612140855';
+import * as H from './pages-history.js?v=202612140855';
+import * as LG from './pages-legal.js?v=202612140855';
+import * as AP from './pages-apps.js?v=202612140855';
+import * as MS from './pages-missions.js?v=202612140855';
+import * as LB from './pages-listbuilder.js?v=202612140855';
+import * as AG from './pages-agenda.js?v=202612140855';
+import * as N from './pages-news.js?v=202612140855';
+import * as AA from './pages-appsadmin.js?v=202612140855';
+import * as NT from './notify.js?v=202612140855';
+import * as BL from './pages-bcplive.js?v=202612140855';
+import * as DP from './pages-deploy.js?v=202612140855';
 
 // Public pages (top navigation)
 // public menu: five entries; News holds the gallery, Turniere holds upcoming and past (each with tabs on the page)
@@ -53,7 +52,8 @@ const ROUTES = Object.fromEntries([
   ['agenda', { label: 'nav_agenda', min: 'agenda', fn: el => AG.agenda(el) }],
   ['listbuilder', { label: 'app_listbuilder', min: 'app:listbuilder', fn: el => LB.listbuilder(el), pub: true }],
   ['deploy', { label: 'app_deploy', min: 'app:deploy', fn: el => DP.deploy(el), pub: true }],
-  ['lists', { label: 'app_lists', min: 'app:lists', fn: el => LS.lists(el), pub: true }],
+  // the former members' MFM list builder (#/lists) was removed: the admin list builder has the current points (IRONBUILT)
+  ['lists', { label: 'app_lists', min: 'team', fn: () => { location.replace('#/apps'); }, pub: true }],
 ]);
 // Navigation hubs: related pages share one menu entry and show tabs at the top
 // four main areas (plus administration for those with rights); related pages share one entry and show tabs at the top

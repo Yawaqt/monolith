@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612140849';
-import { db, DEMO } from './db.js?v=202612140849';
-import { getLang } from './i18n.js?v=202612140849';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140849';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612140849';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612140855';
+import { db, DEMO } from './db.js?v=202612140855';
+import { getLang } from './i18n.js?v=202612140855';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140855';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612140855';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -654,11 +654,10 @@ async function findElsewhere(names, fac, facs) {
 // load an army: file (NewRecruit JSON / text), pasted text from the GW app or NewRecruit, or a list from our list builder
 async function importList(side) {
   const ix = await json('assets/data/kdc/index.json'); const facs = kdcFactions(ix);
-  let lists = [], saved = [], mfm = []; if (!DEMO) { try { lists = await db.list('lb_lists', ['updated_at', 'desc']); } catch (_) {}
-    try { saved = await db.list('dp_lists', ['updated_at', 'desc']); } catch (_) {}
-    try { mfm = await (await import('./pages-lists.js' + new URL(import.meta.url).search)).myListTexts(); } catch (_) {} }
-  // saved army lists (pasted text, mine and shared in the team) and my lists from "Listen (MFM)" – both go in as text
-  const pick = [...saved.map(r => ({ v: 's' + r.id, t: `${r.name}${mine(r) ? '' : ' · ' + (r.owner_name || '')}`, txt: r.txt, fac: r.fac, r })), ...mfm.map(r => ({ v: 'm' + r.id, t: `${r.name} · Listen (MFM)`, txt: r.txt, fac: '' }))];
+  let lists = [], saved = []; if (!DEMO) { try { lists = await db.list('lb_lists', ['updated_at', 'desc']); } catch (_) {}
+    try { saved = await db.list('dp_lists', ['updated_at', 'desc']); } catch (_) {} }
+  // saved army lists (pasted text, mine and shared in the team), loaded as text
+  const pick = [...saved.map(r => ({ v: 's' + r.id, t: `${r.name}${mine(r) ? '' : ' · ' + (r.owner_name || '')}`, txt: r.txt, fac: r.fac, r }))];
   if (PLANS === null) await loadPlans();
   // armies from saved deployments: my own and those shared in the team (each plan has two sides)
   const armies = (PLANS || []).filter(r => (mine(r) || r.shared) && r.data && (r.data.units || []).length).flatMap(r => ['a', 'b'].filter(sd => r.data.units.some(u => u.side === sd)).map(sd => ({ v: `${r.id}:${sd}`,
