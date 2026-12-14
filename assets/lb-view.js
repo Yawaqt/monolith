@@ -2,10 +2,10 @@
 // detachment rules, enhancements, and at the very end all stratagems of the chosen detachments. Used by the list
 // builder's PDF export (phone-sized pages, printed with the browser) and by the mission tracker during a game.
 // Data: the list builder's IRONBUILT documents (assets/data/ib/lb, CC BY-SA 4.0).
-import { db } from './db.js?v=202612141023';
-import { getLang } from './i18n.js?v=202612141023';
-import { esc } from './core.js?v=202612141023';
-import { SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612141023';
+import { db } from './db.js?v=202612141032';
+import { getLang } from './i18n.js?v=202612141032';
+import { esc } from './core.js?v=202612141032';
+import { weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612141032';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -28,22 +28,35 @@ const para = t => esc(t || '').replace(/\n/g, '<br>');
 function stats(ds) {
   return `<table class="lv-st"><thead><tr><th></th><th>M</th><th>T</th><th>SV</th><th>W</th><th>LD</th><th>OC</th></tr></thead><tbody>${ds.m.map(x => `<tr><td>${esc(x[0])}${x[4] && x[4] !== '-' ? ` <small>${esc(x[4])}++</small>` : ''}</td><td>${esc(x[1])}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td><td>${esc(x[5])}</td><td>${esc(x[6])}</td><td>${esc(x[7])}</td></tr>`).join('')}</tbody></table>`;
 }
-function weapons(ds, kind) {
-  const ws = ds.w.filter(w => (w[2] === 'Melee') === (kind === 'M')); if (!ws.length) return '';
-  return `<table class="lv-w"><thead><tr><th>${esc(kind === 'M' ? L('Nahkampf', 'Melee') : L('Fernkampf', 'Ranged'))}</th>${kind === 'M' ? '' : '<th>R</th>'}<th>A</th><th>${kind === 'M' ? 'WS' : 'BS'}</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${ws.map(w => `<tr><td>${esc(w[0])}${w[8] ? `<small>${esc(w[8])}</small>` : ''}</td>${kind === 'M' ? '' : `<td>${esc(w[1])}</td>`}<td>${esc(w[3])}</td><td>${esc(w[4])}</td><td>${esc(w[5])}</td><td>${esc(w[6])}</td><td>${esc(w[7])}</td></tr>`).join('')}</tbody></table>`;
+// weapon rows of one or more units (unit + attached characters) with how many models carry each; weapons nobody carries are left out
+const wkey = n => String(n || '').toLowerCase().replace(/^[➤>\s]+/, '').trim();
+function weaponRows(members) {
+  const rows = []; // { w, n, who }
+  for (const { ds, u, name } of members) { const cnt = weaponCounts(ds, u); const ck = cnt ? new Map([...cnt].map(([k, v]) => [wkey(k), v])) : null;
+    for (const w of ds.w) { const n = ck ? (ck.get(wkey(w[0])) || 0) : null; if (ck && !n) continue; rows.push({ w, n, who: members.length > 1 ? name : '' }); } }
+  return rows;
 }
-function unitBlock(r, rows) {
-  const { u, c } = r; if (!c || !c.ds) return `<section class="lv-u"><h3>${esc(c ? c.name : '?')}</h3></section>`;
-  const ds = c.ds; const lo = loadoutLines(c, u); const att = u.lead ? rows.find(x => x.u.uid === u.lead) : null; const guests = rows.filter(x => x.u.lead === u.uid);
-  const core = ds.ab.filter(a => a[1] === 'Core').map(a => a[0]); const ab = ds.ab.filter(a => a[1] !== 'Core');
-  return `<section class="lv-u" data-g="${esc(c.group)}"><header><h3>${esc(c.name)}</h3><span class="lv-p">${r.pts}</span></header>
-    <p class="lv-meta">${u.size > 1 ? `${u.size} ${esc(L('Modelle', 'models'))} · ` : ''}${u.warlord ? '<b>Warlord</b> · ' : ''}${att && att.c ? `${esc(L('angeschlossen an', 'attached to'))} ${esc(att.c.name)} · ` : ''}${guests.length ? `${esc(L('mit', 'with'))} ${guests.map(g => esc(g.c ? g.c.name : '?')).join(', ')} · ` : ''}${esc(GROUP_DE[c.group] || '')}</p>
-    ${stats(ds)}${weapons(ds, 'R')}${weapons(ds, 'M')}
-    ${lo.length || ds.lo ? `<p class="lv-lo"><b>${esc(L('Ausrüstung', 'Wargear'))}:</b> ${esc(lo.length ? lo.join(', ') : ds.lo)}</p>` : ''}
-    ${r.enh ? `<div class="lv-enh"><b>Enhancement: ${esc(r.enh.n)}</b>${r.enh.tx ? `<p>${para(r.enh.tx)}</p>` : ''}</div>` : ''}
-    ${core.length ? `<p class="lv-core"><b>Core:</b> ${esc(core.join(', '))}</p>` : ''}
-    ${ab.map(a => `<p class="lv-ab"><b>${esc(a[0])}</b>${a[2] ? ' – ' + para(a[2]) : ''}</p>`).join('')}
-    ${ds.kw.length ? `<p class="lv-kw">${esc(ds.kw.join(', '))}</p>` : ''}</section>`;
+function weapons(rows, kind) {
+  const ws = rows.filter(r => (r.w[2] === 'Melee') === (kind === 'M')); if (!ws.length) return '';
+  return `<table class="lv-w"><thead><tr><th>${esc(kind === 'M' ? L('Nahkampf', 'Melee') : L('Fernkampf', 'Ranged'))}</th>${kind === 'M' ? '' : '<th>R</th>'}<th>A</th><th>${kind === 'M' ? 'WS' : 'BS'}</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${ws.map(({ w, n, who }) => `<tr><td>${n ? `<b class="lv-n">${n}×</b> ` : ''}${esc(String(w[0]).replace(/^➤\s*/, ''))}${who ? ` <em class="lv-who">${esc(who)}</em>` : ''}${w[8] ? `<small>${esc(w[8])}</small>` : ''}</td>${kind === 'M' ? '' : `<td>${esc(w[1])}</td>`}<td>${esc(w[3])}</td><td>${esc(w[4])}</td><td>${esc(w[5])}</td><td>${esc(w[6])}</td><td>${esc(w[7])}</td></tr>`).join('')}</tbody></table>`;
+}
+function unitBlock(r, rows) { return teamCard([r], rows); }
+// one card for a unit and the characters attached to it: one stats table, one weapons table (with counts), all rules
+function teamCard(rs, rows) {
+  const ok = rs.filter(r => r.c && r.c.ds); if (!ok.length) return `<section class="lv-u"><h3>${esc(rs.map(r => r.c ? r.c.name : '?').join(' + '))}</h3></section>`;
+  const main = ok[0]; const pts = rs.reduce((a, r) => a + r.pts, 0); const name = rs.map(r => r.c ? r.c.name : '?').join(' + ');
+  const members = ok.map(r => ({ ds: r.c.ds, u: r.u, name: r.c.name })); const wr = weaponRows(members);
+  const st = `<table class="lv-st"><thead><tr><th></th><th>M</th><th>T</th><th>SV</th><th>W</th><th>LD</th><th>OC</th></tr></thead><tbody>${ok.flatMap(r => r.c.ds.m.map(x => `<tr><td>${esc(x[0])}${x[4] && x[4] !== '-' ? ` <small>${esc(x[4])}++</small>` : ''}</td><td>${esc(x[1])}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td><td>${esc(x[5])}</td><td>${esc(x[6])}</td><td>${esc(x[7])}</td></tr>`)).join('')}</tbody></table>`;
+  const meta = [main.u.size > 1 ? `${main.u.size} ${L('Modelle', 'models')}` : '', ...ok.filter(r => r.u.warlord).map(r => `Warlord: ${r.c.name}`), GROUP_DE[main.c.group] || ''].filter(Boolean).join(' · ');
+  const rules = ok.map(r => { const ds = r.c.ds; const lo = loadoutLines(r.c, r.u); const core = ds.ab.filter(a => a[1] === 'Core').map(a => a[0]); const ab = ds.ab.filter(a => a[1] !== 'Core');
+    return `${ok.length > 1 ? `<h4 class="lv-sub">${esc(r.c.name)}${r.pts ? ` <span>${r.pts}</span>` : ''}</h4>` : ''}
+      ${lo.length || ds.lo ? `<p class="lv-lo"><b>${esc(L('Ausrüstung', 'Wargear'))}:</b> ${esc(lo.length ? lo.join(', ') : ds.lo)}</p>` : ''}
+      ${r.enh ? `<div class="lv-enh"><b>Enhancement: ${esc(r.enh.n)}</b>${r.enh.tx ? `<p>${para(r.enh.tx)}</p>` : ''}</div>` : ''}
+      ${core.length ? `<p class="lv-core"><b>Core:</b> ${esc(core.join(', '))}</p>` : ''}
+      ${ab.map(a => `<p class="lv-ab"><b>${esc(a[0])}</b>${a[2] ? ' – ' + para(a[2]) : ''}</p>`).join('')}`; }).join('');
+  return `<section class="lv-u${ok.length > 1 ? ' lv-team' : ''}" data-g="${esc(main.c.group)}"><header><h3>${esc(name)}</h3><span class="lv-p">${pts}</span></header>
+    <p class="lv-meta">${esc(meta)}</p>${st}${weapons(wr, 'R')}${weapons(wr, 'M')}${rules}
+    <p class="lv-kw">${esc([...new Set(ok.flatMap(r => r.c.ds.kw))].join(', '))}</p></section>`;
 }
 function rulesHtml(ctx) {
   const { list, dets, rules } = ctx; const chosen = dets.filter(d => (list.dets || []).includes(d.n));
@@ -61,16 +74,12 @@ function teams(rows) {
   const att = r => r.u.lead && rows.some(x => x.u.uid === r.u.lead);
   return rows.filter(r => !att(r)).map(r => ({ r, guests: rows.filter(x => x.u.lead === r.u.uid) }));
 }
-function teamBlock(t, rows) {
-  if (!t.guests.length) return unitBlock(t.r, rows);
-  const pts = t.r.pts + t.guests.reduce((a, g) => a + g.pts, 0);
-  return `<div class="lv-team"><p class="lv-team-h"><b>${esc([t.r, ...t.guests].map(x => x.c ? x.c.name : '?').join(' + '))}</b><span>${pts}</span></p>${unitBlock(t.r, rows)}${t.guests.map(g => unitBlock(g, rows)).join('')}</div>`;
-}
+function teamBlock(t, rows) { return teamCard([t.r, ...t.guests], rows); }
 // pieces for the mission tracker's side panels
 export function parts(ctx) {
   const rows = ctx.v.rows; const S = SIZES[ctx.list.size] || SIZES.strike;
   return { title: ctx.list.name, sub: `${ctx.fac.name} · ${S.label} · ${ctx.v.pts} ${L('Pkt', 'pts')}`,
-    units: teams(rows).map(t => { const all = [t.r, ...t.guests]; return { uid: t.r.u.uid, name: all.map(x => x.c ? x.c.name : '?').join(' + '), pts: all.reduce((a, x) => a + x.pts, 0), size: t.r.u.size, enh: all.map(x => x.enh ? x.enh.n : '').filter(Boolean).join(', '), group: t.r.c ? t.r.c.group : 'Other', warlord: all.some(x => x.u.warlord), html: all.map(x => unitBlock(x, rows)).join('') }; }),
+    units: teams(rows).map(t => { const all = [t.r, ...t.guests]; return { uid: t.r.u.uid, name: all.map(x => x.c ? x.c.name : '?').join(' + '), pts: all.reduce((a, x) => a + x.pts, 0), size: t.r.u.size, enh: all.map(x => x.enh ? x.enh.n : '').filter(Boolean).join(', '), group: t.r.c ? t.r.c.group : 'Other', warlord: all.some(x => x.u.warlord), html: teamCard(all, rows) }; }),
     rules: rulesHtml(ctx), strats: stratsHtml(ctx) };
 }
 // the whole document; opts.nav adds a jump bar (units / rules / stratagems)

@@ -99,9 +99,9 @@ const num = v => v == null || v === '' ? null : +v;
 function compModel(u) {
   const slots = [], tot = [], caps = [];
   const capOf = c => ({ n: c.name || '', ids: c.ids || [], keys: [...(c.optKeys || []), ...(c.weapKeys || [])].map(norm), per: num(c.per), pm: num(c.perMax), max: num(c.max), sa: num(c.scaleAt ?? c.unitScaleAt), sm: num(c.scaleMax ?? c.unitScaleMax) });
-  const slot = (m, g) => ({ id: m.id || slug(m.name), n: m.name, min: num(m.min) ?? 1, max: num(m.max) ?? num(m.min) ?? 1, g, ...(m.unitScaleAt ?? m.scaleAt ? { sa: num(m.unitScaleAt ?? m.scaleAt), sm: num(m.unitScaleMax ?? m.scaleMax) } : {}),
+  const slot = (m, g) => ({ id: m.id || slug(m.name), n: m.name, dw: (m.default || []).map(w => [w.name, w.__count || 1]), min: num(m.min) ?? 1, max: num(m.max) ?? num(m.min) ?? 1, g, ...(m.unitScaleAt ?? m.scaleAt ? { sa: num(m.unitScaleAt ?? m.scaleAt), sm: num(m.unitScaleMax ?? m.scaleMax) } : {}),
     grp: (m.groups || []).map(gr => ({ n: gr.label || gr.name || '', min: num(gr.min) ?? 0, max: num(gr.max), def: gr.default || null, tg: !!gr.toggle, per: num(gr.per), pm: num(gr.perMax), um: num(gr.unitMax), sa: num(gr.scaleAt ?? gr.unitScaleAt), sm: num(gr.scaleMax ?? gr.unitScaleMax),
-      o: (gr.options || []).map(o => ({ id: o.id || slug(o.name), n: o.name, p: o.pts || 0, max: num(o.max), um: num(o.unitMax), per: num(o.per), pm: num(o.perMax), ...(o.requiresOption ? { req: o.requiresOption } : {}) })) })) });
+      o: (gr.options || []).map(o => ({ id: o.id || slug(o.name), n: o.name, p: o.pts || 0, w: (o.weapons || []).map(w => w.name), max: num(o.max), um: num(o.unitMax), per: num(o.per), pm: num(o.perMax), ...(o.requiresOption ? { req: o.requiresOption } : {}) })) })) });
   for (const m of u.models || []) {
     if (m && m.isGroup && Array.isArray(m.models)) { const gi = tot.length; tot.push({ n: m.name, min: num(m.min) ?? 0, max: num(m.max) ?? 99 }); for (const x of flat(m.models)) slots.push(slot(x, gi)); (m.capGroups || []).forEach(c => caps.push(capOf(c))); }
     else if (m) { slots.push(slot(m, -1)); (m.capGroups || []).forEach(c => caps.push(capOf(c))); }

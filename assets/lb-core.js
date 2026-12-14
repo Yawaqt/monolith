@@ -240,7 +240,8 @@ export function exportText(list, fac, cat, dets) {
 // lo (saved on the unit): { c: { slotId: models }, o: { 'slotId|groupIndex': { optionId: models } } }
 const slotMax = (s, size) => s.sa && size >= s.sa && s.sm != null ? s.sm : s.max; // e.g. "up to 2 (4 if the unit has 10+ models)"
 const slotMin = (cm, s) => s.g >= 0 && cm.tot[s.g] && cm.tot[s.g].min === 0 ? 0 : s.min;
-const isPick = gr => !!gr.def && gr.min >= 1 && (gr.max == null || gr.max === 1); // every model has exactly one of these (default unless replaced)
+const isPick = gr => gr.min >= 1 && (gr.max == null || gr.max === 1) && gr.o.length > 0;
+export const defOf = gr => gr.def || (gr.o[0] && gr.o[0].id); // without a stated default the first option is what the model has // every model has exactly one of these (default unless replaced)
 export function loDefault(cm, size) {
   const c = {}; for (const s of cm.slots) c[s.id] = slotMin(cm, s);
   const sumG = gi => cm.slots.filter(s => s.g === gi).reduce((a, s) => a + c[s.id], 0);
@@ -260,8 +261,8 @@ export const loSize = (cm, lo) => cm.slots.reduce((a, s) => a + (lo.c[s.id] || 0
 export function loPicks(cm, lo) {
   const out = []; // { s, gi, gr, o, n, def }
   cm.slots.forEach(s => s.grp.forEach((gr, gi) => { const sel = lo.o[s.id + '|' + gi] || {}; const n0 = lo.c[s.id] || 0;
-    const other = gr.o.filter(o => o.id !== gr.def).reduce((a, o) => a + (sel[o.id] || 0), 0);
-    for (const o of gr.o) { const isDef = isPick(gr) && o.id === gr.def; const n = isDef ? Math.max(0, n0 - other) : (sel[o.id] || 0); out.push({ s, gi, gr, o, n, def: isDef }); } }));
+    const other = gr.o.filter(o => o.id !== defOf(gr)).reduce((a, o) => a + (sel[o.id] || 0), 0);
+    for (const o of gr.o) { const isDef = isPick(gr) && o.id === defOf(gr); const n = isDef ? Math.max(0, n0 - other) : (sel[o.id] || 0); out.push({ s, gi, gr, o, n, def: isDef }); } }));
   return out;
 }
 const lim = (x, size) => x == null ? Infinity : x;
@@ -296,7 +297,7 @@ export function loSlot(cm, lo, sid, d) {
 }
 export function loOpt(cm, lo, sid, gi, oid, d) {
   const s = cm.slots.find(x => x.id === sid); const gr = s && s.grp[gi]; if (!gr) return lo; const key = sid + '|' + gi; const sel = lo.o[key] = lo.o[key] || {};
-  if (isPick(gr) && (lo.c[sid] || 0) === 1 && d === 'set') { for (const k of Object.keys(sel)) delete sel[k]; if (oid !== gr.def) sel[oid] = 1; return lo; }
+  if (isPick(gr) && (lo.c[sid] || 0) === 1 && d === 'set') { for (const k of Object.keys(sel)) delete sel[k]; if (oid !== defOf(gr)) sel[oid] = 1; return lo; }
   sel[oid] = Math.max(0, (sel[oid] || 0) + d); if (!sel[oid]) delete sel[oid]; return lo;
 }
 export function loLines(cm, lo) {
@@ -304,5 +305,13 @@ export function loLines(cm, lo) {
   for (const s of cm.slots) { const n = lo.c[s.id] || 0; if (!n) continue;
     const ch = picks.filter(p => p.s === s && p.n > 0 && (!p.def || n === 1)).map(p => `${n > 1 ? p.n + '× ' : ''}${p.o.n}`);
     out.push(`${n > 1 ? n + '× ' : ''}${s.n}${ch.length ? ': ' + ch.join(', ') : ''}`); }
+  return out;
+}
+
+// how many of each weapon the unit carries (by the chosen composition and wargear); null without composition data
+export function weaponCounts(ds, u) {
+  if (!ds || !ds.cm) return null; const cm = ds.cm; const lo = loState(cm, u); const out = new Map(); const add = (n, k) => { if (k > 0) out.set(n, (out.get(n) || 0) + k); };
+  for (const s of cm.slots) { const n = lo.c[s.id] || 0; for (const [w, k] of s.dw || []) add(w, n * k); }
+  for (const p of loPicks(cm, lo)) for (const w of p.o.w || []) add(w, p.n);
   return out;
 }

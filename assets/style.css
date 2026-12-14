@@ -1204,3 +1204,5 @@ label.dp-chk{flex-direction:row!important;align-items:center;gap:8px;margin:3px 
 @media print{.lv-team{break-inside:auto}.lv-gh,.lv-team-h{break-after:avoid}.lv-u{break-inside:auto}.lv-u>header,.lv-u table{break-inside:avoid}}
 .lb-u.guest{margin-left:26px;position:relative;overflow:visible}.lb-u.guest::before{content:'';position:absolute;left:-16px;top:-8px;height:32px;width:12px;border-left:2px solid var(--line2);border-bottom:2px solid var(--line2);border-bottom-left-radius:8px}
 .lb-b.at{background:var(--green-bg);color:var(--green-ink)}.lb-b.gu{background:var(--ink);color:#fff}
+.lv-n{font-family:Archivo,Inter,sans-serif;color:var(--ink)}.lv-who{font-style:normal;font-size:10.5px;color:var(--mute)}
+.lv-u.lv-team{border-width:1px 1px 1px 4px;border-style:solid;padding:10px 12px}.lv-sub{font-size:13px;margin:10px 0 2px;padding-top:6px;border-top:1px dashed var(--line2);display:flex;justify-content:space-between}.lv-sub span{color:var(--mute);font-weight:600}

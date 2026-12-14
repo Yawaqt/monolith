@@ -2,11 +2,11 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612141023';
-import { db, DEMO } from './db.js?v=202612141023';
-import { getLang } from './i18n.js?v=202612141023';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141023';
-import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141023';
+import { loadList, listHtml } from './lb-view.js?v=202612141032';
+import { db, DEMO } from './db.js?v=202612141032';
+import { getLang } from './i18n.js?v=202612141032';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141032';
+import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141032';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -189,7 +189,7 @@ function loEditor(c, u) {
     if (!multi && (!n || !s.grp.some(gr => gr.o.length > 1 || gr.o.some(o => o.p) || gr.tg))) return ''; // nothing to choose
     const head = `<div class="lb-lo-s"><span><b>${esc(s.n)}</b></span>${multi ? st(`${u.uid}|s|${s.id}`, n, can(t => loSlot(cm, t, s.id, 1)), can(t => loSlot(cm, t, s.id, -1))) : `<small class="mute">${n}×</small>`}</div>`;
     const groups = n ? s.grp.map((gr, gi) => { const ps = picks.filter(p => p.s === s && p.gi === gi); if (gr.o.length < 2 && !gr.o.some(o => o.p) && !gr.tg) return '';
-      if (gr.def && gr.min >= 1 && (gr.max == null || gr.max === 1) && n === 1) { const cur = (ps.find(p => p.n > 0) || {}).o; return `<label class="lb-lo-g"><span>${esc(gr.n)}</span><select data-lop="${u.uid}|${s.id}|${gi}">${gr.o.map(o => `<option value="${esc(o.id)}"${cur && cur.id === o.id ? ' selected' : ''}>${esc(o.n)}${o.p ? ` (+${o.p})` : ''}</option>`).join('')}</select></label>`; }
+      if (gr.min >= 1 && (gr.max == null || gr.max === 1) && n === 1) { const cur = (ps.find(p => p.n > 0) || {}).o; return `<label class="lb-lo-g"><span>${esc(gr.n)}</span><select data-lop="${u.uid}|${s.id}|${gi}">${gr.o.map(o => `<option value="${esc(o.id)}"${cur && cur.id === o.id ? ' selected' : ''}>${esc(o.n)}${o.p ? ` (+${o.p})` : ''}</option>`).join('')}</select></label>`; }
       return `<div class="lb-lo-g"><span>${esc(gr.n)}</span>${ps.map(p => p.def ? `<div class="lb-lo-o def"><span>${esc(p.o.n)}</span><small class="mute">${p.n}×</small></div>` : `<div class="lb-lo-o"><span>${esc(p.o.n)}${p.o.p ? ` <small>+${p.o.p}</small>` : ''}</span>${st(`${u.uid}|o|${s.id}|${gi}|${p.o.id}`, p.n, can(t => loOpt(cm, t, s.id, gi, p.o.id, 1)), p.n > 0)}</div>`).join('')}</div>`; }).join('') : '';
     return `<div class="lb-lo-slot">${head}${groups}</div>`; }).join('');
   if (!rows.trim() && !now.length) return '';
