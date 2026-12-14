@@ -2,10 +2,10 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { db, DEMO } from './db.js?v=202612140938';
-import { getLang } from './i18n.js?v=202612140938';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140938';
-import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140938';
+import { db, DEMO } from './db.js?v=202612140939';
+import { getLang } from './i18n.js?v=202612140939';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140939';
+import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140939';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();

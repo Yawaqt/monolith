@@ -1144,3 +1144,4 @@ label.dp-chk{flex-direction:row!important;align-items:center;gap:8px;margin:3px 
 .lb-pi[data-g="Epic Hero"]::before{background:#c8961e}.lb-pi[data-g="Character"]::before{background:var(--green)}.lb-pi[data-g="Battleline"]::before{background:#3a6fd8}.lb-pi[data-g="Dedicated Transport"]::before{background:#8a8f94}.lb-pi[data-g="Other"]::before{background:var(--ink)}
 .lb-pi:hover:not(:disabled) .lb-pi-add{background:var(--green)}
 .lb-pick{top:calc(var(--hdr,64px) + 150px);max-height:calc(100vh - var(--hdr,64px) - 170px)}
+.lb-dets[hidden]{display:none}

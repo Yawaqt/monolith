@@ -1,25 +1,25 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612140938';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612140938';
-import { t, setLang, getLang } from './i18n.js?v=202612140938';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612140938';
-import * as T from './pages-team.js?v=202612140938';
-import * as A from './pages-analysis.js?v=202612140938';
-import * as P from './pages-public.js?v=202612140938';
-import * as TE from './pages-teams.js?v=202612140938';
-import { FACTIONS } from './data.js?v=202612140938';
-import * as SITE from './pages-site.js?v=202612140938';
-import * as H from './pages-history.js?v=202612140938';
-import * as LG from './pages-legal.js?v=202612140938';
-import * as AP from './pages-apps.js?v=202612140938';
-import * as MS from './pages-missions.js?v=202612140938';
-import * as LB from './pages-listbuilder.js?v=202612140938';
-import * as AG from './pages-agenda.js?v=202612140938';
-import * as N from './pages-news.js?v=202612140938';
-import * as AA from './pages-appsadmin.js?v=202612140938';
-import * as NT from './notify.js?v=202612140938';
-import * as BL from './pages-bcplive.js?v=202612140938';
-import * as DP from './pages-deploy.js?v=202612140938';
+import { CONFIG } from './config.js?v=202612140939';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612140939';
+import { t, setLang, getLang } from './i18n.js?v=202612140939';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612140939';
+import * as T from './pages-team.js?v=202612140939';
+import * as A from './pages-analysis.js?v=202612140939';
+import * as P from './pages-public.js?v=202612140939';
+import * as TE from './pages-teams.js?v=202612140939';
+import { FACTIONS } from './data.js?v=202612140939';
+import * as SITE from './pages-site.js?v=202612140939';
+import * as H from './pages-history.js?v=202612140939';
+import * as LG from './pages-legal.js?v=202612140939';
+import * as AP from './pages-apps.js?v=202612140939';
+import * as MS from './pages-missions.js?v=202612140939';
+import * as LB from './pages-listbuilder.js?v=202612140939';
+import * as AG from './pages-agenda.js?v=202612140939';
+import * as N from './pages-news.js?v=202612140939';
+import * as AA from './pages-appsadmin.js?v=202612140939';
+import * as NT from './notify.js?v=202612140939';
+import * as BL from './pages-bcplive.js?v=202612140939';
+import * as DP from './pages-deploy.js?v=202612140939';
 
 // Public pages (top navigation)
 // public menu: five entries; News holds the gallery, Turniere holds upcoming and past (each with tabs on the page)
