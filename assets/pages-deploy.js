@@ -1,11 +1,11 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612140857';
-import { db, DEMO } from './db.js?v=202612140857';
-import { getLang } from './i18n.js?v=202612140857';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140857';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612140857';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612140901';
+import { db, DEMO } from './db.js?v=202612140901';
+import { getLang } from './i18n.js?v=202612140901';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140901';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612140901';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -261,9 +261,10 @@ function draw() {
       <label>${esc(L('Ich', 'Me'))}<select data-me>${DISP.map(d => `<option${d === P.me ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label>
       <label>${esc(L('Gegner', 'Opponent'))}<select data-opp>${DISP.map(d => `<option${d === P.opp ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label>
       <div class="seg dp-lay" role="group" aria-label="Layout">${[1, 2, 3].map(v => `<button type="button" data-v="${v}" aria-pressed="${P.v === v}">${'ABC'[v - 1]}</button>`).join('')}</div>
+      <button type="button" class="btn ghost sm" data-ecmap title="${esc(L('Das Layout aus dem Event Companion 1.4 als Bild', 'The layout from the Event Companion 1.4 as a picture'))}">${esc(L('Original (EC 1.4)', 'Original (EC 1.4)'))}</button>
       <button type="button" class="btn ghost sm" data-flip title="${esc(L('Aufstellungszonen tauschen', 'Swap deployment zones'))}">⇅ ${esc(L('Zone tauschen', 'Swap zones'))}</button>
     </div>
-    ${changedNow() ? `<p class="dp-warn small">⚠ ${esc(L('Dieses Layout wurde im Event Companion 1.4 (9. Dezember 2026) geändert. Der Planer zeigt noch die vorige Version, bis die Layout-Daten nachgezogen sind – Gelände bitte mit dem PDF vergleichen.', 'This layout was changed in the Event Companion 1.4 (9 December 2026). The planner still shows the previous version until the layout data catches up – please compare the terrain with the PDF.'))}</p>` : ''}
+    ${changedNow() ? `<p class="dp-warn small">⚠ ${esc(L('Dieses Layout wurde im Event Companion 1.4 (9. Dezember 2026) geändert. Der Planer zeigt noch die vorige Version, bis die Layout-Daten nachgezogen sind – Gelände bitte mit dem PDF vergleichen.', 'This layout was changed in the Event Companion 1.4 (9 December 2026). The planner still shows the previous version until the layout data catches up – please compare the terrain with the PDF.'))} <button type="button" class="linkbtn" data-ecmap>${esc(L('Original-Layout ansehen', 'View the original layout'))}</button></p>` : ''}
     <p class="mute small dp-info">${lay ? `${esc(lay.dpn)} · ${esc(L('Layout', 'Layout'))} ${'ABC'[P.v - 1]}${mu ? ` · ${esc(mu.mission.replace(/-/g, ' '))}` : ''}` : esc(L('Für dieses Matchup gibt es kein Layout.', 'No layout for this matchup.'))}</p>
     <div class="dp-grid2"><div class="dp-main">
       <div class="dp-tools" role="toolbar">
@@ -652,6 +653,17 @@ async function findElsewhere(names, fac, facs) {
   return found;
 }
 // load an army: file (NewRecruit JSON / text), pasted text from the GW app or NewRecruit, or a list from our list builder
+// the Event Companion page of the current layout (IRONBUILT community dataset, assets/data/ib/maps.json; matchups unordered)
+let ECM;
+async function ecMap() {
+  if (ECM === undefined) { try { const r = await fetch('assets/data/ib/maps.json', { cache: 'no-cache' }); ECM = r.ok ? await r.json() : null; } catch { ECM = null; } }
+  const k = [slug(P.me), slug(P.opp)].sort().join('|'), l = 'ABC'[(P.v || 1) - 1];
+  const m = ECM && ECM.maps.find(x => [slug(x.a), slug(x.b)].sort().join('|') === k && x.l === l);
+  if (!m) return toast(L('Für diese Paarung gibt es kein Bild.', 'No picture for this matchup.'), true);
+  modal(`${m.a} vs ${m.b} · Layout ${l}`, `<p class="mute small">${esc(m.mission)} · Event Companion 1.4, ${esc(L('Seite', 'page'))} ${m.page}</p><a href="${esc(m.img)}" target="_blank" rel="noopener"><img src="${esc(m.img)}" alt="Layout ${l}" class="dp-ecimg"></a>
+    ${ECM.key ? `<details><summary class="small">${esc(L('Legende', 'Key'))}</summary><img src="${esc(ECM.key)}" alt="" class="dp-ecimg"></details>` : ''}
+    <p class="mute small">${esc(L('Bild: IRONBUILT community datasets', 'Picture: IRONBUILT community datasets'))} (<a href="https://github.com/IRONBUILT-LLC/ironbuilt-data" target="_blank" rel="noopener">CC BY-SA 4.0</a>) · © Games Workshop</p>`, { submit: L('Schließen', 'Close'), single: true, wide: true });
+}
 async function importList(side) {
   const ix = await json('assets/data/kdc/index.json'); const facs = kdcFactions(ix);
   let lists = [], saved = []; if (!DEMO) { try { lists = await db.list('lb_lists', ['updated_at', 'desc']); } catch (_) {}
@@ -793,6 +805,7 @@ function bind() {
   el0.onclick = async e => {
     const q = s => e.target.closest(s);
     if (q('[data-v]')) { P.v = +q('[data-v]').dataset.v; keep(); return draw(); }
+    if (q('[data-ecmap]')) return ecMap();
     if (q('[data-flip]')) { P.flip = !P.flip; keep(); return draw(); }
     if (q('[data-mode]')) { S.mode = q('[data-mode]').dataset.mode; S.ruler = []; return draw(); }
     if (q('[data-drag]')) { S.unitDrag = q('[data-drag]').dataset.drag === 'unit'; return draw(); }

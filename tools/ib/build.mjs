@@ -15,6 +15,16 @@ const man = await load('manifest.json');
 const entry = man.datasets.find(d => d.id === 'wh40k-11e'); if (!entry) throw new Error('wh40k-11e not in manifest');
 const D = await load('datasets/wh40k-11e.json');
 if (!D.factions || Object.keys(D.factions).length < 15) throw new Error('dataset looks incomplete');
+// companion bundles: Titans (Adeptus Titanicus / Titanicus Traitoris) as factions of their own; Legends units into their faction
+for (const [id, kind] of [['wh40k-11e-titans', 'titans'], ['wh40k-11e-legends', 'legends']]) {
+  const e = man.datasets.find(d => d.id === id); if (!e) continue; let X; try { X = await load(`datasets/${id}.json`); } catch (err) { console.warn(id, err.message); continue; }
+  for (const [name, F] of Object.entries(X.factions || {})) {
+    const us = (F.data && F.data.units) || F.units || []; if (!us.length) continue;
+    if (!D.factions[name]) D.factions[name] = { data: { faction: name, enhancements: [], units: [] }, detData: F.detData || {} };
+    const have = new Set(D.factions[name].data.units.map(u => u.name));
+    for (const u of us) if (!have.has(u.name)) D.factions[name].data.units.push(kind === 'legends' ? { ...u, legend: true } : u);
+  }
+}
 
 export const norm = s => String(s || '').toLowerCase().replace(/[’'‘`]/g, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
 // rules texts carry the app's own markup (^^KEYWORD^^, **bold**): plain text here
@@ -42,7 +52,7 @@ function unit(u) {
   const ab = (u.abilities || []).filter(a => !/^invulnerable save$/i.test(a.name)).map(a => [a.name, tx(a.desc)]);
   const lead = (u.abilities || []).find(a => a.name === 'Leader'); const ld = lead ? (tx(lead.desc).match(/^\s*-\s*(.+)$/gm) || []).map(x => x.replace(/^\s*-\s*/, '').replace(/\s*\*+$/, '').trim()) : [];
   return { n: u.name, r: u.role || '', kw: u.keywords || [], st, iv: inv(u), core: (u.coreRules || []).filter(c => !/invulnerable/i.test(c.name)).map(c => c.value ? `${c.name} ${c.value}` : c.name),
-    ab, w: [...weapons.values()], comp: ms.map(m => [m.name, m.min ?? 1, m.max ?? m.min ?? 1]), opt, ld, b: u.baseSize || '', c: copies(u), ar: u.armyRules || [] };
+    ab, w: [...weapons.values()], ...(u.legend ? { lg: true } : {}), comp: ms.map(m => [m.name, m.min ?? 1, m.max ?? m.min ?? 1]), opt, ld, b: u.baseSize || '', c: copies(u), ar: u.armyRules || [] };
 }
 for (const f of readdirSync(OUT)) if (f.endsWith('.json')) unlinkSync(new URL(f, OUT));
 const index = { source: 'IRONBUILT community datasets', url: 'https://github.com/IRONBUILT-LLC/ironbuilt-data', license: 'CC BY-SA 4.0 – IRONBUILT community', version: D.version, rules: D.rulesRevision, title: D.rulesTitle, built_at: new Date().toISOString(), factions: [] };
@@ -50,18 +60,22 @@ const points = { v: D.rulesRevision, label: D.rulesTitle, version: D.version, f:
 for (const [name, F] of Object.entries(D.factions)) {
   const units = (F.data && F.data.units) || []; const dd = F.detData || {};
   const u = {}; for (const x of units) u[norm(x.name)] = unit(x);
-  const d = {}; for (const [k, v] of Object.entries(dd)) if (!k.startsWith('_') && v) d[norm(k)] = { n: k, rn: v.ruleName || '', r: tx(v.rule), s: (v.stratagems || []).map(s => [s.name, s.type || '', s.cp ?? '', tx(s.when), tx(s.target), tx(s.effect)]) };
+  const d = {}; for (const [k, v] of Object.entries(dd)) if (!k.startsWith('_') && v) d[norm(k)] = { n: k, dp: v.dp ?? null, rn: v.ruleName || '', r: tx(v.rule), s: (v.stratagems || []).map(s => [s.name, s.type || '', s.cp ?? '', tx(s.when), tx(s.target), tx(s.effect)]) };
   const e = {}; for (const x of (F.data && F.data.enhancements) || []) e[norm(x.detachment) + '|' + norm(x.name)] = { n: x.name, d: x.detachment, c: x.pts, tx: tx(x.desc) };
   const ar = dd._armyRule ? [dd._armyRule.name || '', tx(dd._armyRule.rule)] : null;
   const file = slug(name) + '.json';
   writeFileSync(new URL(file, OUT), JSON.stringify({ n: name, ar, u, d, e }));
   index.factions.push({ n: name, k: norm(name), file, units: units.length, dets: Object.keys(d).length });
-  points.f[norm(name)] = Object.fromEntries(units.map(x => { const o = unit(x); const wg = o.opt.flatMap(g => g[1]).filter(z => z[1] > 0); return [norm(x.name), { c: o.c, ...(wg.length ? { wg } : {}), ...(o.b ? { b: o.b } : {}) }]; }));
+  points.f[norm(name)] = Object.fromEntries(units.map(x => { const o = unit(x); const wg = o.opt.flatMap(g => g[1]).filter(z => z[1] > 0); return [norm(x.name), { c: o.c, ...(wg.length ? { wg } : {}), ...(o.b ? { b: o.b } : {}), ...(x.legend ? { lg: 1 } : {}) }]; }));
   // enhancement costs ("detachment|enhancement") and Detachment Points, for builders that take their datasheets from elsewhere
   points.e = points.e || {}; points.dp = points.dp || {};
   points.e[norm(name)] = Object.fromEntries(Object.entries(e).map(([k, v]) => [k, v.c]));
   points.dp[norm(name)] = Object.fromEntries(Object.entries(dd).filter(([k, v]) => !k.startsWith('_') && v && v.dp != null).map(([k, v]) => [norm(k), +v.dp]));
 }
+// Event Companion layouts as pictures (deployment planner: "original" view next to the drawn board); matchups are unordered
+try { const M = await load('datasets/wh40k-11e-maps.json');
+  writeFileSync(new URL('maps.json', OUT), JSON.stringify({ version: M.version, note: M.note || '', key: M.key && M.key.image, maps: (M.layouts || []).map(l => ({ a: l.attacker.disposition, b: l.defender.disposition, l: l.layout, mission: l.attacker.mission, page: l.page, img: l.image })) }));
+  index.maps = (M.layouts || []).length; } catch (err) { console.warn('maps', err.message); }
 writeFileSync(new URL('index.json', OUT), JSON.stringify(index, null, 1));
 writeFileSync(new URL('points.json', OUT), JSON.stringify(points));
 console.log(`ironbuilt ${D.version} (${D.rulesTitle}): ${index.factions.length} factions, ${index.factions.reduce((a, f) => a + f.units, 0)} units`);

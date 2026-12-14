@@ -1,10 +1,10 @@
 // List builder (admins, in test): build army lists from the 40kdc community dataset (CC BY 4.0; built weekly into assets/data/kdc by tools/kdc).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { db, DEMO } from './db.js?v=202612140857';
-import { getLang } from './i18n.js?v=202612140857';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140857';
-import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140857';
+import { db, DEMO } from './db.js?v=202612140901';
+import { getLang } from './i18n.js?v=202612140901';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140901';
+import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140901';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -16,7 +16,30 @@ async function get(key) {
 let KIDX = null;
 async function kidx() { if (!KIDX) { const r = await fetch('assets/data/kdc/index.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(L('Spieldaten fehlen (40kdc).', 'Game data missing (40kdc).')); KIDX = await r.json(); } return KIDX; }
 async function kdoc(id) { const k = 'kdc:' + id; if (cache.has(k)) return cache.get(k); const ix = await kidx(); const r = await fetch(`assets/data/kdc/${id}.json?b=${encodeURIComponent(ix.built_at)}`); if (!r.ok) return null; const v = await r.json();
-  try { ibOverlay(v, await ibPts()); } catch (_) { /* 40kdc points stay */ } cache.set(k, v); return v; }
+  try { const P = await ibPts(); ibOverlay(v, P); ibTexts(v, await ibDocs(v, P)); } catch (e) { console.warn('IRONBUILT', e); } cache.set(k, v); return v; }
+// IRONBUILT faction files (datasheets, detachment rules, stratagems, enhancement texts) for a 40kdc faction document
+let IBI;
+async function ibDocs(doc, P) {
+  if (!P || !(P.v > (/^\d{4}-\d{2}-\d{2}$/.test(doc.dataslate || '') ? doc.dataslate : ''))) return [];
+  if (IBI === undefined) { try { const r = await fetch('assets/data/ib/index.json', { cache: 'no-cache' }); IBI = r.ok ? await r.json() : null; } catch { IBI = null; } }
+  if (!IBI) return []; const files = ibKeys(doc).map(k => IBI.factions.find(f => f.k === k)).filter(Boolean);
+  return (await Promise.all(files.map(f => fetch('assets/data/ib/' + f.file + '?v=' + encodeURIComponent(IBI.version || '')).then(r => r.ok ? r.json() : null).catch(() => null)))).filter(Boolean);
+}
+function ibTexts(doc, docs) {
+  if (!docs.length) return; const U = k => docs.map(d => d.u[k]).find(Boolean), Dt = k => docs.map(d => d.d[k]).find(Boolean), Et = k => docs.map(d => d.e[k]).find(Boolean);
+  let n = 0;
+  for (const s of doc.ds || []) { const x = U(nrm(s.n)); if (!x) continue; n++;
+    if (x.st.length) s.m = x.st.map(r => [r[0], r[1], r[2], r[3], x.iv ? x.iv.replace(/\+$/, '') : '-', r[4], r[5], r[6]]);
+    if (x.w.length) s.w = x.w.map(w => [w[0], w[2], w[1] === 'M' ? 'Melee' : 'Ranged', w[3], w[4], w[5], w[6], w[7], w[8]]);
+    if (x.ab.length || x.core.length) s.ab = [...x.core.map(c => [c, 'Core', '', '']), ...x.ab.map(a => [a[0], 'Datasheet', a[1], ''])];
+    if (x.b) s.ibb = x.b; }
+  const detName = new Map((doc.det || []).map(d => [d.i, d.n]));
+  for (const d of doc.det || []) { const t = Dt(nrm(d.n)); if (!t) continue; if (t.r) d.rule = [[t.rn || d.n, t.r]]; d.st = t.s || []; }
+  for (const e of doc.enh || []) { const t = Et(nrm(detName.get(e.d) || '') + '|' + nrm(e.n)); if (t && t.tx) e.tx = t.tx; }
+  const ar = docs.map(d => d.ar).find(Boolean); if (ar && ar[1]) doc.rules = [[ar[0], ar[1]]];
+  doc.ibt = n;
+}
+const ibKeys = doc => (doc.id === 'adeptus-astartes' || doc.parent === 'adeptus-astartes') ? ['adeptus astartes codex', 'adeptus astartes'] : doc.id === 'agents-of-the-imperium' ? ['agents of the imperium'] : [nrm(doc.name) + ' codex', nrm(doc.name)];
 // IRONBUILT community dataset (CC BY-SA 4.0, assets/data/ib/points.json, built twice a week): when it carries a newer balance
 // update than 40kdc, its points (units by name, paid wargear, enhancements, Detachment Points) replace 40kdc's in that faction.
 let IBP;
@@ -24,8 +47,7 @@ async function ibPts() { if (IBP === undefined) { try { const r = await fetch('a
 const nrm = s => String(s || '').toLowerCase().replace(/[’'‘`]/g, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
 function ibOverlay(doc, IB) {
   if (!IB || !IB.f || !doc || !(IB.v > (/^\d{4}-\d{2}-\d{2}$/.test(doc.dataslate || '') ? doc.dataslate : ''))) return;
-  const ast = doc.id === 'adeptus-astartes' || doc.parent === 'adeptus-astartes';
-  const keys = ast ? ['adeptus astartes codex', 'adeptus astartes'] : doc.id === 'agents-of-the-imperium' ? ['agents of the imperium'] : [nrm(doc.name) + ' codex', nrm(doc.name)];
+  const keys = ibKeys(doc);
   const pick = tab => keys.map(k => (tab || {})[k]).filter(Boolean);
   const U = pick(IB.f), E = pick(IB.e), DP = pick(IB.dp); if (!U.length) return; let n = 0;
   for (const s of doc.ds || []) { const e = U.map(f => f[nrm(s.n)]).find(Boolean); if (!e || !e.c || !e.c.length) continue;
@@ -69,7 +91,7 @@ export async function listbuilder(el, id) {
           <button type="button" class="btn ghost sm" data-sync="layouts">${esc(L('Aktualisieren', 'Update'))}</button></div>
       </div>
       <p class="small">${esc(L('Alles wird außerdem automatisch jeden Montag in der Früh aktualisiert.', 'Everything is also updated automatically every Monday morning.'))}</p>
-      <p class="mute small">${esc(L('Spieldaten:', 'Game data:'))} <a href="https://github.com/wn-mitch/40kdc-data" target="_blank" rel="noopener">40kdc-data</a> © Alpaca Software ${esc(L('und die 40kdc-Community', 'and the 40kdc community'))}, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> – ${esc(L('für den List Builder umformatiert. Fähigkeitstexte sind generierte Beschreibungen, nicht der offizielle Regeltext. Warhammer 40,000 © Games Workshop.', 'reformatted for the list builder. Ability texts are generated descriptions, not the official rules text. Warhammer 40,000 © Games Workshop.'))}</p></section></div>`;
+      <p class="mute small">${esc(L('Spieldaten:', 'Game data:'))} <a href="https://github.com/wn-mitch/40kdc-data" target="_blank" rel="noopener">40kdc-data</a> © Alpaca Software ${esc(L('und die 40kdc-Community', 'and the 40kdc community'))}, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> – ${esc(L('für den List Builder umformatiert. Fähigkeitstexte sind generierte Beschreibungen, nicht der offizielle Regeltext. Warhammer 40,000 © Games Workshop.', 'reformatted for the list builder. Ability texts are generated descriptions, not the official rules text. Warhammer 40,000 © Games Workshop.'))} ${esc(L('Neuere Punkte, Datenblätter, Detachment-Regeln, Stratagems und Enhancement-Texte:', 'Newer points, datasheets, detachment rules, stratagems and enhancement texts:'))} <a href="https://github.com/IRONBUILT-LLC/ironbuilt-data" target="_blank" rel="noopener">IRONBUILT community datasets</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</p></section></div>`;
   el.onclick = async e => {
     const s = e.target.closest('[data-sync]');
     if (s) { if (DEMO) return toast(L('In der Demo nicht verfügbar.', 'Not available in the demo.'), true);
@@ -138,7 +160,7 @@ function army(v, S) {
     <div class="lb-sub"><span>Detachments</span><b class="num${v.dp > S.dp ? ' bad' : ''}">${v.dp}/${S.dp} DP</b></div>
     <div class="lb-dets">${dets.map(d => { const on = list.dets.includes(d.n); const block = !on && (d.dp > dpLeft && !(list.size === 'incursion' && !chosen.length && d.dp === 3)) ; const tg = [].concat(d.u || []); const tag = !on && tg.length && chosen.some(c => [].concat(c.u || []).some(x => tg.includes(x)));
       return `<button type="button" class="lb-det${on ? ' on' : ''}${block || tag ? ' dim' : ''}" data-det="${esc(d.n)}" aria-pressed="${on}"><span class="lb-det-h"><b>${esc(d.name)}</b><i class="num">${d.dp} DP</i></span><span class="lb-det-f">${d.fd.map(f => esc(dispoName(f))).join(' · ')}${d.u ? ` · <em>Unique: ${esc([].concat(d.u).map(dispoName).join(', '))}</em>` : ''}</span>${d.e.length ? `<span class="lb-det-e">${d.e.map(e => esc(e.n) + ` ${e.pts}`).join(' · ')}</span>` : ''}</button>`; }).join('') || `<p class="mute">${esc(L('Keine Detachments in den Daten.', 'No detachments in the data.'))}</p>`}</div>
-    ${chosen.filter(d => (d.rule || []).length).map(d => `<details class="lb-ds"><summary>${esc(L('Regel', 'Rule'))}: ${esc(d.name)}</summary>${d.rule.map(([n, tx]) => `<p class="lb-tx"><b>${esc(n)}</b>${tx ? '\n' + esc(tx) : ''}</p>`).join('')}${d.e.length ? `<ul class="lb-ab">${d.e.map(e => `<li><b>${esc(e.n)}</b> · ${e.pts} ${esc(L('Pkt', 'pts'))}${e.tx ? ' – ' + esc(e.tx) : ''}</li>`).join('')}</ul>` : ''}</details>`).join('')}
+    ${chosen.filter(d => (d.rule || []).length).map(d => `<details class="lb-ds"><summary>${esc(L('Regel', 'Rule'))}: ${esc(d.name)}</summary>${d.rule.map(([n, tx]) => `<p class="lb-tx"><b>${esc(n)}</b>${tx ? '\n' + esc(tx) : ''}</p>`).join('')}${(d.st || []).length ? `<p class="lb-l">${esc(L('Stratagems', 'Stratagems'))}</p><ul class="lb-ab">${d.st.map(x => `<li><b>${esc(x[0])}</b> · ${esc(x[2])} CP · <small class="mute">${esc(x[1])}</small><br><small><b>${esc(L('Wann', 'When'))}:</b> ${esc(x[3])}<br><b>${esc(L('Ziel', 'Target'))}:</b> ${esc(x[4])}<br><b>${esc(L('Effekt', 'Effect'))}:</b> ${esc(x[5])}</small></li>`).join('')}</ul>` : ''}${d.e.length ? `<ul class="lb-ab">${d.e.map(e => `<li><b>${esc(e.n)}</b> · ${e.pts} ${esc(L('Pkt', 'pts'))}${e.tx ? ' – ' + esc(e.tx) : ''}</li>`).join('')}</ul>` : ''}</details>`).join('')}
     <div class="lb-sub"><span>Force Disposition</span></div>
     <div class="lb-fd">${DISPOSITIONS.map(f => `<button type="button" data-fd="${esc(f)}" aria-pressed="${list.fd === f}"${avail.has(f) ? '' : ' disabled'}>${esc(f)}</button>`).join('')}</div>
     ${!avail.size ? `<p class="mute small">${esc(L('Die Dispositionen kommen von den gewählten Detachments.', 'Dispositions come from the chosen detachments.'))}</p>` : ''}</section>`;

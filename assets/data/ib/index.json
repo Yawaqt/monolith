@@ -5,48 +5,48 @@
  "version": "2026.12.11-stable-reviewed-fixes",
  "rules": "2026-12-09",
  "title": "December 9 Quarterly Balance Update",
- "built_at": "2026-12-14T07:54:40.064Z",
+ "built_at": "2026-12-14T08:00:50.970Z",
  "factions": [
   {
    "n": "Chaos Space Marines",
    "k": "chaos space marines",
    "file": "chaos-space-marines.json",
-   "units": 58,
+   "units": 111,
    "dets": 17
   },
   {
    "n": "Astra Militarum",
    "k": "astra militarum",
    "file": "astra-militarum.json",
-   "units": 72,
+   "units": 135,
    "dets": 11
   },
   {
    "n": "Aeldari",
    "k": "aeldari",
    "file": "aeldari.json",
-   "units": 76,
+   "units": 99,
    "dets": 15
   },
   {
    "n": "Thousand Sons",
    "k": "thousand sons",
    "file": "thousand-sons.json",
-   "units": 35,
+   "units": 58,
    "dets": 9
   },
   {
    "n": "World Eaters",
    "k": "world eaters",
    "file": "world-eaters.json",
-   "units": 30,
+   "units": 56,
    "dets": 8
   },
   {
    "n": "Death Guard",
    "k": "death guard",
    "file": "death-guard.json",
-   "units": 36,
+   "units": 65,
    "dets": 9
   },
   {
@@ -60,28 +60,28 @@
    "n": "Chaos Daemons",
    "k": "chaos daemons",
    "file": "chaos-daemons.json",
-   "units": 56,
+   "units": 66,
    "dets": 9
   },
   {
    "n": "Adeptus Astartes",
    "k": "adeptus astartes",
    "file": "adeptus-astartes.json",
-   "units": 183,
+   "units": 289,
    "dets": 53
   },
   {
    "n": "Adeptus Astartes (Codex)",
    "k": "adeptus astartes codex",
    "file": "adeptus-astartes-codex.json",
-   "units": 186,
+   "units": 291,
    "dets": 35
   },
   {
    "n": "Adepta Sororitas",
    "k": "adepta sororitas",
    "file": "adepta-sororitas.json",
-   "units": 33,
+   "units": 38,
    "dets": 8
   },
   {
@@ -95,7 +95,7 @@
    "n": "Adeptus Custodes (Codex)",
    "k": "adeptus custodes codex",
    "file": "adeptus-custodes-codex.json",
-   "units": 29,
+   "units": 36,
    "dets": 13
   },
   {
@@ -109,21 +109,21 @@
    "n": "Grey Knights",
    "k": "grey knights",
    "file": "grey-knights.json",
-   "units": 26,
+   "units": 31,
    "dets": 9
   },
   {
    "n": "Adeptus Mechanicus",
    "k": "adeptus mechanicus",
    "file": "adeptus-mechanicus.json",
-   "units": 34,
+   "units": 38,
    "dets": 10
   },
   {
    "n": "Agents of the Imperium",
    "k": "agents of the imperium",
    "file": "agents-of-the-imperium.json",
-   "units": 29,
+   "units": 46,
    "dets": 5
   },
   {
@@ -137,28 +137,28 @@
    "n": "Tyranids",
    "k": "tyranids",
    "file": "tyranids.json",
-   "units": 52,
+   "units": 57,
    "dets": 10
   },
   {
    "n": "T'au Empire",
    "k": "tau empire",
    "file": "tau-empire.json",
-   "units": 43,
+   "units": 63,
    "dets": 7
   },
   {
    "n": "Orks",
    "k": "orks",
    "file": "orks.json",
-   "units": 67,
+   "units": 81,
    "dets": 15
   },
   {
    "n": "Necrons",
    "k": "necrons",
    "file": "necrons.json",
-   "units": 52,
+   "units": 64,
    "dets": 12
   },
   {
@@ -172,15 +172,30 @@
    "n": "Genestealer Cults",
    "k": "genestealer cults",
    "file": "genestealer-cults.json",
-   "units": 38,
+   "units": 39,
    "dets": 9
   },
   {
    "n": "Drukhari",
    "k": "drukhari",
    "file": "drukhari.json",
-   "units": 37,
+   "units": 44,
    "dets": 9
+  },
+  {
+   "n": "Adeptus Titanicus",
+   "k": "adeptus titanicus",
+   "file": "adeptus-titanicus.json",
+   "units": 4,
+   "dets": 0
+  },
+  {
+   "n": "Titanicus Traitoris",
+   "k": "titanicus traitoris",
+   "file": "titanicus-traitoris.json",
+   "units": 4,
+   "dets": 0
   }
- ]
+ ],
+ "maps": 45
 }

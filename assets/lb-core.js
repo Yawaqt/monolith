@@ -94,7 +94,7 @@ function tiersFromWh(ds) {
 export function detachments(wh, mfm, mfmParent) {
   if (wh && (wh.kdc || (wh.det && wh.det[0] && wh.det[0].tags))) {
     const seen = new Set();
-    return wh.det.filter(d => !seen.has(d.i) && seen.add(d.i)).map(d => ({ n: d.n, name: d.n, dp: d.dp, fd: d.fd, u: d.tags && d.tags.length ? d.tags : null, wi: null, rule: d.rule || [],
+    return wh.det.filter(d => !seen.has(d.i) && seen.add(d.i)).map(d => ({ n: d.n, name: d.n, dp: d.dp, fd: d.fd, u: d.tags && d.tags.length ? d.tags : null, wi: null, rule: d.rule || [], st: d.st || [],
       e: wh.enh.filter(e => e.d === d.i).map(e => ({ n: e.n, pts: e.c, up: e.up, nc: e.nc, eh: e.eh, cnt: e.cnt !== false, pv: e.pv, only: e.only ? e.only.map(norm) : null, tx: e.tx })) }));
   }
   const whDet = (wh && wh.det) || [], whEnh = (wh && wh.enh) || [];
