@@ -1,10 +1,10 @@
 // List builder (admins, in test): build army lists from the 40kdc community dataset (CC BY 4.0; built weekly into assets/data/kdc by tools/kdc).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { db, DEMO } from './db.js?v=202612140901';
-import { getLang } from './i18n.js?v=202612140901';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140901';
-import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140901';
+import { db, DEMO } from './db.js?v=202612140910';
+import { getLang } from './i18n.js?v=202612140910';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140910';
+import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140910';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -37,6 +37,20 @@ function ibTexts(doc, docs) {
   for (const d of doc.det || []) { const t = Dt(nrm(d.n)); if (!t) continue; if (t.r) d.rule = [[t.rn || d.n, t.r]]; d.st = t.s || []; }
   for (const e of doc.enh || []) { const t = Et(nrm(detName.get(e.d) || '') + '|' + nrm(e.n)); if (t && t.tx) e.tx = t.tx; }
   const ar = docs.map(d => d.ar).find(Boolean); if (ar && ar[1]) doc.rules = [[ar[0], ar[1]]];
+  // units IRONBUILT has in this faction but 40kdc does not: allies (Harlequins and Corsairs with Drukhari, …) and new datasheets
+  const have = new Set((doc.ds || []).map(s => nrm(s.n))); const own = nrm(doc.name); const sl = t => nrm(t).replace(/ /g, '-');
+  for (const d of docs.slice(0, 1)) for (const [k, x] of Object.entries(d.u)) { // only the newest version ("(Codex)" before the index)
+    if (have.has(k) || !x.c || !x.c.length) continue; have.add(k);
+    const fk = x.kw.filter(z => /^Faction: /.test(z)).map(z => z.slice(9)); const ally = fk.length && !fk.some(f => nrm(f) === own || own.includes(nrm(f)) || nrm(f).includes(own));
+    const b = String(x.b || ''); const bm = b.match(/(\d+)\s*x\s*(\d+)/i), br = b.match(/(\d+)\s*mm/i);
+    const mb = x.comp.map(c => [c[0], c[1], c[2], /hull/i.test(b) ? 'h' : bm ? 'o' : 'r', bm ? +bm[1] : br ? +br[1] : 32, bm ? +bm[2] : br ? +br[1] : 32, null]);
+    doc.ds.push({ i: sl(x.n), n: x.n, kw: x.kw.filter(z => !/^Faction: /.test(z)), fk, lg: !!x.lg, sup: false, xfk: [], ld: x.ld.map(sl), ldk: [],
+      m: x.st.map(r => [r[0], r[1], r[2], r[3], x.iv ? x.iv.replace(/\+$/, '') : '-', r[4], r[5], r[6]]), w: x.w.map(w => [w[0], w[2], w[1] === 'M' ? 'Melee' : 'Ranged', w[3], w[4], w[5], w[6], w[7], w[8]]),
+      ab: [...x.core.map(c => [c, 'Core', '', '']), ...x.ab.map(a => [a[0], 'Datasheet', a[1], ''])], uc: x.comp.map(c => `${c[1] === c[2] ? c[1] : c[1] + '–' + c[2]} ${c[0]}`),
+      o: x.opt.filter(g => g[1].length > 1).map(g => ({ t: `${g[0]} – one of the following:`, c: g[1].map(o => o[1] ? `${o[0]} (+${o[1]})` : o[0]) })), lo: '',
+      c: x.c.flatMap(([f, to, z]) => z.map(([m, p]) => [f, to, p, m])), wg: x.opt.flatMap(g => g[1]).filter(o => o[1] > 0).filter((o, i, a) => a.findIndex(y => y[0] === o[0]) === i), pv: false, mb,
+      ...(ally ? { ally: L('Verbündet', 'Allied') + ': ' + fk.join(', ') } : { ally: L('nur IRONBUILT', 'IRONBUILT only') }) });
+  }
   doc.ibt = n;
 }
 const ibKeys = doc => (doc.id === 'adeptus-astartes' || doc.parent === 'adeptus-astartes') ? ['adeptus astartes codex', 'adeptus astartes'] : doc.id === 'agents-of-the-imperium' ? ['agents of the imperium'] : [nrm(doc.name) + ' codex', nrm(doc.name)];
@@ -49,13 +63,13 @@ function ibOverlay(doc, IB) {
   if (!IB || !IB.f || !doc || !(IB.v > (/^\d{4}-\d{2}-\d{2}$/.test(doc.dataslate || '') ? doc.dataslate : ''))) return;
   const keys = ibKeys(doc);
   const pick = tab => keys.map(k => (tab || {})[k]).filter(Boolean);
-  const U = pick(IB.f), E = pick(IB.e), DP = pick(IB.dp); if (!U.length) return; let n = 0;
+  const U = pick(IB.f), E = pick(IB.e), DP = pick(IB.dp), FD = pick(IB.fd); if (!U.length) return; let n = 0;
   for (const s of doc.ds || []) { const e = U.map(f => f[nrm(s.n)]).find(Boolean); if (!e || !e.c || !e.c.length) continue;
     const rows = []; for (const [from, to, sizes] of e.c) for (const [m, p] of sizes) { const o = (s.c || []).find(r => +r[3] === m); rows.push([from, to, p, o ? o[3] : m]); }
     s.c = rows; s.pv = false; n++;
     if (e.wg && s.wg) s.wg = s.wg.map(([w, c]) => { const h = e.wg.find(x => nrm(x[0]) === nrm(w)); return [w, h ? h[1] : c]; }); }
   const detName = new Map((doc.det || []).map(d => [d.i, d.n]));
-  for (const d of doc.det || []) { const v = DP.map(t => t[nrm(d.n)]).find(x => x != null); if (v != null) d.dp = v; }
+  for (const d of doc.det || []) { const v = DP.map(t => t[nrm(d.n)]).find(x => x != null); if (v != null) d.dp = v; const f = FD.map(t => t[nrm(d.n)]).find(x => x && x.length); if (f) d.fd = f; }
   for (const x of doc.enh || []) { const k = nrm(detName.get(x.d) || '') + '|' + nrm(x.n); const v = E.map(t => t[k]).find(y => y != null); if (v != null) { x.c = v; x.pv = false; } }
   if (n) doc.ib = { v: IB.v, label: IB.label, units: n };
 }

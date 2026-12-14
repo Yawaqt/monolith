@@ -51,7 +51,7 @@ function unit(u) {
   if (!st.length && u.stats) st.push(ST(u.name, u.stats));
   const ab = (u.abilities || []).filter(a => !/^invulnerable save$/i.test(a.name)).map(a => [a.name, tx(a.desc)]);
   const lead = (u.abilities || []).find(a => a.name === 'Leader'); const ld = lead ? (tx(lead.desc).match(/^\s*-\s*(.+)$/gm) || []).map(x => x.replace(/^\s*-\s*/, '').replace(/\s*\*+$/, '').trim()) : [];
-  return { n: u.name, r: u.role || '', kw: u.keywords || [], st, iv: inv(u), core: (u.coreRules || []).filter(c => !/invulnerable/i.test(c.name)).map(c => c.value ? `${c.name} ${c.value}` : c.name),
+  return { n: u.name, r: u.role || '', kw: u.keywords || [], ...(u.enhancements ? { en: true } : {}), st, iv: inv(u), core: (u.coreRules || []).filter(c => !/invulnerable/i.test(c.name)).map(c => c.value ? `${c.name} ${c.value}` : c.name),
     ab, w: [...weapons.values()], ...(u.legend ? { lg: true } : {}), comp: ms.map(m => [m.name, m.min ?? 1, m.max ?? m.min ?? 1]), opt, ld, b: u.baseSize || '', c: copies(u), ar: u.armyRules || [] };
 }
 for (const f of readdirSync(OUT)) if (f.endsWith('.json')) unlinkSync(new URL(f, OUT));
@@ -70,6 +70,8 @@ for (const [name, F] of Object.entries(D.factions)) {
   // enhancement costs ("detachment|enhancement") and Detachment Points, for builders that take their datasheets from elsewhere
   points.e = points.e || {}; points.dp = points.dp || {};
   points.e[norm(name)] = Object.fromEntries(Object.entries(e).map(([k, v]) => [k, v.c]));
+  points.fd = points.fd || {};
+  points.fd[norm(name)] = Object.fromEntries(Object.entries(dd).filter(([k, v]) => !k.startsWith('_') && v && v.fd).map(([k, v]) => [norm(k), String(v.fd).split(/\s*[,/]\s*/).filter(Boolean)]));
   points.dp[norm(name)] = Object.fromEntries(Object.entries(dd).filter(([k, v]) => !k.startsWith('_') && v && v.dp != null).map(([k, v]) => [norm(k), +v.dp]));
 }
 // Event Companion layouts as pictures (deployment planner: "original" view next to the drawn board); matchups are unordered

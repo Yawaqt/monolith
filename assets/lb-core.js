@@ -76,7 +76,7 @@ function entry(ds, m, haveMfm, kdc) {
   const isBL = kwN.includes('BATTLELINE'), isDT = kwN.includes('DEDICATED TRANSPORT');
   return {
     key: ds ? ds.i : 'mfm:' + norm(m.n), name: ds ? ds.n : titleCase(m.n), ds, mfm: m || null, tiers,
-    src: kdc ? '40kdc' : m ? 'MFM' : 'Wahapedia', pv: !!(ds && ds.pv), noMfm: haveMfm && !m, section: m && m.s ? titleCase(m.s) : '',
+    src: kdc ? '40kdc' : m ? 'MFM' : 'Wahapedia', pv: !!(ds && ds.pv), noMfm: haveMfm && !m, section: m && m.s ? titleCase(m.s) : ds && ds.ally ? ds.ally : '',
     isEpic, isChar, isBL, isDT, support: !!(ds && ds.sup) || !!(m && m.sp && !m.ld),
     group: isEpic ? 'Epic Hero' : isChar ? 'Character' : isBL ? 'Battleline' : isDT ? 'Dedicated Transport' : 'Other',
     leads: ds ? ds.ld || [] : [], leadKw: ds ? (ds.ldk || []).map(norm) : [], leadNames: m ? [...(m.ld || []), ...(m.sp || [])].map(norm) : [],
