@@ -31,10 +31,11 @@ const HEAD = /^\s*(?:char\d+:\s*)?(?:\d+x\s+)?(.+?)\s*[([]\s*(\d+)\s*(?:points?|
 const SKIP = /^(strike force|incursion|onslaught|combat patrol|army roster|\+\+|exported|detachment|battle size|warlord|enhancement)/i;
 export function fromText(text) {
   const lines = String(text).replace(/\t/g, '  ').split(/\r?\n/); const units = []; let cur = null, first = true;
-  for (const raw of lines) {
+  const firstLine = lines.findIndex(l => l.trim());
+  for (const [li, raw] of lines.entries()) {
     const ln = raw.replace(/\s+$/, ''); if (!ln.trim()) continue;
     const h = !/^\s*[•◦\-*+]/.test(ln) && ln.match(HEAD);
-    if (h) { if (first) { first = false; if (!/^\s*(char\d+:|\d+x )/i.test(ln) && units.length === 0 && /\d{3,4}\s*(points|pts)/i.test(ln) && +h[2] >= 500) continue; } // list title "My list (2000 Points)"
+    if (h) { if (first) { first = false; if (!/^\s*(char\d+:|\d+x )/i.test(ln) && units.length === 0 && /\d{2,4}\s*(points|pts)/i.test(ln) && (+h[2] >= 500 || li === firstLine)) continue; } // the list title is the very first line // list title "My list (2000 Points)"
       if (SKIP.test(h[1].trim())) continue;
       const lead = ln.match(/^\s*(?:char\d+:\s*)?(\d+)x\s+/i);
       cur = { name: h[1].replace(/^\s*(char\d+:\s*)/i, '').trim(), size: 0, pts: +h[2], lead: lead ? +lead[1] : 0, rest: h[3] || '' }; units.push(cur); continue; }

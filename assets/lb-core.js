@@ -224,11 +224,13 @@ export function exportText(list, fac, cat, dets) {
   for (const [h, f] of groups) {
     const rs = v.rows.filter(f); if (!rs.length) continue; L.push(h, '');
     for (const r of rs) {
-      L.push(`${r.c ? r.c.name : '?'}${r.u.size > 1 ? ` (${r.u.size} models)` : ''} (${r.pts} Points)`);
+      L.push(`${r.c ? r.c.name : '?'} (${r.pts} Points)`); // GW app format: model counts as "Nx" lines below
       if (r.u.warlord) L.push('  • Warlord');
       if (r.enh) L.push(`  • Enhancement: ${r.enh.n} (+${r.enh.pts} Points)`);
       if (r.u.lead) { const b = v.rows.find(x => x.u.uid === r.u.lead); if (b && b.c) L.push(`  • Attached to: ${b.c.name}`); }
-      for (const l of loadoutLines(r.c, r.u)) L.push(`  • ${l}`);
+      const ll = loadoutLines(r.c, r.u).map(l => /^\d+× /.test(l) ? l.replace(/^(\d+)× /, '$1x ') : `1x ${l}`);
+      if (r.c && r.c.ds && r.c.ds.cm) for (const l of ll) L.push(`  • ${l}`);
+      else { if (r.u.size > 1) L.push(`  • ${r.u.size}x ${r.c ? r.c.name : '?'}`); for (const l of loadoutLines(r.c, r.u)) L.push(`  • ${l}`); }
       for (const [i, n] of Object.entries(r.u.wg || {})) if (n > 0 && r.c && r.c.wg[+i]) L.push(`  • ${n}× ${r.c.wg[+i][0].replace(/^per\s+/i, '')}`);
       L.push('');
     }
@@ -241,7 +243,7 @@ export function exportText(list, fac, cat, dets) {
 const slotMax = (s, size) => s.sa && size >= s.sa && s.sm != null ? s.sm : s.max; // e.g. "up to 2 (4 if the unit has 10+ models)"
 const slotMin = (cm, s) => s.g >= 0 && cm.tot[s.g] && cm.tot[s.g].min === 0 ? 0 : s.min;
 const isPick = gr => gr.min >= 1 && (gr.max == null || gr.max === 1) && gr.o.length > 0;
-export const defOf = gr => gr.def || (gr.o[0] && gr.o[0].id); // without a stated default the first option is what the model has // every model has exactly one of these (default unless replaced)
+export const defOf = gr => gr.def && gr.o.some(o => o.id === gr.def) ? gr.def : (gr.o[0] && gr.o[0].id); // without a stated default the first option is what the model has // every model has exactly one of these (default unless replaced)
 export function loDefault(cm, size) {
   const c = {}; for (const s of cm.slots) c[s.id] = slotMin(cm, s);
   const sumG = gi => cm.slots.filter(s => s.g === gi).reduce((a, s) => a + c[s.id], 0);

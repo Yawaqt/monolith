@@ -52,7 +52,11 @@ function unit(u) {
   }
   if (!st.length && u.stats) st.push(ST(u.name, u.stats));
   const ab = (u.abilities || []).filter(a => !/^invulnerable save$/i.test(a.name)).map(a => [a.name, tx(a.desc)]);
-  const lead = (u.abilities || []).find(a => a.name === 'Leader'); const ld = lead ? (tx(lead.desc).match(/^\s*[-■•*▪●]\s*(.+)$/gm) || []).map(x => x.replace(/^\s*[-■•*▪●]\s*/, '').replace(/\s*[*†‡]+$/, '').replace(/\s*\(.*\)\s*$/, '').trim()).filter(Boolean) : [];
+  // "can be attached to the following unit(s): ■ A ■ B" – bullets on their own lines or inline; notes after the list ("You can attach …") are not units
+  const lead = (u.abilities || []).find(a => a.name === 'Leader');
+  const ld = lead ? (() => { const t = tx(lead.desc); const i = t.search(/following units?:?/i); const body = (i >= 0 ? t.slice(i).replace(/^following units?:?/i, '') : t).replace(/^\s+/, '');
+    return body.split(/\n\s*\n/)[0].split(/[\n■•▪●,]|(?:^|\s)[-*]\s|\s+or\s+/).map(x => x.replace(/\s*[*†‡]+$/, '').replace(/\s*\(.*\)\s*$/, '').replace(/[.;]$/, '').trim())
+      .filter(x => x && x.length <= 60 && /^[A-Z0-9'’]/.test(x) && x.split(/\s+/).length <= 8 && !/^(you|this|if|each|while|when|the|that|unless|note|and|with)\b/i.test(x)); })() : [];
   return { n: u.name, r: u.role || '', kw: u.keywords || [], ...(u.enhancements ? { en: true } : {}), st, iv: inv(u), core: (u.coreRules || []).filter(c => !/invulnerable/i.test(c.name)).map(c => c.value ? `${c.name} ${c.value}` : c.name),
     ab, w: [...weapons.values()], ...(u.legend ? { lg: true } : {}), comp: ms.map(m => [m.name, m.min ?? 1, m.max ?? m.min ?? 1]), opt, ld, b: u.baseSize || '', c: copies(u), ar: u.armyRules || [] };
 }
@@ -127,6 +131,15 @@ const chapterDocs = {}; // kdc chapter id -> its detachment names (hint)
 for (const n of use) {
   const F = D.factions[n]; const id = fid(n); const units = (F.data && F.data.units) || []; const dd = F.detData || {};
   const ds = units.filter(u => (u.ptsTable || u.ptsTiers || u.ptsCopies)).map(lbUnit);
+  // IRONBUILT has no leader text for some characters: take 40kdc's list of units they can lead (same unit ids)
+  { const kd = kdcDoc(id); const kld = new Map(((kd && kd.ds) || []).map(x => [norm(x.n), x.ld || []]));
+    for (const d of ds) if (!d.ld.length && kld.get(norm(d.n)) && kld.get(norm(d.n)).length) d.ld = kld.get(norm(d.n)); }
+  // leader targets by name → the unit ids of this army: exact, else datasheets that start with the name ("Acolyte Hybrids" → "… with Autopistols"), else spelled together ("Plague Bearers" → Plaguebearers)
+  { const ids = ds.map(d => d.i); const flatId = t => t.replace(/-/g, '');
+    for (const d of ds) { if (d.ld.some(t => /battleline/.test(t))) d.ldk = [...new Set([...(d.ldk || []), 'Battleline'])]; d.ld = d.ld.filter(t => !/battleline/.test(t)).map(t => t.replace(/-units?$/, '')); }
+    for (const d of ds) d.ld = [...new Set(d.ld.flatMap(t => ids.includes(t) ? [t] : (() => { const pre = ids.filter(x => x.startsWith(t + '-')); if (pre.length) return pre; const f = ids.filter(x => flatId(x) === flatId(t) || flatId(x) === flatId(t) + 's' || flatId(x) + 's' === flatId(t)); if (f.length) return f;
+      // several names run together ("Infractors Tormentors", "Poxwalkers unit"): every unit id that appears inside as whole words
+      const inside = ids.filter(x => ('-' + t + '-').includes('-' + x + '-')); return inside.length ? inside : [t]; })()))]; }
   const detNames = Object.keys(dd).filter(k => !k.startsWith('_') && dd[k]);
   const kd = kdcDoc(id); const kReq = new Map(((kd && kd.det) || []).map(d => [norm(d.n), d.req || []]));
   const chapters = id === 'adeptus-astartes' ? [...new Set(units.flatMap(u => (u.keywords || []).filter(k => /^Faction: /.test(k)).map(k => k.slice(9))).filter(c => c !== 'Adeptus Astartes'))] : [];

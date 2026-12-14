@@ -2,11 +2,11 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612141051';
-import { db, DEMO } from './db.js?v=202612141051';
-import { getLang } from './i18n.js?v=202612141051';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141051';
-import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141051';
+import { loadList, listHtml } from './lb-view.js?v=202612141102';
+import { db, DEMO } from './db.js?v=202612141102';
+import { getLang } from './i18n.js?v=202612141102';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141102';
+import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141102';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -256,11 +256,11 @@ function bind(el) {
       if (l.dets.length && ED.dets.filter(d => l.dets.includes(d.n)).reduce((a, d) => a + (d.dp || 0), 0) >= (SIZES[l.size] || SIZES.strike).dp) ED.detOpen = false;
       const avail = new Set(ED.dets.filter(d => l.dets.includes(d.n)).flatMap(d => d.fd.map(dispoName))); if (l.fd && !avail.has(l.fd)) l.fd = ''; if (!l.fd && avail.size === 1) l.fd = [...avail][0];
       const names = new Set(enhList(l, ED.dets).map(x => x.n)); for (const u of l.units) if (u.enh && !names.has(u.enh)) u.enh = null; });
-    if ((b = q('[data-fd]'))) return change(() => { ED.list.fd = ED.list.fd === b.dataset.fd ? '' : b.dataset.fd; });
+    if ((b = q('[data-fd]'))) return change(() => { ED.list.fd = b.dataset.fd; }); /* tapping the chosen one again keeps it */
     if ((b = q('[data-add]'))) { const c = ED.cat.find(x => x.key === b.dataset.add); if (!c) return;
       const u = { uid: uid(), key: c.key, size: c.sizes[0] || 1, opts: {}, wg: {}, enh: null, lead: null, warlord: false };
       if (c.isChar && !ED.list.units.some(x => x.warlord)) u.warlord = true;
-      ED.list.units.push(u); ED.open.add(u.uid); save(); if (navigator.vibrate) navigator.vibrate(15); toast(`${c.name} ${L('hinzugefügt', 'added')}`); return keepY(el); }
+      ED.list.units.push(u); ED.open = new Set([u.uid]); /* only the new unit open, so the roster stays readable */ save(); if (navigator.vibrate) navigator.vibrate(15); toast(`${c.name} ${L('hinzugefügt', 'added')}`); return keepY(el); }
     if ((b = q('[data-usize]'))) { const [id, n] = b.dataset.usize.split('|'); return change(() => { const u = U(id); u.size = +n; const c = ED.cat.find(x => x.key === u.key); if (c && c.ds && c.ds.cm) u.lo = loDefault(c.ds.cm, u.size); }); }
     if ((b = q('[data-lo]'))) { const p = b.dataset.lo.split('|'); return change(() => { const u = U(p[0]); const c = ED.cat.find(x => x.key === u.key); if (!c || !c.ds || !c.ds.cm) return; const cm = c.ds.cm; const lo = loState(cm, u);
       if (p[1] === 's') loSlot(cm, lo, p[2], +p[3]); else loOpt(cm, lo, p[2], +p[3], p[4], +p[5]); u.lo = lo; }); }
