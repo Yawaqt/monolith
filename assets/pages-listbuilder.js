@@ -2,10 +2,10 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { db, DEMO } from './db.js?v=202612140915';
-import { getLang } from './i18n.js?v=202612140915';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140915';
-import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140915';
+import { db, DEMO } from './db.js?v=202612140938';
+import { getLang } from './i18n.js?v=202612140938';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140938';
+import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140938';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -99,7 +99,10 @@ function render(el) {
     <header class="lb-top"><div class="lb-top-l"><input class="lb-name" data-name value="${esc(list.name)}" maxlength="80" aria-label="${esc(L('Listenname', 'List name'))}"><span class="lb-fac">${esc(fac.name)} · ${esc(S.label)}</span></div>
       <div class="lb-top-r"><div class="lb-pts${v.pts > S.pts ? ' over' : ''}"><b class="num">${v.pts}</b><small>/ ${S.pts}</small></div>
         <button type="button" class="lb-state ${errs.length ? 'bad' : 'ok'}" data-goto="check">${errs.length ? `${errs.length} ${esc(L(errs.length === 1 ? 'Problem' : 'Probleme', errs.length === 1 ? 'issue' : 'issues'))}` : esc(L('✓ Gültig', '✓ Legal'))}</button></div>
-      <span class="lb-bar${v.pts > S.pts ? ' over' : ''}"><i style="width:${pct}%"></i></span></header>
+      <span class="lb-bar${v.pts > S.pts ? ' over' : ''}"><i style="width:${pct}%"></i></span>
+      <div class="lb-sum">${(() => { const chosen = ED.dets.filter(d => list.dets.includes(d.n)); const nEnh = v.rows.filter(r => r.enh).length; const wl = v.rows.find(r => r.u.warlord);
+        return [[L('Detachments', 'Detachments'), `${v.dp}/${S.dp} DP`, v.dp > S.dp], [L('Einheiten', 'Units'), String(v.rows.length)], ['Enhancements', String(nEnh)], ['Disposition', list.fd || '–', !list.fd], ['Warlord', wl && wl.c ? wl.c.name : '–', !wl], [L('Frei', 'Left'), `${S.pts - v.pts}`, v.pts > S.pts]]
+          .map(([k, val, bad]) => `<span class="lb-chip${bad ? ' bad' : ''}"><small>${esc(k)}</small><b>${esc(val)}</b></span>`).join('') + (chosen.length ? '' : ''); })()}</div></header>
     <div class="lb-grid"><main class="lb-main">${army(v, S)}${units(v, S)}${check(v)}
       <section class="lb-card lb-acts"><button type="button" class="btn primary" data-export>${esc(L('Liste exportieren', 'Export list'))}</button><button type="button" class="btn ghost" data-copy>${esc(L('Kopieren', 'Copy'))}</button><button type="button" class="btn ghost" data-dup>${esc(L('Duplizieren', 'Duplicate'))}</button><button type="button" class="btn ghost danger-text" data-del>${esc(L('Liste löschen', 'Delete list'))}</button></section></main>
       <aside class="lb-pick">${picker(v, S)}</aside></div>
@@ -113,10 +116,11 @@ function army(v, S) {
   const dpLeft = S.dp - v.dp;
   return `<section class="lb-card"><h2>${esc(L('Armee', 'Army'))}</h2>
     <div class="seg lb-size" role="group">${Object.entries(SIZES).map(([k, s]) => `<button type="button" data-size="${k}" aria-pressed="${list.size === k}">${esc(s.label)} <small>${s.pts}</small></button>`).join('')}</div>
-    <div class="lb-sub"><span>Detachments</span><b class="num${v.dp > S.dp ? ' bad' : ''}">${v.dp}/${S.dp} DP</b></div>
-    <div class="lb-dets">${dets.map(d => { const on = list.dets.includes(d.n); const block = !on && (d.dp > dpLeft && !(list.size === 'incursion' && !chosen.length && d.dp === 3)) ; const tg = [].concat(d.u || []); const tag = !on && tg.length && chosen.some(c => [].concat(c.u || []).some(x => tg.includes(x)));
+    <div class="lb-sub"><span>Detachments</span><b class="num${v.dp > S.dp ? ' bad' : ''}">${v.dp}/${S.dp} DP</b>${chosen.length ? `<button type="button" class="btn ghost sm" data-detopen>${esc(ED.detOpen ? L('Fertig', 'Done') : L('+ Detachment wählen', '+ Choose detachment'))}</button>` : ''}</div>
+    ${chosen.length ? `<div class="lb-chosen">${chosen.map(d => `<div class="lb-cd"><div class="lb-cd-h"><b>${esc(d.name)}</b><span class="num">${d.dp} DP</span><button type="button" class="icon xs" data-det="${esc(d.n)}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></div><div class="lb-cd-f">${d.fd.map(f => `<span class="lb-fdp">${esc(dispoName(f))}</span>`).join('')}${d.u ? ` <em>Unique: ${esc([].concat(d.u).map(dispoName).join(', '))}</em>` : ''}</div>${(d.rule || [])[0] ? `<p class="lb-cd-r"><b>${esc(d.rule[0][0])}</b> · ${esc(String(d.rule[0][1] || '').slice(0, 150))}${String(d.rule[0][1] || '').length > 150 ? '…' : ''}</p>` : ''}</div>`).join('')}</div>` : ''}
+    <div class="lb-dets"${chosen.length && !ED.detOpen ? ' hidden' : ''}>${dets.filter(d => !list.dets.includes(d.n)).map(d => { const on = list.dets.includes(d.n); const block = !on && (d.dp > dpLeft && !(list.size === 'incursion' && !chosen.length && d.dp === 3)) ; const tg = [].concat(d.u || []); const tag = !on && tg.length && chosen.some(c => [].concat(c.u || []).some(x => tg.includes(x)));
       return `<button type="button" class="lb-det${on ? ' on' : ''}${block || tag ? ' dim' : ''}" data-det="${esc(d.n)}" aria-pressed="${on}"><span class="lb-det-h"><b>${esc(d.name)}</b><i class="num">${d.dp} DP</i></span><span class="lb-det-f">${d.fd.map(f => esc(dispoName(f))).join(' · ')}${d.u ? ` · <em>Unique: ${esc([].concat(d.u).map(dispoName).join(', '))}</em>` : ''}</span>${d.e.length ? `<span class="lb-det-e">${d.e.map(e => esc(e.n) + ` ${e.pts}`).join(' · ')}</span>` : ''}</button>`; }).join('') || `<p class="mute">${esc(L('Keine Detachments in den Daten.', 'No detachments in the data.'))}</p>`}</div>
-    ${chosen.filter(d => (d.rule || []).length).map(d => `<details class="lb-ds"><summary>${esc(L('Regel', 'Rule'))}: ${esc(d.name)}</summary>${d.rule.map(([n, tx]) => `<p class="lb-tx"><b>${esc(n)}</b>${tx ? '\n' + esc(tx) : ''}</p>`).join('')}${(d.st || []).length ? `<p class="lb-l">${esc(L('Stratagems', 'Stratagems'))}</p><ul class="lb-ab">${d.st.map(x => `<li><b>${esc(x[0])}</b> · ${esc(x[2])} CP · <small class="mute">${esc(x[1])}</small><br><small><b>${esc(L('Wann', 'When'))}:</b> ${esc(x[3])}<br><b>${esc(L('Ziel', 'Target'))}:</b> ${esc(x[4])}<br><b>${esc(L('Effekt', 'Effect'))}:</b> ${esc(x[5])}</small></li>`).join('')}</ul>` : ''}${d.e.length ? `<ul class="lb-ab">${d.e.map(e => `<li><b>${esc(e.n)}</b> · ${e.pts} ${esc(L('Pkt', 'pts'))}${e.tx ? ' – ' + esc(e.tx) : ''}</li>`).join('')}</ul>` : ''}</details>`).join('')}
+    ${chosen.filter(d => (d.rule || []).length).map(d => `<details class="lb-ds"><summary>${esc(L('Regel, Stratagems und Enhancements', 'Rule, stratagems and enhancements'))}: ${esc(d.name)}</summary>${d.rule.map(([n, tx]) => `<p class="lb-tx"><b>${esc(n)}</b>${tx ? '\n' + esc(tx) : ''}</p>`).join('')}${(d.st || []).length ? `<p class="lb-l">${esc(L('Stratagems', 'Stratagems'))}</p><ul class="lb-ab">${d.st.map(x => `<li><b>${esc(x[0])}</b> · ${esc(x[2])} CP · <small class="mute">${esc(x[1])}</small><br><small><b>${esc(L('Wann', 'When'))}:</b> ${esc(x[3])}<br><b>${esc(L('Ziel', 'Target'))}:</b> ${esc(x[4])}<br><b>${esc(L('Effekt', 'Effect'))}:</b> ${esc(x[5])}</small></li>`).join('')}</ul>` : ''}${d.e.length ? `<ul class="lb-ab">${d.e.map(e => `<li><b>${esc(e.n)}</b> · ${e.pts} ${esc(L('Pkt', 'pts'))}${e.tx ? ' – ' + esc(e.tx) : ''}</li>`).join('')}</ul>` : ''}</details>`).join('')}
     <div class="lb-sub"><span>Force Disposition</span></div>
     <div class="lb-fd">${DISPOSITIONS.map(f => `<button type="button" data-fd="${esc(f)}" aria-pressed="${list.fd === f}"${avail.has(f) ? '' : ' disabled'}>${esc(f)}</button>`).join('')}</div>
     ${!avail.size ? `<p class="mute small">${esc(L('Die Dispositionen kommen von den gewählten Detachments.', 'Dispositions come from the chosen detachments.'))}</p>` : ''}</section>`;
@@ -127,7 +131,7 @@ function units(v, S) {
   const rows = v.rows; if (!rows.length) return `<section class="lb-card"><h2>${esc(L('Einheiten', 'Units'))}</h2><div class="empty">${esc(L('Noch keine Einheiten – rechts bzw. mit „+ Einheit“ hinzufügen.', 'No units yet – add them on the right or with “+ Unit”.'))}</div></section>`;
   const grp = r => r.c ? r.c.group : 'Other';
   return `<section class="lb-card" id="lb-units"><h2>${esc(L('Einheiten', 'Units'))} <small class="mute">${rows.length}</small></h2>
-    ${GROUP_ORDER.map(g => { const rs = rows.filter(r => grp(r) === g); return rs.length ? `<div class="lb-g"><h3>${esc(GROUP_DE[g])}</h3>${rs.map(r => unitCard(r, v, S)).join('')}</div>` : ''; }).join('')}</section>`;
+    ${GROUP_ORDER.map(g => { const rs = rows.filter(r => grp(r) === g); return rs.length ? `<div class="lb-g" data-g="${esc(g)}"><h3><span>${esc(GROUP_DE[g])} <small>${rs.length}</small></span><span class="num">${rs.reduce((a, r) => a + (r.pts || 0), 0)}</span></h3>${rs.map(r => unitCard(r, v, S)).join('')}</div>` : ''; }).join('')}</section>`;
 }
 function unitCard(r, v, S) {
   const { u, c } = r; const open = ED.open.has(u.uid); const name = c ? c.name : L('Unbekannte Einheit', 'Unknown unit');
@@ -136,8 +140,10 @@ function unitCard(r, v, S) {
   const guests = v.rows.filter(x => x.u.lead === u.uid);
   const badges = [u.warlord ? '<span class="lb-b wl">Warlord</span>' : '', r.enh ? `<span class="lb-b en">${esc(r.enh.n)}</span>` : '', att && att.c ? `<span class="lb-b at">→ ${esc(att.c.name)}</span>` : '', guests.length ? `<span class="lb-b gu">+ ${guests.map(g => esc(g.c ? g.c.name : '?')).join(', ')}</span>` : '', c && c.noMfm ? '<span class="lb-b wa">Wahapedia-Pkt</span>' : ''].join('');
   const tierTxt = c && c.tiers.length > 1 ? `<span class="lb-k">${r.k}.</span>` : '';
-  return `<article class="lb-u${open ? ' open' : ''}" data-uid="${u.uid}"><button type="button" class="lb-u-h" data-open="${u.uid}" aria-expanded="${open}">
-      <span class="lb-u-n">${tierTxt}<b>${esc(name)}</b>${u.size > 1 ? `<small>${u.size} ${esc(L('Modelle', 'models'))}</small>` : ''}</span><span class="lb-u-p num">${r.pts}</span>${badges ? `<span class="lb-u-b">${badges}</span>` : ''}</button>
+  const wgTxt = c ? c.wg.map(([d], i) => (u.wg || {})[i] ? `${(u.wg || {})[i]}× ${d.replace(/^per\s+/i, '')}` : '').filter(Boolean).join(', ') : '';
+  const role = c ? c.group : 'Other';
+  return `<article class="lb-u${open ? ' open' : ''}" data-uid="${u.uid}" data-g="${esc(role)}"><button type="button" class="lb-u-h" data-open="${u.uid}" aria-expanded="${open}">
+      <span class="lb-u-n">${tierTxt}<b>${esc(name)}</b>${u.size > 1 ? `<small>${u.size} ${esc(L('Modelle', 'models'))}</small>` : ''}</span><span class="lb-u-p num">${r.pts}</span>${badges || wgTxt ? `<span class="lb-u-b">${badges}${wgTxt ? `<span class="lb-b wg">${esc(wgTxt)}</span>` : ''}</span>` : ''}</button>
     ${open && c ? unitBody(r, v, S) : ''}</article>`;
 }
 function unitBody(r, v, S) {
@@ -183,7 +189,7 @@ function picker(v, S) {
   const { cat, q, list } = ED; const qq = q.trim().toLowerCase(); const cnt = new Map(); for (const r of v.rows) cnt.set(r.u.key, (cnt.get(r.u.key) || 0) + 1);
   const items = cat.filter(c => !qq || c.name.toLowerCase().includes(qq) || (c.section || '').toLowerCase().includes(qq));
   const row = c => { const n = cnt.get(c.key) || 0, lim = limitOf(c, S); const nextT = tierFor(c.tiers, n + 1); const from = nextT.z.length ? Math.min(...nextT.z.map(z => z[1])) : 0;
-    return `<button type="button" class="lb-pi" data-add="${esc(c.key)}"${n >= lim ? ' disabled' : ''}><span class="lb-pi-n"><b>${esc(c.name)}</b>${c.section ? `<small>${esc(c.section)}</small>` : ''}${c.noMfm ? '<small class="wa">Wahapedia-Pkt</small>' : ''}${c.pv ? `<small class="wa">${esc(L('Pkt vorläufig', 'pts provisional'))}</small>` : ''}</span><span class="lb-pi-p num">${from}</span><span class="lb-pi-c num${n ? ' has' : ''}">${n}/${lim}</span><span class="lb-pi-add" aria-hidden="true">+</span></button>`; };
+    return `<button type="button" class="lb-pi" data-g="${esc(c.group)}" data-add="${esc(c.key)}"${n >= lim ? ' disabled' : ''}><span class="lb-pi-n"><b>${esc(c.name)}</b>${c.section ? `<small>${esc(c.section)}</small>` : ''}${c.noMfm ? '<small class="wa">Wahapedia-Pkt</small>' : ''}${c.pv ? `<small class="wa">${esc(L('Pkt vorläufig', 'pts provisional'))}</small>` : ''}</span><span class="lb-pi-p num">${from}</span><span class="lb-pi-c num${n ? ' has' : ''}">${n}/${lim}</span><span class="lb-pi-add" aria-hidden="true">+</span></button>`; };
   return `<div class="lb-pick-h"><b>${esc(L('Einheit hinzufügen', 'Add unit'))}</b><button type="button" class="icon lb-pick-x" data-pick aria-label="${esc(L('Schließen', 'Close'))}">✕</button></div>
     <input type="search" class="lb-q" data-q placeholder="${esc(L('Suchen …', 'Search …'))}" value="${esc(q)}">
     <label class="lb-chk small"><input type="checkbox" data-legends${list.legends ? ' checked' : ''}><span>Legends</span></label>
@@ -210,8 +216,10 @@ function bind(el) {
   el.onclick = async e => {
     const q = s => e.target.closest(s); let b;
     if ((b = q('[data-open]'))) { const id = b.dataset.open; if (ED.open.has(id)) ED.open.delete(id); else ED.open.add(id); return keepY(el); }
+    if (q('[data-detopen]')) { ED.detOpen = !ED.detOpen; return keepY(el); }
     if ((b = q('[data-size]'))) return change(() => { ED.list.size = b.dataset.size; });
     if ((b = q('[data-det]'))) return change(() => { const n = b.dataset.det; const l = ED.list; l.dets = l.dets.includes(n) ? l.dets.filter(x => x !== n) : [...l.dets, n];
+      if (l.dets.length && ED.dets.filter(d => l.dets.includes(d.n)).reduce((a, d) => a + (d.dp || 0), 0) >= (SIZES[l.size] || SIZES.strike).dp) ED.detOpen = false;
       const avail = new Set(ED.dets.filter(d => l.dets.includes(d.n)).flatMap(d => d.fd.map(dispoName))); if (l.fd && !avail.has(l.fd)) l.fd = ''; if (!l.fd && avail.size === 1) l.fd = [...avail][0];
       const names = new Set(enhList(l, ED.dets).map(x => x.n)); for (const u of l.units) if (u.enh && !names.has(u.enh)) u.enh = null; });
     if ((b = q('[data-fd]'))) return change(() => { ED.list.fd = ED.list.fd === b.dataset.fd ? '' : b.dataset.fd; });
