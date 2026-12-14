@@ -3,9 +3,9 @@
 // tiers ("your 1st to 2nd units cost …, your 3rd+ …"). Lists are kept on the device and, when signed in, in the account (public.ls_lists: same on every device, can be shared with the team read-only); export as text (also loads into the
 // deployment planner). Datasheets, wargear, detachment rules, stratagems and enhancement texts come from the IRONBUILT
 // community dataset (CC BY-SA 4.0, built into assets/data/ib by tools/ib/build.mjs, twice a week).
-import { client, DEMO } from './db.js?v=202612140847';
-import { getLang } from './i18n.js?v=202612140847';
-import { esc, toast, confirmBox, modal } from './core.js?v=202612140847';
+import { client, DEMO } from './db.js?v=202612140849';
+import { getLang } from './i18n.js?v=202612140849';
+import { esc, toast, confirmBox, modal } from './core.js?v=202612140849';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const KEY = 'monolith.lists.v1';

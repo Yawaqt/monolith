@@ -17,6 +17,8 @@ const D = await load('datasets/wh40k-11e.json');
 if (!D.factions || Object.keys(D.factions).length < 15) throw new Error('dataset looks incomplete');
 
 export const norm = s => String(s || '').toLowerCase().replace(/[’'‘`]/g, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
+// rules texts carry the app's own markup (^^KEYWORD^^, **bold**): plain text here
+const tx = s => String(s || '').replace(/\^\^|\*\*/g, '').replace(/[ \t]{2,}/g, ' ');
 const slug = s => norm(s).replace(/ /g, '-');
 const inv = u => ((u.coreRules || []).find(c => /invulnerable/i.test(c.name)) || {}).value || '';
 const W = w => [w.name, /melee/i.test(w.type || '') ? 'M' : 'R', w.Range || '', w.A || '', w.BS || w.WS || '', w.S || '', w.AP || '', w.D || '', w.Keywords && w.Keywords !== '-' ? w.Keywords : ''];
@@ -37,8 +39,8 @@ function unit(u) {
       const os = (g.options || []).map(o => [o.name, o.pts || 0]); if (os.length > 1 || os.some(o => o[1])) opt.push([`${m.name}: ${g.name}`.replace(/^(.+): \1 /, '$1: '), os]); }
   }
   if (!st.length && u.stats) st.push(ST(u.name, u.stats));
-  const ab = (u.abilities || []).filter(a => !/^invulnerable save$/i.test(a.name)).map(a => [a.name, a.desc || '']);
-  const lead = (u.abilities || []).find(a => a.name === 'Leader'); const ld = lead ? (lead.desc.match(/^\s*-\s*(.+)$/gm) || []).map(x => x.replace(/^\s*-\s*/, '').replace(/\s*\*+$/, '').trim()) : [];
+  const ab = (u.abilities || []).filter(a => !/^invulnerable save$/i.test(a.name)).map(a => [a.name, tx(a.desc)]);
+  const lead = (u.abilities || []).find(a => a.name === 'Leader'); const ld = lead ? (tx(lead.desc).match(/^\s*-\s*(.+)$/gm) || []).map(x => x.replace(/^\s*-\s*/, '').replace(/\s*\*+$/, '').trim()) : [];
   return { n: u.name, r: u.role || '', kw: u.keywords || [], st, iv: inv(u), core: (u.coreRules || []).filter(c => !/invulnerable/i.test(c.name)).map(c => c.value ? `${c.name} ${c.value}` : c.name),
     ab, w: [...weapons.values()], comp: ms.map(m => [m.name, m.min ?? 1, m.max ?? m.min ?? 1]), opt, ld, b: u.baseSize || '', c: copies(u), ar: u.armyRules || [] };
 }
@@ -48,9 +50,9 @@ const points = { v: D.rulesRevision, label: D.rulesTitle, version: D.version, f:
 for (const [name, F] of Object.entries(D.factions)) {
   const units = (F.data && F.data.units) || []; const dd = F.detData || {};
   const u = {}; for (const x of units) u[norm(x.name)] = unit(x);
-  const d = {}; for (const [k, v] of Object.entries(dd)) if (!k.startsWith('_') && v) d[norm(k)] = { n: k, rn: v.ruleName || '', r: v.rule || '', s: (v.stratagems || []).map(s => [s.name, s.type || '', s.cp ?? '', s.when || '', s.target || '', s.effect || '']) };
-  const e = {}; for (const x of (F.data && F.data.enhancements) || []) e[norm(x.detachment) + '|' + norm(x.name)] = { n: x.name, d: x.detachment, c: x.pts, tx: x.desc || '' };
-  const ar = dd._armyRule ? [dd._armyRule.name || '', dd._armyRule.rule || ''] : null;
+  const d = {}; for (const [k, v] of Object.entries(dd)) if (!k.startsWith('_') && v) d[norm(k)] = { n: k, rn: v.ruleName || '', r: tx(v.rule), s: (v.stratagems || []).map(s => [s.name, s.type || '', s.cp ?? '', tx(s.when), tx(s.target), tx(s.effect)]) };
+  const e = {}; for (const x of (F.data && F.data.enhancements) || []) e[norm(x.detachment) + '|' + norm(x.name)] = { n: x.name, d: x.detachment, c: x.pts, tx: tx(x.desc) };
+  const ar = dd._armyRule ? [dd._armyRule.name || '', tx(dd._armyRule.rule)] : null;
   const file = slug(name) + '.json';
   writeFileSync(new URL(file, OUT), JSON.stringify({ n: name, ar, u, d, e }));
   index.factions.push({ n: name, k: norm(name), file, units: units.length, dets: Object.keys(d).length });
