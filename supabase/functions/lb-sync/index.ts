@@ -123,16 +123,22 @@ async function syncMissions() {
 const GDM = "https://gdmissions.app";
 const FD: [string, string][] = [["hold", "take-and-hold"], ["purge", "purge-the-foe"], ["recon", "reconnaissance"], ["assets", "priority-assets"], ["disrupt", "disruption"]];
 async function syncLayouts() {
-  const pairs: Record<string, { n: number; img: string; meas: string; portrait: boolean; group: string }[]> = {}; const errors: string[] = [];
+  type Lay = { n: number; img: string; meas: string; labels?: string; ov?: boolean; portrait: boolean; group: string };
+  const pairs: Record<string, Lay[]> = {}; const errors: string[] = [];
   const jobs: [string, string, string, string][] = [];
   for (let i = 0; i < FD.length; i++) for (let j = i; j < FD.length; j++) jobs.push([FD[i][0], FD[j][0], FD[i][1], FD[j][1]]);
   await Promise.all(jobs.map(async ([a, b, sa, sb]) => {
     try {
-      const html = await text(`${GDM}/11th/layouts/${sa}/${sb}`);
-      const grp = (html.match(/name\\*":\\*"([^"\\]+)\\*",\\*"layouts/) || [])[1] || "";
-      const re = /number\\*":(\d+),\\*"name\\*":\\*"[^"\\]*\\*",\\*"image\\*":\\*"([^"\\]+)\\*",\\*"measurementsImage\\*":\\*"([^"\\]+)/g;
-      const seen = new Map<number, { n: number; img: string; meas: string; portrait: boolean; group: string }>(); let m;
-      while ((m = re.exec(html))) { const n = +m[1]; if (!seen.has(n)) seen.set(n, { n, img: GDM + m[2], meas: GDM + m[3], portrait: /portrait/.test(m[3]), group: grp }); }
+      // the page data is JSON escaped once or several times inside the HTML: without the backslashes it reads as plain JSON
+      const html = (await text(`${GDM}/11th/layouts/${sa}/${sb}`)).replace(/\\/g, "");
+      const grp = (html.match(/"name":"([^"]+)","layouts"/) || [])[1] || "";
+      const seen = new Map<number, Lay>(); let m;
+      // since Dec 2026 (Event Companion 1.4): base picture plus transparent overlays (measurements, area letters)
+      const re = /"number":(\d+),"name":"[^"]*","image":"([^"]+)","overlays":\{"measurements":"([^"]+)"(?:,"areaLabels":"([^"]+)")?/g;
+      while ((m = re.exec(html))) { const n = +m[1]; if (!seen.has(n)) seen.set(n, { n, img: GDM + m[2], meas: GDM + m[3], ...(m[4] ? { labels: GDM + m[4] } : {}), ov: true, portrait: /portrait/.test(m[2]), group: grp }); }
+      // the older format: a picture without and one with measurements
+      const re0 = /"number":(\d+),"name":"[^"]*","image":"([^"]+)","measurementsImage":"([^"]+)/g;
+      if (!seen.size) while ((m = re0.exec(html))) { const n = +m[1]; if (!seen.has(n)) seen.set(n, { n, img: GDM + m[2], meas: GDM + m[3], portrait: /portrait/.test(m[3]), group: grp }); }
       const list = [...seen.values()].sort((x, y) => x.n - y.n);
       if (!list.length) { errors.push(`${sa}/${sb}: keine Layouts`); return; }
       pairs[[a, b].sort().join("|")] = list;

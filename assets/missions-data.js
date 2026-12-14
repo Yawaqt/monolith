@@ -85,8 +85,9 @@ export const LAYOUT_SRC = 'https://gdmissions.app/11th/layouts';
 export function layouts(d1, d2, synced) {
   if (!d1 || !d2) return [];
   const live = synced && synced.pairs && synced.pairs[[d1, d2].sort().join('|')];
-  if (live && live.length) return live.map(l => ({ n: l.n, portrait: !!l.portrait, img: l.img, meas: l.meas }));
+  if (live && live.length) return live.map(l => ({ n: l.n, portrait: !!l.portrait, img: l.img, meas: l.meas, labels: l.labels, ov: !!l.ov }));
   const g = LAYOUT_GROUPS[[d1, d2].sort().join('|')]; if (!g) return [];
+  // Event Companion 1.4 (Dec 2026): layout 3 is the portrait one everywhere; base picture + transparent overlays
   const base = 'https://gdmissions.app/assets/11th/layouts/';
-  return [1, 2, 3].map(n => { const f = `${g[0]}-${n}${n === g[1] ? '-portrait' : ''}.png`; return { n, portrait: n === g[1], img: base + 'no-measurements/' + f, meas: base + 'with-measurements/' + f }; });
+  return [1, 2, 3].map(n => { const f = `${g[0]}-${n}${n === 3 ? '-portrait' : ''}.png`; return { n, portrait: n === 3, img: base + 'base/' + f, meas: base + 'measurements/' + f, labels: base + 'ruin-letters/' + f, ov: true }; });
 }

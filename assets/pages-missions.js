@@ -1,12 +1,12 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612101310';
-import { t, getLang } from './i18n.js?v=202612101310';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612101310';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612101310';
-import qrcode from './qr.js?v=202612101310';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612101310';
+import { db, DEMO } from './db.js?v=202612140504';
+import { t, getLang } from './i18n.js?v=202612140504';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612140504';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612140504';
+import qrcode from './qr.js?v=202612140504';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612140504';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -638,17 +638,18 @@ function terrainDialog() {
   const l = lays().find(x => x.n === M.layout); if (!l) return;
   const dn = id => (DISPOSITIONS.find(d => d[0] === id) || [, ''])[1];
   const ov = document.createElement('div'); ov.className = 'tv-full'; ov.setAttribute('role', 'dialog');
-  ov.innerHTML = `<div class="tv-bar"><b>Layout ${l.n}</b><label class="tv-meas"><input type="checkbox" checked><span>${esc(L('Maße', 'Measurements'))}</span></label><button type="button" class="tv-x" aria-label="${esc(L('Schließen', 'Close'))}">✕</button></div>
-    <div class="tv-stage"><img src="${l.meas}" alt="Layout ${l.n}"></div>
+  // since EC 1.4 GDM gives a base picture plus transparent overlays (measurements, area letters) that are laid on top
+  ov.innerHTML = `<div class="tv-bar"><b>Layout ${l.n}</b><label class="tv-meas"><input type="checkbox" data-tg="meas" checked><span>${esc(L('Maße', 'Measurements'))}</span></label>${l.ov && l.labels ? `<label class="tv-meas"><input type="checkbox" data-tg="lab"><span>${esc(L('Bereiche', 'Areas'))}</span></label>` : ''}<button type="button" class="tv-x" aria-label="${esc(L('Schließen', 'Close'))}">✕</button></div>
+    <div class="tv-stage">${l.ov ? `<div class="tv-pic"><img src="${l.img}" alt="Layout ${l.n}"><img class="tv-ov" data-ov="meas" src="${l.meas}" alt=""><img class="tv-ov" data-ov="lab" src="${l.labels || ''}" alt="" hidden></div>` : `<img src="${l.meas}" alt="Layout ${l.n}">`}</div>
     <div class="tv-foot">${esc(`${M.a.name}: ${dn(M.a.disp)} · ${M.b.name}: ${dn(M.b.disp)}`)} · Layouts: GDM 2026 · Battlemaster</div>`;
   document.body.appendChild(ov); document.body.classList.add('tv-on');
-  const img = ov.querySelector('img'), stage = ov.querySelector('.tv-stage');
+  const img = ov.querySelector('img'), stage = ov.querySelector('.tv-stage'), pic = ov.querySelector('.tv-pic') || img;
   const angle = () => { const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0); return ((a % 360) + 360) % 360; };
   const base = angle(); // the orientation when the view was opened is "upright"
   const fit = () => { const d = (angle() - base + 360) % 360; const side = d === 90 || d === 270; const w = stage.clientWidth, h = stage.clientHeight;
-    img.style.maxWidth = (side ? h : w) + 'px'; img.style.maxHeight = (side ? w : h) + 'px'; img.style.transform = `rotate(${-d}deg)`; };
+    img.style.maxWidth = (side ? h : w) + 'px'; img.style.maxHeight = (side ? w : h) + 'px'; pic.style.transform = `rotate(${-d}deg)`; };
   const onRot = () => setTimeout(fit, 120);
-  ov.querySelector('input').onchange = e => { img.src = e.target.checked ? l.meas : l.img; };
+  ov.querySelectorAll('[data-tg]').forEach(i => { i.onchange = () => { if (!l.ov) { img.src = i.checked ? l.meas : l.img; return; } const o = ov.querySelector(`[data-ov="${i.dataset.tg}"]`); if (o) o.hidden = !i.checked; }; });
   const close = () => { window.removeEventListener('resize', onRot); window.removeEventListener('orientationchange', onRot); if (screen.orientation) screen.orientation.removeEventListener('change', onRot); ov.remove(); document.body.classList.remove('tv-on'); };
   ov.querySelector('.tv-x').onclick = close;
   window.addEventListener('resize', onRot); window.addEventListener('orientationchange', onRot); if (screen.orientation) screen.orientation.addEventListener('change', onRot);
