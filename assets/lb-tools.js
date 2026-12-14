@@ -1,7 +1,7 @@
 // List builder extras (no DOM state): list analysis, comparison, import of GW app / NewRecruit / ListForge texts,
 // hand-over to MathHammer and the collection, games played with a list.
-import { fromJson } from './dp-import.js?v=202612141234';
-import { norm, loState, loDefault, loOpt, loPicks, weaponCounts, tierFor, enhList, DISPOSITIONS, SIZES, prepEnh, enhAllowed, defOf, loSlot } from './lb-core.js?v=202612141234';
+import { fromJson } from './dp-import.js?v=202612141243';
+import { norm, loState, loDefault, loOpt, loPicks, weaponCounts, tierFor, enhList, DISPOSITIONS, SIZES, prepEnh, enhAllowed, defOf, loSlot } from './lb-core.js?v=202612141243';
 
 const nk = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’'`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const avg = x => { const t = String(x || '').toUpperCase().replace(/\s/g, ''); const m = t.match(/^(\d*)D(3|6)([+-]\d+)?$/); if (m) return (+m[1] || 1) * (m[2] === '3' ? 2 : 3.5) + (+m[3] || 0); const n = parseFloat(t); return isFinite(n) ? n : 0; };

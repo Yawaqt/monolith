@@ -46,7 +46,7 @@ function prepare(o) {
   const reduce = d => { if (o.dmgRed === 'half' || o.dmgRed === 'half1') d = Math.ceil(d / 2); if (o.dmgRed === '1' || o.dmgRed === 'half1') d -= 1; return Math.max(1, d); };
   const fire = st => {
     let attacks = 0; for (let m = 0; m < Math.max(1, +o.models); m++) attacks += rollExpr(A, o.atkRr ? 'low' : null) + extraAtk;
-    let hits = 0, autoW = 0, oneHit = hitRr === 'one', oneWound = o.woundRr === 'one', oneDmg = o.dmgRr === 'one';
+    let hits = 0, autoW = 0, oneHit = hitRr === 'one', oneWound = o.woundRr === 'one', oneDmg = o.dmgRr === 'one', fixHit = +o.fixHit || 0, fixWound = +o.fixWound || 0, fixSave = +o.fixSave || 0;
     for (let i = 0; i < attacks; i++) {
       if (o.torrent) { hits++; continue; }
       let d = roll(6);
@@ -55,6 +55,7 @@ function prepare(o) {
       const fail = x => !crit(x) && (x === 1 || x <= indFail || x + hitMod < sk);
       const want = x => fail(x) ? true : (hitRr === 'fish' && !crit(x));
       if ((hitRr === 'ones' && d === 1) || ((hitRr === 'all' || hitRr === 'fish') && want(d)) || (oneHit && fail(d))) { if (oneHit && fail(d)) oneHit = false; d = roll(6); }
+      if (fail(d) && fixHit > 0) { fixHit--; d = 6; } // Act of Faith / Branching Fates: one Hit roll becomes a 6
       if (fail(d)) continue;
       if (crit(d) && o.lethal) autoW++; else hits++;
       if (crit(d) && sus !== '0') hits += susN();
@@ -67,13 +68,14 @@ function prepare(o) {
       const fail = x => !crit(x) && (x === 1 || x + woundMod < wt);
       const want = x => fail(x) ? true : (o.woundRr === 'fish' && !crit(x));
       if ((o.woundRr === 'ones' && d === 1) || ((o.woundRr === 'all' || o.woundRr === 'fish') && want(d)) || (oneWound && fail(d))) { if (oneWound && fail(d)) oneWound = false; d = roll(6); }
+      if (fail(d) && fixWound > 0) { fixWound--; d = 6; } // one Wound roll becomes a 6
       if (fail(d)) continue;
       wounds++;
       if (crit(d) && o.dev) { let dd = rollExpr(D, dmgRrMode); if (oneDmg && D.n && dd < avgExpr(D)) { oneDmg = false; dd = rollExpr(D); } devs.push(reduce(dd + (+o.dmgMod || 0) + (+o.melta || 0))); } else normal++;
     }
     wounds += autoW;
     let unsaved = 0; const dmgs = [];
-    for (let i = 0; i < normal; i++) { const d = roll(6); if (!saved(d)) { unsaved++;
+    for (let i = 0; i < normal; i++) { let d = roll(6); if (!saved(d) && fixSave > 0) { fixSave--; d = 6; } if (!saved(d)) { unsaved++;
       let dd = rollExpr(D, dmgRrMode); if (oneDmg && D.n && dd < avgExpr(D)) { oneDmg = false; dd = rollExpr(D); }
       dmgs.push(reduce(dd + (+o.dmgMod || 0) + (+o.melta || 0))); } }
     const fnpRoll = (x, mortal) => { const f = fnpOf(mortal); if (!f) return x; let s = 0; for (let i = 0; i < x; i++) if (roll(6) < f) s++; return s; };

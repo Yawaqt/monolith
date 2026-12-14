@@ -1,14 +1,14 @@
 // Matchup (admins, in test): two armies side by side – saved lists from the list builder or any faction with a detachment – and
 // single units pinned against each other. Every pin simulates the attacker's weapons against the target unit (MathHammer engine)
 // with the army, detachment, stratagem, enhancement, aura and datasheet rules that apply (IRONBUILT rule effects, CC BY-SA 4.0).
-import { loadList } from './lb-view.js?v=202612141234';
-import { db } from './db.js?v=202612141234';
-import { getLang } from './i18n.js?v=202612141234';
-import { esc, toast } from './core.js?v=202612141234';
-import { kdcFactions } from './lb-core.js?v=202612141234';
-import { buildPin, weaponList, members, SRC } from './mu-core.js?v=202612141234';
-import { simulateUnit } from './mh-core.js?v=202612141234';
-import { appHead, abar, swipe } from './ui.js?v=202612141234';
+import { loadList } from './lb-view.js?v=202612141243';
+import { db } from './db.js?v=202612141243';
+import { getLang } from './i18n.js?v=202612141243';
+import { esc, toast } from './core.js?v=202612141243';
+import { kdcFactions } from './lb-core.js?v=202612141243';
+import { buildPin, weaponList, members, SRC } from './mu-core.js?v=202612141243';
+import { simulateUnit } from './mh-core.js?v=202612141243';
+import { appHead, abar, swipe } from './ui.js?v=202612141243';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const K = 'monolith.matchup.v1';
@@ -57,7 +57,7 @@ function sideHtml(k) {
   const units = top(sd).map(r => { const on = S.sel && S.sel.k === k && S.sel.u === r.u.uid; const pinned = S.pins.filter(p => (p.from === k && p.au === r.u.uid) || (p.from !== k && p.tu === r.u.uid)).length;
     return `<div class="mu-u${on ? ' on' : ''}" data-g="${esc(r.c.group)}"><button type="button" class="mu-u-b" data-u="${k}|${r.u.uid}"><b>${esc(label(sd, r))}</b><small>${r.pts + members(sd, r).slice(1).reduce((a, g) => a + g.pts, 0)} ${esc(L('Pkt', 'pts'))}${pinned ? ` · ${pinned} Pin${pinned > 1 ? 's' : ''}` : ''}</small></button>
       ${isFac ? `<span class="mu-u-x">${r.c.sizes.length > 1 ? `<select data-usz="${k}|${r.u.uid}">${r.c.sizes.map(n => `<option${n === r.u.size ? ' selected' : ''}>${n}</option>`).join('')}</select>` : ''}<button type="button" class="icon xs" data-urm="${k}|${r.u.uid}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></span>` : ''}</div>`; }).join('');
-  const add = isFac ? `<div class="mu-add"><input type="search" data-fq="${k}" placeholder="${esc(L('Einheit hinzufügen …', 'Add unit …'))}" value="${esc(x.q || '')}"><div class="mu-res">${x.q ? sd.cat.filter(c => c.name.toLowerCase().includes(x.q.toLowerCase())).slice(0, 10).map(c => `<button type="button" data-fadd="${k}|${esc(c.key)}">${esc(c.name)} <small>${c.sizes.join('/')}</small></button>`).join('') : ''}</div></div>` : '';
+  const add = isFac ? `<div class="mu-add"><input type="search" data-fq="${k}" placeholder="${esc(L('Einheit hinzufügen …', 'Add unit …'))}" value="${esc(x.q || '')}"><div class="mu-res">${x.q ? sd.cat.filter(c => c.name.toLowerCase().includes(x.q.toLowerCase())).slice(0, 60).map(c => `<button type="button" data-fadd="${k}|${esc(c.key)}">${esc(c.name)} <small>${c.sizes.join('/')}</small></button>`).join('') : ''}</div></div>` : '';
   return `<section class="mu-side${sel ? ' picking' : ''}" data-side="${k}"><h2>${k === 'a' ? L('Armee A', 'Army A') : L('Armee B', 'Army B')} <small class="mute">${esc(sd.fac.name)}</small></h2>${pick}${src}${det}
     <div class="mu-units">${units || `<p class="mute small">${esc(isFac ? L('Noch keine Einheiten – unten suchen und hinzufügen.', 'No units yet – search and add below.') : L('Die Liste ist leer.', 'The list is empty.'))}</p>`}</div>${add}</section>`;
 }
@@ -85,11 +85,24 @@ let RT = 0;
 const refresh = () => { cancelAnimationFrame(RT); RT = requestAnimationFrame(() => { for (const p of S.pins) { const box = el0 && el0.querySelector(`[data-pin="${p.id}"]`); if (!box || !box.dataset.wait) continue;
   const open = [...box.querySelectorAll('details.mu-d')].map(d => d.open); const t = document.createElement('div'); t.innerHTML = pinHtml(p); const nb = t.firstElementChild; nb.querySelectorAll('details.mu-d').forEach((d, i) => { if (open[i]) d.open = true; }); box.replaceWith(nb); } }); };
 const f1 = x => (Math.round(x * 10) / 10).toLocaleString(getLang() === 'de' ? 'de-AT' : 'en-GB');
+// the rest of the chosen detachments' stratagems and rules: listed too (as text) when the data has no effect the simulation can use
+function extra(sd, phase, def, have) {
+  const out = []; const seen = new Set(have.map(r => (r.b.detachment || '') + '|' + String(r.b.name || '').toLowerCase()));
+  for (const d of sd.dets.filter(x => (sd.list.dets || []).includes(x.n))) {
+    for (const [n, type, cp, when, target, eff] of d.st || []) { const w = String(when || '').toLowerCase(); if (seen.has(d.n + '|' + n.toLowerCase())) continue;
+      const opp = /opponent/.test(w); const ph = /any phase/.test(w) || (phase === 'ranged' ? /shooting phase/.test(w) : /fight phase/.test(w));
+      if (def ? !(opp || /fight phase/.test(w) && phase === 'melee') : (opp && !/fight phase/.test(w))) continue;
+      out.push({ b: { id: 'x:' + d.n + ':' + n, name: n, src: ph ? 'strat' : 'strat2', detachment: d.n, cp, note: `${when ? 'When: ' + when + ' ' : ''}${eff || ''}`.slice(0, 320) }, id: 'x:' + d.n + ':' + n, ok: false, auto: false }); }
+    if (!def && !have.some(r => r.b.src === 'det' && r.b.detachment === d.n)) for (const [n, tx] of d.rule || []) out.push({ b: { id: 'xr:' + d.n, name: n, src: 'det', detachment: d.n, note: String(tx || '').slice(0, 320) }, id: 'xr:' + d.n, ok: false, auto: false });
+  }
+  return out;
+}
 function pinHtml(p) {
   const A = SIDE[p.from], B = SIDE[p.from === 'a' ? 'b' : 'a']; const ar = findRow(p.from, p.au), br = findRow(p.from === 'a' ? 'b' : 'a', p.tu);
   if (!A || !B || !ar || !br) return `<article class="mu-pin bad"><p class="mute">${esc(L('Eine der Einheiten gibt es nicht mehr.', 'One of the units no longer exists.'))}</p><button type="button" class="btn ghost sm" data-prm="${p.id}">${esc(L('Entfernen', 'Remove'))}</button></article>`;
   const P = buildPin(A, ar, B, br, p); const got = result(P); const R = got.r || (got.wait ? LAST.get(p.id) : null); if (got.r) LAST.set(p.id, got.r);
-  const ws = weaponList(A, ar, p.ph === 'melee' ? 'melee' : 'ranged'); const sit = p.sit || {};
+  const ws = weaponList(A, ar, p.ph === 'melee' ? 'melee' : 'ranged'); const sit = p.sit || {}; const ph = p.ph === 'melee' ? 'melee' : 'ranged';
+  const offAll = [...P.offR, ...extra(A, ph, false, P.offR)], defAll = [...P.defR, ...extra(B, ph, true, P.defR)];
   const rd = (rs, kind) => { if (!rs.length) return `<p class="mute small">${esc(L('Keine passenden Regeln in den Daten.', 'No matching rules in the data.'))}</p>`;
     const by = new Map(); for (const r of rs) { const g = r.b.src || 'army'; if (!by.has(g)) by.set(g, []); by.get(g).push(r); }
     return [...by].map(([g, xs]) => `<p class="mu-rg">${esc(L(...(SRC[g] || SRC.army)))}</p>${xs.map(r => { const v = (p[kind] || {})[r.id]; const on = r.ok && (v == null ? r.auto : !!v);
@@ -107,8 +120,8 @@ function pinHtml(p) {
       : got.wait ? `<p class="mute mu-calc">${esc(L('Rechnet …', 'Calculating …'))}</p>` : `<p class="mute">${esc(P.labels.length || ws.length ? L('Keine Waffe gewählt.', 'No weapon selected.') : L('Keine Waffen für diese Phase.', 'No weapons for this phase.'))}</p>`}
     <details class="mu-d"><summary>${esc(L('Waffen', 'Weapons'))} <small class="mute">${P.labels.length}/${ws.length}</small></summary>${ws.map(w => { const i = P.labels.findIndex(l => l.key === w.key); const per = R && i >= 0 ? R.per[i] : null;
       return `<label class="mu-r"><input type="checkbox" data-w="${p.id}|${esc(w.key)}"${(p.ws || {})[w.key] === false ? '' : ' checked'}><span><b>${w.n > 1 ? w.n + '× ' : ''}${esc(w.name)}</b>${members(A, ar).length > 1 ? ` <em>${esc(w.who)}</em>` : ''}${per ? ` <em>Ø ${f1(per.dmg)} ${esc(L('Schaden', 'dmg'))}</em>` : ''}${w.kw ? `<small>${esc(w.kw)}</small>` : ''}</span></label>`; }).join('')}</details>
-    <details class="mu-d"><summary>${esc(L('Regeln Angreifer', 'Attacker rules'))} <small class="mute">${nOn(P.offR, 'off')} ${esc(L('aktiv', 'active'))}</small></summary>${rd(P.offR, 'off')}</details>
-    <details class="mu-d"><summary>${esc(L('Regeln Verteidiger', 'Defender rules'))} <small class="mute">${nOn(P.defR, 'def')} ${esc(L('aktiv', 'active'))}</small></summary>${rd(P.defR, 'def')}
+    <details class="mu-d"><summary>${esc(L('Regeln Angreifer', 'Attacker rules'))} <small class="mute">${nOn(P.offR, 'off')} ${esc(L('aktiv', 'active'))} · ${offAll.length}</small></summary>${rd(offAll, 'off')}</details>
+    <details class="mu-d"><summary>${esc(L('Regeln Verteidiger', 'Defender rules'))} <small class="mute">${nOn(P.defR, 'def')} ${esc(L('aktiv', 'active'))} · ${defAll.length}</small></summary>${rd(defAll, 'def')}
       <p class="mute small">T${esc(P.T0.t)} · Sv ${esc(P.T0.sv)}+${+P.T0.inv ? ` · ${esc(P.T0.inv)}++` : ''}${+P.T0.fnp ? ` · FNP ${esc(P.T0.fnp)}+` : ''} · ${N} ${esc(L('Modelle', 'models'))} (${esc(P.pool.join('/').slice(0, 60))} ${esc(L('LP', 'W'))})</p></details></article>`;
 }
 
@@ -149,7 +162,7 @@ function bind(el) {
     if (d('w')) { const [id, ...rest] = d('w').split('|'); const key = rest.join('|'); const p = pin(id); if (p) { p.ws = { ...(p.ws || {}), [key]: t.checked }; redo(); } return; }
   };
   el.oninput = e => { const t = e.target; if (t.dataset.fq) { const k = t.dataset.fq; S[k].q = t.value; const box = t.parentElement.querySelector('.mu-res'); const sd = SIDE[k];
-    box.innerHTML = t.value && sd ? sd.cat.filter(c => c.name.toLowerCase().includes(t.value.toLowerCase())).slice(0, 10).map(c => `<button type="button" data-fadd="${k}|${esc(c.key)}">${esc(c.name)} <small>${c.sizes.join('/')}</small></button>`).join('') : ''; } };
+    box.innerHTML = t.value && sd ? sd.cat.filter(c => c.name.toLowerCase().includes(t.value.toLowerCase())).slice(0, 60).map(c => `<button type="button" data-fadd="${k}|${esc(c.key)}">${esc(c.name)} <small>${c.sizes.join('/')}</small></button>`).join('') : ''; } };
   el.onclick = async e => {
     const q = s => e.target.closest(s); let b;
     if ((b = q('[data-u]'))) { const [k, u] = b.dataset.u.split('|');

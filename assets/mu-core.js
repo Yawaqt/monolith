@@ -1,8 +1,8 @@
 // Matchup engine (no DOM): which army / detachment / stratagem / enhancement / aura / datasheet rules apply when one unit attacks
 // another, and the MathHammer option sets for every weapon of the attacking unit with those rules applied.
 // Rule effects: IRONBUILT's machine-readable buffs (assets/data/ib/buffs/<army>.json, CC BY-SA 4.0).
-import { norm } from './lb-core.js?v=202612141234';
-import { mhAttacker, mhTarget, weaponsOf, modelsOf, statFor } from './lb-tools.js?v=202612141234';
+import { norm } from './lb-core.js?v=202612141243';
+import { mhAttacker, mhTarget, weaponsOf, modelsOf, statFor } from './lb-tools.js?v=202612141243';
 
 const N = s => norm(s);
 const has = (set, k) => set.has(N(k));
@@ -19,13 +19,13 @@ export function selOk(sel, kws, name) {
 // effects the simulation can take into account
 const OFF = new Set(['hitMod', 'woundMod', 'bsMod', 'wsMod', 'bsSet', 'sMod', 'tMod', 'attacksMod', 'attacksSetTorrent', 'apMod', 'damageMod', 'damageSet', 'hitRerollOnes', 'hitRerollFull', 'hitRerollOne',
   'woundRerollOnes', 'woundRerollFull', 'woundRerollOne', 'damageRerollFull', 'damageRerollOne', 'attacksReroll', 'addsLethal', 'lethalHits', 'addsSustained', 'sustainedHits', 'addsDevastating', 'addsLance', 'addsBlast',
-  'addsRapid', 'addsCleave', 'addsHeavy', 'ignoreCover', 'critHitOn', 'critWoundOn', 'addsAnti', 'ignoreHitMods', 'ignoreWoundMods', 'woundModIfSltT', 'woundModIfSleT', 'addsPrecision', 'rangeSet']);
-const DEF = new Set(['apWorsen', 'fnp', 'fnpMortal', 'inv', 'dmgReduction', 'hitPenalty', 'woundPenalty', 'woundPenaltyIfSgtT', 'coverGranted', 'tBuff', 'saveMod', 'svSet', 'dmgCap']);
+  'addsRapid', 'addsCleave', 'addsHeavy', 'ignoreCover', 'critHitOn', 'critWoundOn', 'addsAnti', 'ignoreHitMods', 'ignoreWoundMods', 'woundModIfSltT', 'woundModIfSleT', 'addsPrecision', 'rangeSet', 'miracleHit6', 'miracleWound6', 'branchingFates']);
+const DEF = new Set(['miracleSave', 'miracleSaveAny', 'apWorsen', 'fnp', 'fnpMortal', 'inv', 'dmgReduction', 'hitPenalty', 'woundPenalty', 'woundPenaltyIfSgtT', 'coverGranted', 'tBuff', 'saveMod', 'svSet', 'dmgCap']);
 const effOf = (b, def) => (def ? b.defEffect || b.effect : b.effect) || {};
 export const supported = (b, def) => { const e = effOf(b, def); const ks = Object.keys(e).concat(Object.keys((b.byPhase || {}).ranged || {}), Object.keys((b.byPhase || {}).melee || {}));
   return ks.length > 0 && ks.some(k => (def ? DEF : OFF).has(k)) && !b.mhOnly && !b.ltOnly && !b.miracleDice && !b.aspectTokens && !b.psyCommunion; };
 
-export const SRC = { army: ['Army Rule', 'Army Rule'], det: ['Detachment', 'Detachment'], strat: ['Stratagem', 'Stratagem'], enh: ['Enhancement', 'Enhancement'], aura: ['Aura', 'Aura'], unit: ['Datasheet', 'Datasheet'] };
+export const SRC = { army: ['Army Rule', 'Army Rule'], det: ['Detachment', 'Detachment'], strat: ['Stratagem', 'Stratagem'], enh: ['Enhancement', 'Enhancement'], aura: ['Aura', 'Aura'], unit: ['Datasheet', 'Datasheet'], strat2: ['Stratagem – andere Phase', 'Stratagem – other phase'] };
 
 // side = { fac, list: { dets, units }, rows (validate rows), buffs: { off, def } }; unit = a top-level row with its attached leaders
 export function members(side, row) { return [row, ...side.rows.filter(x => x.u.lead === row.u.uid)].filter(r => r.c); }
@@ -39,9 +39,9 @@ export function rulesFor(side, row, phase, other, otherRow, def) {
   const me = unitInfo(side, row), them = otherRow ? unitInfo(other, otherRow) : null; const dets = new Set((side.list.dets || []).map(N));
   const armyNames = new Set(side.rows.filter(r => r.c).map(r => N(r.c.name)));
   const ch = side.fac && side.fac.chapter ? N(side.fac.chapter) : null;
-  const out = [];
+  const out = []; let miracle = false;
   for (const b of (def ? side.buffs.def : side.buffs.off) || []) {
-    if (b.mhOnly || b.ltOnly || b.miracleDice || b.aspectTokens || b.psyCommunion || b.gate) continue; // dice tricks the simulation does not model
+    if (b.mhOnly || b.ltOnly || b.miracleDice || b.aspectTokens || b.psyCommunion || b.gate) { if (b.miracleDice || (def && /miracle/i.test(b.id || ''))) miracle = true; continue; } // MathHammer-only dice settings: replaced by the Acts of Faith below
     const sc = def ? (b.defScope || b.scope || 'all') : (b.scope || 'all'); if (sc !== 'all' && sc !== phase) continue;
     if (b.detachment && !dets.has(N(b.detachment))) continue;
     if (b.chapter && !(ch === N(b.chapter) || me.kws.has(N(b.chapter)) || (!ch && N(b.chapter) === 'CODEX'))) continue;
@@ -60,6 +60,12 @@ export function rulesFor(side, row, phase, other, otherRow, def) {
     const ok = supported(b, def);
     const auto = ok && !b.cond && (b.locked || b.defaultOn || (b.src === 'enh' && !b.group) || (b.src === 'unit' && !b.group) || (b.requireAttached && b.unit && me.names.has(N(b.unit))));
     out.push({ b, id: b.id, auto: !!auto, ok, sel: b.selfModelOnly ? me.ms.filter(r => selOk(at, new Set(r.c.kws), r.c.name)).map(r => r.u.uid) : null });
+  }
+  if (miracle && me.kws.has('ADEPTA SORORITAS')) {
+    const m = (id, name, eff, note) => out.push({ b: { id, name, src: 'army', group: def ? 'aof-d' : 'aof', [def ? 'defEffect' : 'effect']: eff, note }, id, auto: false, ok: true, sel: null });
+    if (def) m('aof:save', 'Act of Faith: saving throw → 6', { miracleSave: 1 }, 'One failed saving throw is replaced by a Miracle dice showing 6.');
+    else { m('aof:hit', 'Act of Faith: Hit roll → 6', { miracleHit6: 1 }, 'One failed Hit roll is replaced by a Miracle dice showing 6 (Critical Hit).');
+      m('aof:wound', 'Act of Faith: Wound roll → 6', { miracleWound6: 1 }, 'One failed Wound roll is replaced by a Miracle dice showing 6 (Critical Wound).'); }
   }
   return out;
 }
@@ -85,6 +91,7 @@ function offApply(o, e, ctx) {
     case 'addsAnti': { const t = typeof x === 'object' ? Object.entries(x).filter(([kw]) => ctx.tk.has(N(kw))).map(([, n]) => n) : [x]; if (t.length) o.anti = Math.min(+o.anti || 7, ...t); break; }
     case 'ignoreHitMods': case 'ignoreWoundMods': o.ignoreMods = true; break;
     case 'woundModIfSltT': if (o.s < o.t) o.woundMod += v(x); break; case 'woundModIfSleT': if (o.s <= o.t) o.woundMod += v(x); break;
+    case 'miracleHit6': case 'branchingFates': if (!ctx.fix) { o.fixHit = 1; ctx.fix = true; } break; case 'miracleWound6': if (!ctx.fix) { o.fixWound = 1; ctx.fix = true; } break;
   }
 }
 function defApply(o, e, ctx) {
@@ -95,6 +102,7 @@ function defApply(o, e, ctx) {
     case 'hitPenalty': o.hitMod -= v(x); break; case 'woundPenalty': o.woundMod -= v(x); break; case 'woundPenaltyIfSgtT': if (o.s > o.t) o.woundMod -= v(x); break;
     case 'coverGranted': if (ctx.ranged) o.cover = true; break; case 'tBuff': o.t += v(x); break; case 'saveMod': o.saveMod = true; break; case 'svSet': o.sv = Math.min(o.sv, x); break;
     case 'dmgCap': o.dmg = '1'; o.dmgMod = 0; o.melta = 0; break;
+    case 'miracleSave': case 'miracleSaveAny': if (!ctx.fixS) { o.fixSave = 1; ctx.fixS = true; } break;
   }
 }
 const pickEff = (b, def, phase, kws, tier) => { let e = tier && b.tier && b.tier.effect ? { ...effOf(b, def), ...b.tier.effect } : effOf(b, def); if (b.byPhase && b.byPhase[phase]) e = { ...e, ...b.byPhase[phase] };
@@ -120,14 +128,15 @@ export function buildPin(A, arow, B, brow, pin) {
   const offR = rulesFor(A, arow, phase, B, brow, false), defR = rulesFor(B, brow, phase, A, arow, true);
   const on = (r, map) => { const v = (map || {})[r.id]; return v == null ? r.auto : !!v; };
   const offOn = offR.filter(r => r.ok && on(r, pin.off)), defOn = defR.filter(r => r.ok && on(r, pin.def));
-  const profiles = [], labels = [];
+  const profiles = [], labels = []; let usedFix = false, usedFixS = false;
   for (const r of members(A, arow)) for (const [w, n] of weaponsOf(r.c, r.u)) {
     if ((w[2] === 'Melee') !== !ranged) continue; const key = r.u.uid + '|' + w[0]; if (pin.ws && pin.ws[key] === false) continue;
     const o = weaponBase(w, n, tk, sit); if (!o) continue;
     Object.assign(o, { t: +T0.t, sv: +T0.sv, inv: +T0.inv, fnp: +T0.fnp, w: 1, tmodels: pool.length, cover: ranged && !!sit.cover, saveMod: false, apMod: false, dmgRed: '0', fnpPsy: 0, fnpMw: 0, wMinus: false, wPlus: false });
-    const ctx = { ranged, tk, half: sit.half, still: sit.still, heavy: /\bheavy\b/i.test(w[8] || '') && sit.still };
+    const ctx = { ranged, tk, half: sit.half, still: sit.still, heavy: /\bheavy\b/i.test(w[8] || '') && sit.still, fix: usedFix, fixS: usedFixS };
     for (const x of offOn) { if (x.sel && !x.sel.includes(r.u.uid)) continue; if (!selOk(x.b.appliesToWeapon, new Set(String(w[8] || '').split(/,\s*/).map(N)), w[0])) continue; offApply(o, pickEff(x.b, false, phase, tk, (pin.tier || {})[x.id]), ctx); }
     for (const x of defOn) { if (x.b.vsKeyword && !String(w[8] || '').toLowerCase().includes(String(x.b.vsKeyword).toLowerCase())) continue; defApply(o, pickEff(x.b, true, phase, tk, (pin.tier || {})[x.id]), ctx); }
+    if (ctx.fix) usedFix = true; if (ctx.fixS) usedFixS = true; // one Act of Faith per unit, not per weapon
     profiles.push(o); labels.push({ key, name: w[0], n, who: r.c.name, kw: w[8] || '' });
   }
   return { profiles, labels, pool, offR, defR, T0 };
