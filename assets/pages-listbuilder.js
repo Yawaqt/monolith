@@ -1,10 +1,10 @@
 // List builder (admins, in test): build army lists from the 40kdc community dataset (CC BY 4.0; built weekly into assets/data/kdc by tools/kdc).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { db, DEMO } from './db.js?v=202612140855';
-import { getLang } from './i18n.js?v=202612140855';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140855';
-import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140855';
+import { db, DEMO } from './db.js?v=202612140857';
+import { getLang } from './i18n.js?v=202612140857';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140857';
+import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140857';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -62,10 +62,10 @@ export async function listbuilder(el, id) {
         <div class="lb-src"><b>IRONBUILT</b><span>${esc(L('Neueste Punkte (Einheiten, Ausrüstung, Enhancements, Detachment Points), solange 40kdc älter ist', 'Newest points (units, wargear, enhancements, Detachment Points) while 40kdc is older'))}</span>
           <small>${IBP ? esc(`${IBP.label} · ${IBP.version}`) : esc(L('nicht gefunden', 'not found'))} · <a href="https://github.com/IRONBUILT-LLC/ironbuilt-data" target="_blank" rel="noopener">CC BY-SA 4.0</a></small></div>
         <div class="lb-src"><b>Mission Deck 2026-27</b><span>${esc(L('Kartentexte für den Missions-Tracker', 'Card texts for the mission tracker'))}</span>
-          <small>${msMeta ? esc(L(`${Object.keys(msMeta.pm || {}).length} Primary · ${Object.keys(msMeta.sm || {}).length} Secondary · geladen ${fmtDate(msMeta.synced_at)}`, `${Object.keys(msMeta.pm || {}).length} primary · ${Object.keys(msMeta.sm || {}).length} secondary · loaded ${fmtDate(msMeta.synced_at)}`)) : esc(L('noch nicht geladen', 'not loaded yet'))}</small>
+          <small>${msMeta ? esc(L(`${Object.keys(msMeta.pm || {}).length} Primary · ${Object.keys(msMeta.sm || {}).length} Secondary · geladen ${fmtDate(String(msMeta.synced_at || "").slice(0, 10))}`, `${Object.keys(msMeta.pm || {}).length} primary · ${Object.keys(msMeta.sm || {}).length} secondary · loaded ${fmtDate(String(msMeta.synced_at || "").slice(0, 10))}`)) : esc(L('noch nicht geladen', 'not loaded yet'))}</small>
           <button type="button" class="btn ghost sm" data-sync="missions">${esc(L('Aktualisieren', 'Update'))}</button></div>
         <div class="lb-src"><b>${esc(L('Terrain-Layouts', 'Terrain layouts'))}</b><span>GDM 2026 · Battlemaster</span>
-          <small>${lyMeta ? esc(L(`${Object.keys(lyMeta.pairs || {}).length} Matchups · geladen ${fmtDate(lyMeta.synced_at)}`, `${Object.keys(lyMeta.pairs || {}).length} matchups · loaded ${fmtDate(lyMeta.synced_at)}`)) : esc(L('noch nicht geladen', 'not loaded yet'))}</small>
+          <small>${lyMeta ? esc(L(`${Object.keys(lyMeta.pairs || {}).length} Matchups · geladen ${fmtDate(String(lyMeta.synced_at || "").slice(0, 10))}`, `${Object.keys(lyMeta.pairs || {}).length} matchups · loaded ${fmtDate(String(lyMeta.synced_at || "").slice(0, 10))}`)) : esc(L('noch nicht geladen', 'not loaded yet'))}</small>
           <button type="button" class="btn ghost sm" data-sync="layouts">${esc(L('Aktualisieren', 'Update'))}</button></div>
       </div>
       <p class="small">${esc(L('Alles wird außerdem automatisch jeden Montag in der Früh aktualisiert.', 'Everything is also updated automatically every Monday morning.'))}</p>
