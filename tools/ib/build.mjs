@@ -39,8 +39,10 @@ function copies(u) {
   if (u.ptsTiers && u.ptsTiers.length) return [[1, 0, u.ptsTiers]];
   return (u.ptsTable || []).length ? [[1, 0, u.ptsTable.map(p => [p.minModels, p.pts])]] : [];
 }
+// model entries can be groups of models ({isGroup, models: […]}): flatten them
+const flat = ms => (ms || []).flatMap(m => m && m.isGroup && Array.isArray(m.models) ? flat(m.models) : [m]);
 function unit(u) {
-  const ms = u.models || []; const weapons = new Map(); const add = w => { if (w && w.name && !weapons.has(w.name)) weapons.set(w.name, W(w)); };
+  const ms = flat(u.models); const weapons = new Map(); const add = w => { if (w && w.name && !weapons.has(w.name)) weapons.set(w.name, W(w)); };
   const st = []; const seenSt = new Set(); const opt = [];
   for (const m of ms) {
     if (m.stats) { const r = ST(m.name, m.stats); const k = r.slice(1).join('|'); if (!seenSt.has(k)) { seenSt.add(k); st.push(r); } }
@@ -78,6 +80,54 @@ for (const [name, F] of Object.entries(D.factions)) {
 try { const M = await load('datasets/wh40k-11e-maps.json');
   writeFileSync(new URL('maps.json', OUT), JSON.stringify({ version: M.version, note: M.note || '', key: M.key && M.key.image, maps: (M.layouts || []).map(l => ({ a: l.attacker.disposition, b: l.defender.disposition, l: l.layout, mission: l.attacker.mission, page: l.page, img: l.image })) }));
   index.maps = (M.layouts || []).length; } catch (err) { console.warn('maps', err.message); }
+// ---------- the admin list builder takes ALL its data from here: one document per army in the list builder's format
+// (same faction ids as before, so saved lists keep working). Space Marine chapters are own entries with parent
+// adeptus-astartes; their detachments: the 40kdc files (if present) say which chapter a detachment belongs to, else the
+// rules text names the chapter, else the chapter of the detachment before it (IRONBUILT lists them chapter by chapter).
+const LB = new URL('lb/', OUT); mkdirSync(LB, { recursive: true }); for (const f of readdirSync(LB)) unlinkSync(new URL(f, LB));
+const KDC = new URL('../kdc/', OUT);
+const kdcDoc = id => { try { return JSON.parse(readFileSync(new URL(id + '.json', KDC), 'utf8')); } catch { return null; } };
+const lbIndex = { source: 'IRONBUILT community datasets', license: index.license, version: D.version, dataslate: D.rulesRevision, title: D.rulesTitle, built_at: index.built_at, factions: [] };
+const names = Object.keys(D.factions); const use = names.filter(n => !(!/\(Codex\)$/.test(n) && names.includes(n + ' (Codex)')));
+const fid = n => slug(n.replace(/\s*\(Codex\)$/, ''));
+const baseOf = (u, mname) => { const det = String(u.baseSizeDetail || ''); for (const part of det.split('·').slice(1)) { const [who, sz] = part.split(':'); if (sz && who.split(',').map(x => x.trim()).includes(mname)) return sz.trim(); } return String(u.baseSize || '').split(',')[0].trim(); };
+const mbOf = (u, ms) => ms.map(m => { const b = baseOf(u, m.name); const o = b.match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i), r = b.match(/(\d+(?:\.\d+)?)\s*mm/i);
+  return [m.name, m.min ?? 1, m.max ?? m.min ?? 1, /hull/i.test(b) ? 'h' : o ? 'o' : 'r', o ? +o[1] : r ? +r[1] : 0, o ? +o[2] : r ? +r[1] : 0, null]; });
+function lbUnit(u) {
+  const x = unit(u); const fm = flat(u.models); const ms = fm.length ? fm : [{ name: u.name, min: 1, max: 1 }];
+  const fk = x.kw.filter(z => /^Faction: /.test(z)).map(z => z.slice(9));
+  const defs = []; for (const m of ms) { const w = (m.default || []).map(d => (d.__count > 1 ? d.__count + ' ' : '') + d.name); if (w.length) defs.push(`${ms.length > 1 ? m.name + ': ' : ''}${w.join(', ')}`); }
+  const o = []; for (const m of ms) for (const g of m.groups || []) { const os = g.options || []; if (os.length < 2 && !os.some(z => z.pts)) continue;
+    const many = (m.max ?? 1) > 1; o.push({ t: `${many ? `Any number of ${m.name} models can each take` : `${m.name}:`} ${g.name}${g.max > 1 ? ` (up to ${g.max})` : ''} – one of the following:`, c: os.map(z => z.pts ? `${z.name} (+${z.pts})` : z.name) }); }
+  const wg = []; for (const m of ms) for (const g of m.groups || []) for (const z of g.options || []) if (z.pts && !wg.some(w => w[0] === z.name)) wg.push([z.name, z.pts]);
+  return { i: slug(u.name), n: u.name, kw: x.kw.filter(z => !/^Faction: /.test(z)), fk, lg: !!u.legend, sup: (u.abilities || []).some(a => a.name === 'Support'), xfk: [], ld: x.ld.map(slug), ldk: [],
+    m: x.st.map(r => [r[0], r[1], r[2], r[3], x.iv ? x.iv.replace(/\+$/, '') : '-', r[4], r[5], r[6]]), w: x.w.map(w => [w[0], w[2], w[1] === 'M' ? 'Melee' : 'Ranged', w[3], w[4], w[5], w[6], w[7], w[8]]),
+    ab: [...x.core.map(c => [c, 'Core', '', '']), ...x.ab.map(a => [a[0], 'Datasheet', a[1], ''])], uc: x.comp.map(c => `${c[1] === c[2] ? c[1] : c[1] + '–' + c[2]} ${c[0]}`),
+    o, lo: defs.join('; '), c: x.c.flatMap(([f, to, z]) => z.map(([m, p]) => [f, to, p, m])), wg, pv: false, mb: mbOf(u, ms), ...(x.b ? { b: x.b } : {}) };
+}
+const chapterDocs = {}; // kdc chapter id -> its detachment names (hint)
+for (const n of use) {
+  const F = D.factions[n]; const id = fid(n); const units = (F.data && F.data.units) || []; const dd = F.detData || {};
+  const ds = units.filter(u => (u.ptsTable || u.ptsTiers || u.ptsCopies)).map(lbUnit);
+  const detNames = Object.keys(dd).filter(k => !k.startsWith('_') && dd[k]);
+  const kd = kdcDoc(id); const kReq = new Map(((kd && kd.det) || []).map(d => [norm(d.n), d.req || []]));
+  const chapters = id === 'adeptus-astartes' ? [...new Set(units.flatMap(u => (u.keywords || []).filter(k => /^Faction: /.test(k)).map(k => k.slice(9))).filter(c => c !== 'Adeptus Astartes'))] : [];
+  const kChap = new Map(); for (const c of chapters) { const cd = kdcDoc(slug(c)); for (const d of (cd && cd.det) || []) if (!kReq.has(norm(d.n)) || (d.req || []).length) kChap.set(norm(d.n), c); }
+  let prev = null; const det = detNames.map(k => { const v = dd[k]; let req = [];
+    if (chapters.length) { const t = [v.rule || '', ...(v.stratagems || []).map(s => `${s.target} ${s.effect}`), ...((F.data.enhancements || []).filter(e => e.detachment === k).map(e => e.desc))].join(' ').toUpperCase();
+      const hit = chapters.filter(c => t.includes(c.toUpperCase()));
+      const known = kChap.get(norm(k)) || (kReq.has(norm(k)) ? (kReq.get(norm(k))[0] || '') : null); // '' = all chapters
+      const ch = known != null ? known : hit.length === 1 ? hit[0] : prev; req = ch ? [ch] : []; prev = ch || (known === '' ? null : prev); }
+    return { i: slug(k), n: k, dp: v.dp ?? 1, fd: String(v.fd || '').split(/\s*[,/]\s*/).filter(Boolean), tags: [], req, rule: v.rule ? [[v.ruleName || k, tx(v.rule)]] : [], st: (v.stratagems || []).map(s => [s.name, s.type || '', s.cp ?? '', tx(s.when), tx(s.target), tx(s.effect)]) }; });
+  const enh = ((F.data && F.data.enhancements) || []).filter(e => detNames.includes(e.detachment)).map(e => ({ n: e.name, d: slug(e.detachment), c: e.pts, up: !!e.upgrade, nc: false, eh: false, cnt: true, tx: tx(e.desc), only: null, pv: false }));
+  const ar = dd._armyRule ? [[dd._armyRule.name || '', tx(dd._armyRule.rule)]] : [];
+  writeFileSync(new URL(id + '.json', LB), JSON.stringify({ id, name: n.replace(/\s*\(Codex\)$/, ''), parent: null, dataslate: D.rulesRevision, rules: ar, ds, det, enh }));
+  lbIndex.factions.push({ id, name: n.replace(/\s*\(Codex\)$/, ''), parent: null, units: ds.length, dets: det.length });
+  for (const c of chapters) { writeFileSync(new URL(slug(c) + '.json', LB), JSON.stringify({ id: slug(c), name: c, parent: id, dataslate: D.rulesRevision, rules: [], ds: [], det: [], enh: [] }));
+    lbIndex.factions.push({ id: slug(c), name: c, parent: id, units: ds.filter(u => u.fk.includes(c)).length, dets: det.filter(d => d.req.includes(c)).length }); }
+}
+lbIndex.factions.sort((a, b) => a.name.localeCompare(b.name));
+writeFileSync(new URL('index.json', LB), JSON.stringify(lbIndex, null, 1));
 writeFileSync(new URL('index.json', OUT), JSON.stringify(index, null, 1));
 writeFileSync(new URL('points.json', OUT), JSON.stringify(points));
 console.log(`ironbuilt ${D.version} (${D.rulesTitle}): ${index.factions.length} factions, ${index.factions.reduce((a, f) => a + f.units, 0)} units`);

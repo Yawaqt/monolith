@@ -1,10 +1,11 @@
-// List builder (admins, in test): build army lists from the 40kdc community dataset (CC BY 4.0; built weekly into assets/data/kdc by tools/kdc).
+// List builder (admins, in test): build army lists from the IRONBUILT community dataset (CC BY-SA 4.0; built twice a week into
+// assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { db, DEMO } from './db.js?v=202612140910';
-import { getLang } from './i18n.js?v=202612140910';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140910';
-import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140910';
+import { db, DEMO } from './db.js?v=202612140915';
+import { getLang } from './i18n.js?v=202612140915';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612140915';
+import { SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612140915';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -14,65 +15,8 @@ async function get(key) {
 }
 // 40kdc data: static files next to the site, the index says when they were built (used to bust the browser cache)
 let KIDX = null;
-async function kidx() { if (!KIDX) { const r = await fetch('assets/data/kdc/index.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(L('Spieldaten fehlen (40kdc).', 'Game data missing (40kdc).')); KIDX = await r.json(); } return KIDX; }
-async function kdoc(id) { const k = 'kdc:' + id; if (cache.has(k)) return cache.get(k); const ix = await kidx(); const r = await fetch(`assets/data/kdc/${id}.json?b=${encodeURIComponent(ix.built_at)}`); if (!r.ok) return null; const v = await r.json();
-  try { const P = await ibPts(); ibOverlay(v, P); ibTexts(v, await ibDocs(v, P)); } catch (e) { console.warn('IRONBUILT', e); } cache.set(k, v); return v; }
-// IRONBUILT faction files (datasheets, detachment rules, stratagems, enhancement texts) for a 40kdc faction document
-let IBI;
-async function ibDocs(doc, P) {
-  if (!P || !(P.v > (/^\d{4}-\d{2}-\d{2}$/.test(doc.dataslate || '') ? doc.dataslate : ''))) return [];
-  if (IBI === undefined) { try { const r = await fetch('assets/data/ib/index.json', { cache: 'no-cache' }); IBI = r.ok ? await r.json() : null; } catch { IBI = null; } }
-  if (!IBI) return []; const files = ibKeys(doc).map(k => IBI.factions.find(f => f.k === k)).filter(Boolean);
-  return (await Promise.all(files.map(f => fetch('assets/data/ib/' + f.file + '?v=' + encodeURIComponent(IBI.version || '')).then(r => r.ok ? r.json() : null).catch(() => null)))).filter(Boolean);
-}
-function ibTexts(doc, docs) {
-  if (!docs.length) return; const U = k => docs.map(d => d.u[k]).find(Boolean), Dt = k => docs.map(d => d.d[k]).find(Boolean), Et = k => docs.map(d => d.e[k]).find(Boolean);
-  let n = 0;
-  for (const s of doc.ds || []) { const x = U(nrm(s.n)); if (!x) continue; n++;
-    if (x.st.length) s.m = x.st.map(r => [r[0], r[1], r[2], r[3], x.iv ? x.iv.replace(/\+$/, '') : '-', r[4], r[5], r[6]]);
-    if (x.w.length) s.w = x.w.map(w => [w[0], w[2], w[1] === 'M' ? 'Melee' : 'Ranged', w[3], w[4], w[5], w[6], w[7], w[8]]);
-    if (x.ab.length || x.core.length) s.ab = [...x.core.map(c => [c, 'Core', '', '']), ...x.ab.map(a => [a[0], 'Datasheet', a[1], ''])];
-    if (x.b) s.ibb = x.b; }
-  const detName = new Map((doc.det || []).map(d => [d.i, d.n]));
-  for (const d of doc.det || []) { const t = Dt(nrm(d.n)); if (!t) continue; if (t.r) d.rule = [[t.rn || d.n, t.r]]; d.st = t.s || []; }
-  for (const e of doc.enh || []) { const t = Et(nrm(detName.get(e.d) || '') + '|' + nrm(e.n)); if (t && t.tx) e.tx = t.tx; }
-  const ar = docs.map(d => d.ar).find(Boolean); if (ar && ar[1]) doc.rules = [[ar[0], ar[1]]];
-  // units IRONBUILT has in this faction but 40kdc does not: allies (Harlequins and Corsairs with Drukhari, …) and new datasheets
-  const have = new Set((doc.ds || []).map(s => nrm(s.n))); const own = nrm(doc.name); const sl = t => nrm(t).replace(/ /g, '-');
-  for (const d of docs.slice(0, 1)) for (const [k, x] of Object.entries(d.u)) { // only the newest version ("(Codex)" before the index)
-    if (have.has(k) || !x.c || !x.c.length) continue; have.add(k);
-    const fk = x.kw.filter(z => /^Faction: /.test(z)).map(z => z.slice(9)); const ally = fk.length && !fk.some(f => nrm(f) === own || own.includes(nrm(f)) || nrm(f).includes(own));
-    const b = String(x.b || ''); const bm = b.match(/(\d+)\s*x\s*(\d+)/i), br = b.match(/(\d+)\s*mm/i);
-    const mb = x.comp.map(c => [c[0], c[1], c[2], /hull/i.test(b) ? 'h' : bm ? 'o' : 'r', bm ? +bm[1] : br ? +br[1] : 32, bm ? +bm[2] : br ? +br[1] : 32, null]);
-    doc.ds.push({ i: sl(x.n), n: x.n, kw: x.kw.filter(z => !/^Faction: /.test(z)), fk, lg: !!x.lg, sup: false, xfk: [], ld: x.ld.map(sl), ldk: [],
-      m: x.st.map(r => [r[0], r[1], r[2], r[3], x.iv ? x.iv.replace(/\+$/, '') : '-', r[4], r[5], r[6]]), w: x.w.map(w => [w[0], w[2], w[1] === 'M' ? 'Melee' : 'Ranged', w[3], w[4], w[5], w[6], w[7], w[8]]),
-      ab: [...x.core.map(c => [c, 'Core', '', '']), ...x.ab.map(a => [a[0], 'Datasheet', a[1], ''])], uc: x.comp.map(c => `${c[1] === c[2] ? c[1] : c[1] + '–' + c[2]} ${c[0]}`),
-      o: x.opt.filter(g => g[1].length > 1).map(g => ({ t: `${g[0]} – one of the following:`, c: g[1].map(o => o[1] ? `${o[0]} (+${o[1]})` : o[0]) })), lo: '',
-      c: x.c.flatMap(([f, to, z]) => z.map(([m, p]) => [f, to, p, m])), wg: x.opt.flatMap(g => g[1]).filter(o => o[1] > 0).filter((o, i, a) => a.findIndex(y => y[0] === o[0]) === i), pv: false, mb,
-      ...(ally ? { ally: L('Verbündet', 'Allied') + ': ' + fk.join(', ') } : { ally: L('nur IRONBUILT', 'IRONBUILT only') }) });
-  }
-  doc.ibt = n;
-}
-const ibKeys = doc => (doc.id === 'adeptus-astartes' || doc.parent === 'adeptus-astartes') ? ['adeptus astartes codex', 'adeptus astartes'] : doc.id === 'agents-of-the-imperium' ? ['agents of the imperium'] : [nrm(doc.name) + ' codex', nrm(doc.name)];
-// IRONBUILT community dataset (CC BY-SA 4.0, assets/data/ib/points.json, built twice a week): when it carries a newer balance
-// update than 40kdc, its points (units by name, paid wargear, enhancements, Detachment Points) replace 40kdc's in that faction.
-let IBP;
-async function ibPts() { if (IBP === undefined) { try { const r = await fetch('assets/data/ib/points.json', { cache: 'no-cache' }); IBP = r.ok ? await r.json() : null; } catch { IBP = null; } } return IBP; }
-const nrm = s => String(s || '').toLowerCase().replace(/[’'‘`]/g, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
-function ibOverlay(doc, IB) {
-  if (!IB || !IB.f || !doc || !(IB.v > (/^\d{4}-\d{2}-\d{2}$/.test(doc.dataslate || '') ? doc.dataslate : ''))) return;
-  const keys = ibKeys(doc);
-  const pick = tab => keys.map(k => (tab || {})[k]).filter(Boolean);
-  const U = pick(IB.f), E = pick(IB.e), DP = pick(IB.dp), FD = pick(IB.fd); if (!U.length) return; let n = 0;
-  for (const s of doc.ds || []) { const e = U.map(f => f[nrm(s.n)]).find(Boolean); if (!e || !e.c || !e.c.length) continue;
-    const rows = []; for (const [from, to, sizes] of e.c) for (const [m, p] of sizes) { const o = (s.c || []).find(r => +r[3] === m); rows.push([from, to, p, o ? o[3] : m]); }
-    s.c = rows; s.pv = false; n++;
-    if (e.wg && s.wg) s.wg = s.wg.map(([w, c]) => { const h = e.wg.find(x => nrm(x[0]) === nrm(w)); return [w, h ? h[1] : c]; }); }
-  const detName = new Map((doc.det || []).map(d => [d.i, d.n]));
-  for (const d of doc.det || []) { const v = DP.map(t => t[nrm(d.n)]).find(x => x != null); if (v != null) d.dp = v; const f = FD.map(t => t[nrm(d.n)]).find(x => x && x.length); if (f) d.fd = f; }
-  for (const x of doc.enh || []) { const k = nrm(detName.get(x.d) || '') + '|' + nrm(x.n); const v = E.map(t => t[k]).find(y => y != null); if (v != null) { x.c = v; x.pv = false; } }
-  if (n) doc.ib = { v: IB.v, label: IB.label, units: n };
-}
+async function kidx() { if (!KIDX) { const r = await fetch('assets/data/ib/lb/index.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(L('Spieldaten fehlen (IRONBUILT).', 'Game data missing (IRONBUILT).')); KIDX = await r.json(); } return KIDX; }
+async function kdoc(id) { const k = 'ib:' + id; if (cache.has(k)) return cache.get(k); const ix = await kidx(); const r = await fetch(`assets/data/ib/lb/${id}.json?b=${encodeURIComponent(ix.built_at)}`); if (!r.ok) return null; const v = await r.json(); cache.set(k, v); return v; }
 const GROUP_DE = { 'Epic Hero': 'Epic Heroes', Character: 'Characters', Battleline: 'Battleline', 'Dedicated Transport': 'Dedicated Transports', Other: L('Weitere Einheiten', 'Other datasheets') };
 const uid = () => Math.random().toString(36).slice(2, 9);
 const eyebrow = extra => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${extra ? `<a href="#/listbuilder">List Builder</a> · ${esc(extra)}` : 'List Builder'} <span class="tag">${esc(L('Test · nur Admins', 'Test · admins only'))}</span></p>`;
@@ -82,21 +26,19 @@ export async function listbuilder(el, id) {
   if (id) return editor(el, id);
   el.innerHTML = eyebrow() + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
   let lists = [], ix = null, msMeta = null, lyMeta = null;
-  try { [lists, ix, msMeta, lyMeta] = await Promise.all([db.list('lb_lists', ['updated_at', 'desc']), kidx().catch(() => null), get('missions'), get('layouts'), ibPts()]); } catch (e) { el.innerHTML = eyebrow() + `<p class="err">${esc(e.message)}</p>`; return; }
+  try { [lists, ix, msMeta, lyMeta] = await Promise.all([db.list('lb_lists', ['updated_at', 'desc']), kidx().catch(() => null), get('missions'), get('layouts')]); } catch (e) { el.innerHTML = eyebrow() + `<p class="err">${esc(e.message)}</p>`; return; }
   const facs = kdcFactions(ix); const fName = k => (facs.find(f => f.key === kdcKey(k)) || {}).name || k;
   const ready = !!ix;
   el.innerHTML = eyebrow() + `<div class="lb-ov">
-    <header class="lb-ov-h"><div><h1>List Builder</h1><p class="intro">${esc(L('Armeelisten nach den Regeln der 11. Edition – Datenblätter, Punkte und Detachments aus dem Community-Datensatz 40kdc.', 'Army lists by the 11th edition rules – datasheets, points and detachments from the 40kdc community dataset.'))}</p></div>
+    <header class="lb-ov-h"><div><h1>List Builder</h1><p class="intro">${esc(L('Armeelisten nach den Regeln der 11. Edition – Datenblätter, Punkte und Detachments aus dem Community-Datensatz IRONBUILT.', 'Army lists by the 11th edition rules – datasheets, points and detachments from the IRONBUILT community dataset.'))}</p></div>
       <button type="button" class="btn primary" data-new${ready ? '' : ' disabled'}>+ ${esc(L('Neue Liste', 'New list'))}</button></header>
     ${lists.length ? `<div class="lb-lists">${lists.map(l => `<a class="lb-li" href="#/listbuilder/${l.id}"><div><b>${esc(l.name)}</b><span>${esc(fName(l.faction))} · ${esc((SIZES[(l.data || {}).size] || SIZES.strike).label)}</span></div><div class="lb-li-r"><b class="num">${l.points}</b><small>${esc(fmtDate(l.updated_at))}</small></div></a>`).join('')}</div>`
       : `<div class="empty">${esc(ready ? L('Noch keine Listen. Leg die erste an.', 'No lists yet. Create the first one.') : L('Noch keine Spieldaten.', 'No game data yet.'))}</div>`}
     <section class="lb-sync"><h2>${esc(L('Spieldaten', 'Game data'))}</h2>
       <div class="lb-sync-g">
-        <div class="lb-src"><b>40kdc</b><span>${esc(L('Datenblätter, Punkte, Ausrüstung, Detachments, Enhancements', 'Datasheets, points, wargear, detachments, enhancements'))}</span>
-          <small>${ix ? esc(L(`Version ${ix.package} · ${ix.factions.length} Fraktionen · gebaut ${fmtDate(ix.built_at.slice(0, 10))}`, `version ${ix.package} · ${ix.factions.length} factions · built ${fmtDate(ix.built_at.slice(0, 10))}`)) : esc(L('nicht gefunden', 'not found'))}</small>
+        <div class="lb-src"><b>IRONBUILT</b><span>${esc(L('Alle Spieldaten: Datenblätter, Punkte, Ausrüstung, Detachments, Stratagems, Enhancements, Verbündete, Legends, Titanen', 'All game data: datasheets, points, wargear, detachments, stratagems, enhancements, allies, Legends, Titans'))}</span>
+          <small>${ix ? esc(L(`${ix.title || ''} · ${ix.version} · ${ix.factions.length} Armeen · gebaut ${fmtDate(ix.built_at.slice(0, 10))}`, `${ix.title || ''} · ${ix.version} · ${ix.factions.length} armies · built ${fmtDate(ix.built_at.slice(0, 10))}`)) : esc(L('nicht gefunden', 'not found'))} · <a href="https://github.com/IRONBUILT-LLC/ironbuilt-data" target="_blank" rel="noopener">CC BY-SA 4.0</a></small>
           <a class="btn ghost sm" href="https://github.com/Yawaqt/monolith/actions/workflows/kdc.yml" target="_blank" rel="noopener">${esc(L('Jetzt aktualisieren ↗', 'Update now ↗'))}</a></div>
-        <div class="lb-src"><b>IRONBUILT</b><span>${esc(L('Neueste Punkte (Einheiten, Ausrüstung, Enhancements, Detachment Points), solange 40kdc älter ist', 'Newest points (units, wargear, enhancements, Detachment Points) while 40kdc is older'))}</span>
-          <small>${IBP ? esc(`${IBP.label} · ${IBP.version}`) : esc(L('nicht gefunden', 'not found'))} · <a href="https://github.com/IRONBUILT-LLC/ironbuilt-data" target="_blank" rel="noopener">CC BY-SA 4.0</a></small></div>
         <div class="lb-src"><b>Mission Deck 2026-27</b><span>${esc(L('Kartentexte für den Missions-Tracker', 'Card texts for the mission tracker'))}</span>
           <small>${msMeta ? esc(L(`${Object.keys(msMeta.pm || {}).length} Primary · ${Object.keys(msMeta.sm || {}).length} Secondary · geladen ${fmtDate(String(msMeta.synced_at || "").slice(0, 10))}`, `${Object.keys(msMeta.pm || {}).length} primary · ${Object.keys(msMeta.sm || {}).length} secondary · loaded ${fmtDate(String(msMeta.synced_at || "").slice(0, 10))}`)) : esc(L('noch nicht geladen', 'not loaded yet'))}</small>
           <button type="button" class="btn ghost sm" data-sync="missions">${esc(L('Aktualisieren', 'Update'))}</button></div>
@@ -104,8 +46,8 @@ export async function listbuilder(el, id) {
           <small>${lyMeta ? esc(L(`${Object.keys(lyMeta.pairs || {}).length} Matchups · geladen ${fmtDate(String(lyMeta.synced_at || "").slice(0, 10))}`, `${Object.keys(lyMeta.pairs || {}).length} matchups · loaded ${fmtDate(String(lyMeta.synced_at || "").slice(0, 10))}`)) : esc(L('noch nicht geladen', 'not loaded yet'))}</small>
           <button type="button" class="btn ghost sm" data-sync="layouts">${esc(L('Aktualisieren', 'Update'))}</button></div>
       </div>
-      <p class="small">${esc(L('Alles wird außerdem automatisch jeden Montag in der Früh aktualisiert.', 'Everything is also updated automatically every Monday morning.'))}</p>
-      <p class="mute small">${esc(L('Spieldaten:', 'Game data:'))} <a href="https://github.com/wn-mitch/40kdc-data" target="_blank" rel="noopener">40kdc-data</a> © Alpaca Software ${esc(L('und die 40kdc-Community', 'and the 40kdc community'))}, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> – ${esc(L('für den List Builder umformatiert. Fähigkeitstexte sind generierte Beschreibungen, nicht der offizielle Regeltext. Warhammer 40,000 © Games Workshop.', 'reformatted for the list builder. Ability texts are generated descriptions, not the official rules text. Warhammer 40,000 © Games Workshop.'))} ${esc(L('Neuere Punkte, Datenblätter, Detachment-Regeln, Stratagems und Enhancement-Texte:', 'Newer points, datasheets, detachment rules, stratagems and enhancement texts:'))} <a href="https://github.com/IRONBUILT-LLC/ironbuilt-data" target="_blank" rel="noopener">IRONBUILT community datasets</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</p></section></div>`;
+      <p class="small">${esc(L('Alles wird außerdem automatisch aktualisiert (Spieldaten Montag und Donnerstag, Missionen und Layouts Montag in der Früh).', 'Everything is also updated automatically (game data Monday and Thursday, missions and layouts Monday morning).'))}</p>
+      <p class="mute small">${esc(L('Spieldaten:', 'Game data:'))} <a href="https://github.com/IRONBUILT-LLC/ironbuilt-data" target="_blank" rel="noopener">IRONBUILT community datasets</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> – ${esc(L('für den List Builder umformatiert; inoffiziell, von der Community gepflegt. Warhammer 40,000 © Games Workshop.', 'reformatted for the list builder; unofficial, community maintained. Warhammer 40,000 © Games Workshop.'))}</p></section></div>`;
   el.onclick = async e => {
     const s = e.target.closest('[data-sync]');
     if (s) { if (DEMO) return toast(L('In der Demo nicht verfügbar.', 'Not available in the demo.'), true);
