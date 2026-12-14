@@ -2,11 +2,11 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612141017';
-import { db, DEMO } from './db.js?v=202612141017';
-import { getLang } from './i18n.js?v=202612141017';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141017';
-import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141017';
+import { loadList, listHtml } from './lb-view.js?v=202612141023';
+import { db, DEMO } from './db.js?v=202612141023';
+import { getLang } from './i18n.js?v=202612141023';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141023';
+import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141023';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -142,19 +142,23 @@ function army(v, S) {
 function units(v, S) {
   const rows = v.rows; if (!rows.length) return `<section class="lb-card"><h2>${esc(L('Einheiten', 'Units'))}</h2><div class="empty">${esc(L('Noch keine Einheiten – rechts bzw. mit „+ Einheit“ hinzufügen.', 'No units yet – add them on the right or with “+ Unit”.'))}</div></section>`;
   const grp = r => r.c ? r.c.group : 'Other';
+  const attached = r => r.u.lead && rows.some(x => x.u.uid === r.u.lead);
+  const withGuests = rs => rs.flatMap(r => [unitCard(r, v, S), ...rows.filter(x => x.u.lead === r.u.uid).map(g => unitCard(g, v, S, true))]).join('');
   return `<section class="lb-card" id="lb-units"><h2>${esc(L('Einheiten', 'Units'))} <small class="mute">${rows.length}</small></h2>
-    ${GROUP_ORDER.map(g => { const rs = rows.filter(r => grp(r) === g); return rs.length ? `<div class="lb-g" data-g="${esc(g)}"><h3><span>${esc(GROUP_DE[g])} <small>${rs.length}</small></span><span class="num">${rs.reduce((a, r) => a + (r.pts || 0), 0)}</span></h3>${rs.map(r => unitCard(r, v, S)).join('')}</div>` : ''; }).join('')}</section>`;
+    ${GROUP_ORDER.map(g => { const rs = rows.filter(r => grp(r) === g && !attached(r)); return rs.length ? `<div class="lb-g" data-g="${esc(g)}"><h3><span>${esc(GROUP_DE[g])} <small>${rs.length}</small></span><span class="num">${rs.reduce((a, r) => a + (r.pts || 0) + rows.filter(x => x.u.lead === r.u.uid).reduce((b, x) => b + (x.pts || 0), 0), 0)}</span></h3>${withGuests(rs)}</div>` : ''; }).join('')}</section>`;
 }
-function unitCard(r, v, S) {
+// "Wyches #2 (10)" – which copy, so two units of the same datasheet can be told apart
+function unitLabel(r, rows) { const same = rows.filter(x => x.u.key === r.u.key); const i = same.indexOf(r); return `${r.c ? r.c.name : '?'}${same.length > 1 ? ' #' + (i + 1) : ''}${r.u.size > 1 ? ` (${r.u.size})` : ''}`; }
+function unitCard(r, v, S, guest) {
   const { u, c } = r; const open = ED.open.has(u.uid); const name = c ? c.name : L('Unbekannte Einheit', 'Unknown unit');
   const body = rows => rows.find(x => x.u.uid === u.lead);
   const att = u.lead ? body(v.rows) : null;
   const guests = v.rows.filter(x => x.u.lead === u.uid);
-  const badges = [u.warlord ? '<span class="lb-b wl">Warlord</span>' : '', r.enh ? `<span class="lb-b en">${esc(r.enh.n)}</span>` : '', att && att.c ? `<span class="lb-b at">→ ${esc(att.c.name)}</span>` : '', guests.length ? `<span class="lb-b gu">+ ${guests.map(g => esc(g.c ? g.c.name : '?')).join(', ')}</span>` : '', c && c.noMfm ? '<span class="lb-b wa">Wahapedia-Pkt</span>' : ''].join('');
+  const badges = [u.warlord ? '<span class="lb-b wl">Warlord</span>' : '', r.enh ? `<span class="lb-b en">${esc(r.enh.n)}</span>` : '', att && att.c ? `<span class="lb-b at">${esc(L('angeschlossen an', 'attached to'))} ${esc(unitLabel(att, v.rows))}</span>` : '', guests.length ? `<span class="lb-b gu">+ ${guests.map(g => esc(g.c ? g.c.name : '?')).join(', ')}</span>` : '', c && c.noMfm ? '<span class="lb-b wa">Wahapedia-Pkt</span>' : ''].join('');
   const tierTxt = c && c.tiers.length > 1 ? `<span class="lb-k">${r.k}.</span>` : '';
   const wgTxt = c ? c.wg.map(([d], i) => (u.wg || {})[i] ? `${(u.wg || {})[i]}× ${d.replace(/^per\s+/i, '')}` : '').filter(Boolean).join(', ') : '';
   const role = c ? c.group : 'Other';
-  return `<article class="lb-u${open ? ' open' : ''}" data-uid="${u.uid}" data-g="${esc(role)}"><button type="button" class="lb-u-h" data-open="${u.uid}" aria-expanded="${open}">
+  return `<article class="lb-u${open ? ' open' : ''}${guest ? ' guest' : ''}" data-uid="${u.uid}" data-g="${esc(role)}"><button type="button" class="lb-u-h" data-open="${u.uid}" aria-expanded="${open}">
       <span class="lb-u-n">${tierTxt}<b>${esc(name)}</b>${u.size > 1 ? `<small>${u.size} ${esc(L('Modelle', 'models'))}</small>` : ''}</span><span class="lb-u-p num">${r.pts}</span>${badges || wgTxt ? `<span class="lb-u-b">${badges}${wgTxt ? `<span class="lb-b wg">${esc(wgTxt)}</span>` : ''}</span>` : ''}</button>
     ${open && c ? unitBody(r, v, S) : ''}</article>`;
 }
@@ -166,7 +170,8 @@ function unitBody(r, v, S) {
   const enh = enhList(ED.list, ED.dets).filter(e => (e.up || e.nc || (c.isChar && (!c.isEpic || e.eh))) && enhAllowed(e, c));
   if (enh.length) parts.push(`<label class="lb-f"><span>Enhancement</span><select data-enh="${u.uid}"><option value="">–</option>${enh.map(e => `<option value="${esc(e.n)}"${u.enh === e.n ? ' selected' : ''}>${esc(e.n)}${e.up ? ' (Upgrade)' : ''} · ${e.pts} ${esc(L('Pkt', 'pts'))}</option>`).join('')}</select></label>${r.enh && r.enh.tx ? `<p class="lb-tx">${esc(r.enh.tx)}</p>` : ''}`);
   if (isLeader(c)) { const cand = v.rows.filter(x => x.u.uid !== u.uid && x.c && canLead(c, x.c));
-    parts.push(`<label class="lb-f"><span>${esc(c.support ? L('Support für', 'Support for') : L('Anschließen an', 'Attach to'))}</span><select data-lead="${u.uid}"><option value="">${esc(c.support ? L('– muss angeschlossen werden –', '– must be attached –') : L('– allein –', '– on its own –'))}</option>${cand.map(x => `<option value="${x.u.uid}"${u.lead === x.u.uid ? ' selected' : ''}>${esc(x.c.name)}${x.u.size > 1 ? ` (${x.u.size})` : ''}</option>`).join('')}</select></label>`); }
+    parts.push(`<label class="lb-f"><span>${esc(c.support ? L('Support für', 'Support for') : L('Anschließen an', 'Attach to'))}</span><select data-lead="${u.uid}"><option value="">${esc(c.support ? L('– muss angeschlossen werden –', '– must be attached –') : L('– allein –', '– on its own –'))}</option>${cand.map(x => { const others = v.rows.filter(y => y.u.lead === x.u.uid && y.u.uid !== u.uid).map(y => y.c ? y.c.name : '?');
+      return `<option value="${x.u.uid}"${u.lead === x.u.uid ? ' selected' : ''}>${esc(unitLabel(x, v.rows))}${others.length ? ' – ' + esc(L('schon mit', 'already with')) + ' ' + esc(others.join(', ')) : ''}</option>`; }).join('')}</select></label>`); }
   c.wg.forEach(([d, p], i) => { const n = (u.wg || {})[i] || 0; parts.push(`<div class="lb-f"><span>${esc(d.replace(/^per\s+/i, ''))} <small>+${p} ${esc(L('je', 'ea'))}</small></span><span class="lb-st"><button type="button" data-wg="${u.uid}|${i}|-1">−</button><b class="num">${n}</b><button type="button" data-wg="${u.uid}|${i}|1">+</button></span></div>`); });
   if (c.ds && c.ds.cm) parts.push(loEditor(c, u)); else if (c.ds) parts.push(loadout(c, u));
   if (c.ds) parts.push(`<details class="lb-ds"><summary>${esc(L('Datenblatt', 'Datasheet'))}</summary>${sheet(c.ds)}</details>`);
@@ -181,12 +186,13 @@ function loEditor(c, u) {
   const can = fn => { const t = JSON.parse(JSON.stringify(lo)); fn(t); return JSON.stringify(t) !== JSON.stringify(lo) && loCheck(cm, t, size).length <= now.length; };
   const picks = loPicks(cm, lo); const st = (key, n, plus, minus) => `<span class="lb-st"><button type="button" data-lo="${key}|-1"${minus ? '' : ' disabled'}>−</button><b class="num">${n}</b><button type="button" data-lo="${key}|1"${plus ? '' : ' disabled'}>+</button></span>`;
   const rows = cm.slots.map(s => { const n = lo.c[s.id] || 0; const multi = s.g >= 0 ? cm.slots.filter(x => x.g === s.g).length > 1 || cm.tot[s.g].min !== cm.tot[s.g].max : s.min !== s.max;
-    if (!n && !multi) return '';
+    if (!multi && (!n || !s.grp.some(gr => gr.o.length > 1 || gr.o.some(o => o.p) || gr.tg))) return ''; // nothing to choose
     const head = `<div class="lb-lo-s"><span><b>${esc(s.n)}</b></span>${multi ? st(`${u.uid}|s|${s.id}`, n, can(t => loSlot(cm, t, s.id, 1)), can(t => loSlot(cm, t, s.id, -1))) : `<small class="mute">${n}×</small>`}</div>`;
     const groups = n ? s.grp.map((gr, gi) => { const ps = picks.filter(p => p.s === s && p.gi === gi); if (gr.o.length < 2 && !gr.o.some(o => o.p) && !gr.tg) return '';
       if (gr.def && gr.min >= 1 && (gr.max == null || gr.max === 1) && n === 1) { const cur = (ps.find(p => p.n > 0) || {}).o; return `<label class="lb-lo-g"><span>${esc(gr.n)}</span><select data-lop="${u.uid}|${s.id}|${gi}">${gr.o.map(o => `<option value="${esc(o.id)}"${cur && cur.id === o.id ? ' selected' : ''}>${esc(o.n)}${o.p ? ` (+${o.p})` : ''}</option>`).join('')}</select></label>`; }
       return `<div class="lb-lo-g"><span>${esc(gr.n)}</span>${ps.map(p => p.def ? `<div class="lb-lo-o def"><span>${esc(p.o.n)}</span><small class="mute">${p.n}×</small></div>` : `<div class="lb-lo-o"><span>${esc(p.o.n)}${p.o.p ? ` <small>+${p.o.p}</small>` : ''}</span>${st(`${u.uid}|o|${s.id}|${gi}|${p.o.id}`, p.n, can(t => loOpt(cm, t, s.id, gi, p.o.id, 1)), p.n > 0)}</div>`).join('')}</div>`; }).join('') : '';
     return `<div class="lb-lo-slot">${head}${groups}</div>`; }).join('');
+  if (!rows.trim() && !now.length) return '';
   return `<div class="lb-lo"><span class="lb-l">${esc(L('Zusammensetzung und Ausrüstung', 'Composition and wargear'))}</span>${rows}${now.length ? `<p class="lb-bad small">${now.map(esc).join(' · ')}</p>` : ''}</div>`;
 }
 function loadout(c, u) {
