@@ -336,7 +336,9 @@ export function loPicks(cm, lo) {
   const out = []; // { s, gi, gr, o, n, def }
   cm.slots.forEach(s => s.grp.forEach((gr, gi) => { const sel = lo.o[s.id + '|' + gi] || {}; const n0 = lo.c[s.id] || 0;
     const other = gr.o.filter(o => o.id !== defOf(gr)).reduce((a, o) => a + (sel[o.id] || 0), 0);
-    for (const o of gr.o) { const isDef = isPick(gr) && o.id === defOf(gr); const n = isDef ? Math.max(0, n0 - other) : (sel[o.id] || 0); out.push({ s, gi, gr, o, n, def: isDef }); } }));
+    // a group every model must fill ("3 weapons from this list"): what is not chosen is the default option
+    const need = isPick(gr) ? n0 : gr.min >= 1 && gr.o.length > 1 ? gr.min * n0 : 0;
+    for (const o of gr.o) { const isDef = need > 0 && o.id === defOf(gr); const n = isDef ? Math.max(0, need - other) : (sel[o.id] || 0); out.push({ s, gi, gr, o, n, def: isDef }); } }));
   return out;
 }
 const lim = (x, size) => x == null ? Infinity : x;

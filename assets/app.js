@@ -1,25 +1,26 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612141131';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612141131';
-import { t, setLang, getLang } from './i18n.js?v=202612141131';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612141131';
-import * as T from './pages-team.js?v=202612141131';
-import * as A from './pages-analysis.js?v=202612141131';
-import * as P from './pages-public.js?v=202612141131';
-import * as TE from './pages-teams.js?v=202612141131';
-import { FACTIONS } from './data.js?v=202612141131';
-import * as SITE from './pages-site.js?v=202612141131';
-import * as H from './pages-history.js?v=202612141131';
-import * as LG from './pages-legal.js?v=202612141131';
-import * as AP from './pages-apps.js?v=202612141131';
-import * as MS from './pages-missions.js?v=202612141131';
-import * as LB from './pages-listbuilder.js?v=202612141131';
-import * as AG from './pages-agenda.js?v=202612141131';
-import * as N from './pages-news.js?v=202612141131';
-import * as AA from './pages-appsadmin.js?v=202612141131';
-import * as NT from './notify.js?v=202612141131';
-import * as BL from './pages-bcplive.js?v=202612141131';
-import * as DP from './pages-deploy.js?v=202612141131';
+import { CONFIG } from './config.js?v=202612141145';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612141145';
+import { t, setLang, getLang } from './i18n.js?v=202612141145';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612141145';
+import * as T from './pages-team.js?v=202612141145';
+import * as A from './pages-analysis.js?v=202612141145';
+import * as P from './pages-public.js?v=202612141145';
+import * as TE from './pages-teams.js?v=202612141145';
+import { FACTIONS } from './data.js?v=202612141145';
+import * as SITE from './pages-site.js?v=202612141145';
+import * as H from './pages-history.js?v=202612141145';
+import * as LG from './pages-legal.js?v=202612141145';
+import * as AP from './pages-apps.js?v=202612141145';
+import * as MS from './pages-missions.js?v=202612141145';
+import * as LB from './pages-listbuilder.js?v=202612141145';
+import * as MU from './pages-matchup.js?v=202612141145';
+import * as AG from './pages-agenda.js?v=202612141145';
+import * as N from './pages-news.js?v=202612141145';
+import * as AA from './pages-appsadmin.js?v=202612141145';
+import * as NT from './notify.js?v=202612141145';
+import * as BL from './pages-bcplive.js?v=202612141145';
+import * as DP from './pages-deploy.js?v=202612141145';
 
 // Public pages (top navigation)
 // public menu: five entries; News holds the gallery, Turniere holds upcoming and past (each with tabs on the page)
@@ -51,6 +52,7 @@ const ROUTES = Object.fromEntries([
   ['missions', { label: 'app_missions', min: 'app:missions', fn: MS.missions, pub: true }],
   ['agenda', { label: 'nav_agenda', min: 'agenda', fn: el => AG.agenda(el) }],
   ['listbuilder', { label: 'app_listbuilder', min: 'app:listbuilder', fn: el => LB.listbuilder(el), pub: true }],
+  ['matchup', { label: 'app_matchup', min: 'app:matchup', fn: el => MU.matchup(el), pub: true }],
   ['deploy', { label: 'app_deploy', min: 'app:deploy', fn: el => DP.deploy(el), pub: true }],
   // the former members' MFM list builder (#/lists) was removed: the admin list builder has the current points (IRONBUILT)
   ['lists', { label: 'app_lists', min: 'team', fn: () => { location.replace('#/apps'); }, pub: true }],
@@ -98,7 +100,7 @@ function header() {
   let fab = $('#fab');
   if (!fab) { fab = document.createElement('button'); fab.id = 'fab'; fab.className = 'fab'; fab.type = 'button'; document.body.appendChild(fab); fab.onclick = () => plusMenu(); }
   fab.innerHTML = `<span aria-hidden="true">+</span> ${esc(t('plus_btn'))}`; fab.setAttribute('aria-label', t('plus_title'));
-  fab.hidden = !(signed && can('team')) || r === 'login' || r.startsWith('live/') || r.startsWith('agenda') || r.startsWith('listbuilder') || r.startsWith('game/') || r.startsWith('deploy') || r.startsWith('watch') || r.startsWith('bcp/') || ['score', 'mathhammer', 'pairtrain', 'recipes', 'missions'].includes(r);
+  fab.hidden = !(signed && can('team')) || r === 'login' || r.startsWith('live/') || r.startsWith('agenda') || r.startsWith('listbuilder') || r.startsWith('game/') || r.startsWith('deploy') || r.startsWith('watch') || r.startsWith('bcp/') || ['score', 'mathhammer', 'pairtrain', 'recipes', 'missions', 'matchup'].includes(r);
   const f2 = $('#fab2'); if (f2) f2.remove();
   const fl = ([k, l]) => `<a href="#/${k}"${r === k ? ' aria-current="page"' : ''}>${esc(t(l))}</a>`;
   $('.foot-in').innerHTML = `<div class="foot-brand"><a href="#/home" class="lockup" aria-label="Monolith 40k"><img src="assets/logo-mark-light.svg" alt="" width="130" height="250"><span class="wm">MONOLITH</span></a>

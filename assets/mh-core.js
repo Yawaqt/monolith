@@ -16,7 +16,8 @@ const rollExpr = (p, rr) => { let s = p.k, ones = false; const dice = []; for (l
   if (rr === 'low' && p.n && s < avgExpr(p)) return rollExpr(p); return Math.max(0, s); };
 export const woundTarget = (s, t) => s >= 2 * t ? 2 : s > t ? 3 : s === t ? 4 : 2 * s <= t ? 6 : 5;
 const cap1 = x => Math.max(-1, Math.min(1, x));
-export function simulate(o, runs = 20000) {
+// one weapon profile prepared for many runs; fire(st) shoots once at the shared target state st = { pool: [wounds per model], i: model index, cur: wounds left on it }
+function prepare(o) {
   const A = parseDice(o.attacks), D = parseDice(o.dmg); if (!A || !D) return null;
   const S = +o.s, T = +o.t, tm = Math.max(0, +o.tmodels || 0);
   const wt = woundTarget(S, T);
@@ -43,8 +44,7 @@ export function simulate(o, runs = 20000) {
   const fnpOf = mortal => { const c = [+o.fnp, o.psychic ? +o.fnpPsy : 0, mortal ? +o.fnpMw : 0].filter(x => x >= 2); return c.length ? Math.min(...c) : 0; };
   const dmgRrMode = o.dmgRr === 'all' ? 'low' : o.dmgRr === 'ones' ? 'ones' : null;
   const reduce = d => { if (o.dmgRed === 'half' || o.dmgRed === 'half1') d = Math.ceil(d / 2); if (o.dmgRed === '1' || o.dmgRed === 'half1') d -= 1; return Math.max(1, d); };
-  const hist = new Map(); let sumHits = 0, sumWounds = 0, sumUnsaved = 0, sumDmg = 0, sumKills = 0, wiped = 0;
-  for (let r = 0; r < runs; r++) {
+  const fire = st => {
     let attacks = 0; for (let m = 0; m < Math.max(1, +o.models); m++) attacks += rollExpr(A, o.atkRr ? 'low' : null) + extraAtk;
     let hits = 0, autoW = 0, oneHit = hitRr === 'one', oneWound = o.woundRr === 'one', oneDmg = o.dmgRr === 'one';
     for (let i = 0; i < attacks; i++) {
@@ -59,8 +59,8 @@ export function simulate(o, runs = 20000) {
       if (crit(d) && o.lethal) autoW++; else hits++;
       if (crit(d) && sus !== '0') hits += susN();
     }
-    let wounds = 0; const devs = []; const normalW = autoW;
-    let normal = normalW;
+    let wounds = 0; const devs = [];
+    let normal = autoW;
     for (let i = 0; i < hits; i++) {
       let d = roll(6);
       const crit = x => x >= cw;
@@ -77,15 +77,40 @@ export function simulate(o, runs = 20000) {
       let dd = rollExpr(D, dmgRrMode); if (oneDmg && D.n && dd < avgExpr(D)) { oneDmg = false; dd = rollExpr(D); }
       dmgs.push(reduce(dd + (+o.dmgMod || 0) + (+o.melta || 0))); } }
     const fnpRoll = (x, mortal) => { const f = fnpOf(mortal); if (!f) return x; let s = 0; for (let i = 0; i < x; i++) if (roll(6) < f) s++; return s; };
-    let dmg = 0, kills = 0, cur = Math.max(1, +o.w); const dead = () => tm && kills >= tm;
-    for (const d0 of dmgs) { if (dead()) break; const d = Math.min(fnpRoll(d0, false), cur); dmg += d; cur -= d; if (cur <= 0) { kills++; cur = Math.max(1, +o.w); } }
+    let dmg = 0, kills = 0; const dead = () => st.i >= st.pool.length;
+    const hit = (d0, mortal) => { if (dead()) return; const d = Math.min(fnpRoll(d0, mortal), st.cur); dmg += d; st.cur -= d; if (st.cur <= 0) { kills++; st.i++; st.cur = st.pool[st.i] ?? st.w ?? 0; } };
+    for (const d0 of dmgs) hit(d0, false);
     // Devastating Wounds: mortal wounds equal to D, after normal damage; each critical wound can damage at most one model, the rest is lost
-    for (const d0 of devs) { if (dead()) break; const d = Math.min(fnpRoll(d0, true), cur); dmg += d; cur -= d; if (cur <= 0) { kills++; cur = Math.max(1, +o.w); } }
-    if (dead()) wiped++;
-    sumHits += hits + autoW; sumWounds += wounds; sumUnsaved += unsaved; sumDmg += dmg; sumKills += kills;
-    hist.set(dmg, (hist.get(dmg) || 0) + 1);
+    for (const d0 of devs) hit(d0, true);
+    return { hits: hits + autoW, wounds, unsaved, dmg, kills };
+  };
+  return { fire, tm, w: Math.max(1, +o.w), info: { wt, save, inv, armour, sk, ch: chT, cw, hitMod, woundMod, extraAtk, inCover } };
+}
+const poolOf = (tm, w) => Array.from({ length: tm || 100000 }, () => w);
+export function simulate(o, runs = 20000) {
+  const P = prepare(o); if (!P) return null; const tm = P.tm; const pool = tm ? poolOf(tm, P.w) : null;
+  const hist = new Map(); let sumHits = 0, sumWounds = 0, sumUnsaved = 0, sumDmg = 0, sumKills = 0, wiped = 0;
+  for (let r = 0; r < runs; r++) {
+    const st = tm ? { pool, i: 0, cur: P.w } : { pool: { length: Infinity }, i: 0, cur: P.w, w: P.w }; // no model count: the target never runs out
+    const x = P.fire(st);
+    if (tm && st.i >= tm) wiped++;
+    sumHits += x.hits; sumWounds += x.wounds; sumUnsaved += x.unsaved; sumDmg += x.dmg; sumKills += x.kills;
+    hist.set(x.dmg, (hist.get(x.dmg) || 0) + 1);
   }
   const max = Math.max(...hist.keys()); const atLeast = [], exactly = []; let acc = 0;
   for (let d = max; d >= 0; d--) { const n = hist.get(d) || 0; acc += n; atLeast[d] = acc / runs; exactly[d] = n / runs; }
-  return { hits: sumHits / runs, wounds: sumWounds / runs, unsaved: sumUnsaved / runs, dmg: sumDmg / runs, kills: sumKills / runs, wipe: tm ? wiped / runs : null, atLeast, exactly, wt, save, inv, armour, sk, ch: chT, cw, hitMod, woundMod, extraAtk, inCover };
+  return { hits: sumHits / runs, wounds: sumWounds / runs, unsaved: sumUnsaved / runs, dmg: sumDmg / runs, kills: sumKills / runs, wipe: tm ? wiped / runs : null, atLeast, exactly, ...P.info };
+}
+// a whole unit firing several weapon profiles, one after the other, into the same target. pool: wounds of each target model in
+// the order they are removed (bodyguard first, attached leaders last). Each profile is a full MathHammer option set (o).
+export function simulateUnit(profiles, pool, runs = 6000) {
+  const Ps = profiles.map(prepare).filter(Boolean); if (!Ps.length || !pool.length) return null;
+  const hist = new Map(); let sD = 0, sK = 0, wiped = 0; const per = Ps.map(() => ({ dmg: 0, kills: 0 }));
+  for (let r = 0; r < runs; r++) {
+    const st = { pool, i: 0, cur: pool[0] }; let dmg = 0, kills = 0;
+    Ps.forEach((P, j) => { if (st.i >= pool.length) return; const x = P.fire(st); dmg += x.dmg; kills += x.kills; per[j].dmg += x.dmg; per[j].kills += x.kills; });
+    if (st.i >= pool.length) wiped++; sD += dmg; sK += kills; hist.set(kills, (hist.get(kills) || 0) + 1);
+  }
+  const killsAtLeast = []; let acc = 0; for (let k = pool.length; k >= 0; k--) { acc += hist.get(k) || 0; killsAtLeast[k] = acc / runs; }
+  return { dmg: sD / runs, kills: sK / runs, wipe: wiped / runs, killsAtLeast, per: per.map(x => ({ dmg: x.dmg / runs, kills: x.kills / runs })), info: Ps.map(P => P.info) };
 }

@@ -157,6 +157,39 @@ for (const n of use) {
   for (const c of chapters) { writeFileSync(new URL(slug(c) + '.json', LB), JSON.stringify({ id: slug(c), name: c, parent: id, dataslate: D.rulesRevision, rules: [], ds: [], det: [], enh: [] }));
     lbIndex.factions.push({ id: slug(c), name: c, parent: id, units: ds.filter(u => u.fk.includes(c)).length, dets: det.filter(d => d.req.includes(c)).length }); }
 }
+// ---------- rule effects for the matchup tool (assets/data/ib/buffs/<army>.json): IRONBUILT's machine-readable buffs of
+// army rules, detachment rules, stratagems, enhancements, auras and datasheet abilities (mathBuff / defBuff / context dataset)
+{
+  const BUF = new URL('buffs/', OUT); mkdirSync(BUF, { recursive: true });
+  let CX = null; try { if (man.datasets.some(d => d.id === 'wh40k-11e-context')) CX = await load('datasets/wh40k-11e-context.json'); } catch (err) { console.warn('context', err.message); }
+  const cut = t => t ? tx(String(t)).slice(0, 260) : undefined;
+  const pack = (b, extra) => { const o = { ...b, ...extra }; if (o.desc) o.desc = cut(o.desc); if (o.note) o.note = cut(o.note); if (o.tier && o.tier.note) o.tier = { ...o.tier, note: cut(o.tier.note) }; return o; };
+  const out = new Map(); const get = id => { if (!out.has(id)) out.set(id, { off: [], def: [] }); return out.get(id); };
+  const supp = new Set((CX && CX.stratagems && CX.stratagems.suppress) || []);
+  for (const [n, F] of Object.entries(D.factions)) {
+    const id = slug(n.replace(/\s*\(Codex\)$/, '')); const B = get(id); const dd = F.detData || {}; const seen = new Set();
+    for (const [k, v] of Object.entries(dd)) { if (!v || k.startsWith('_')) continue;
+      for (const st of v.stratagems || []) { const key = `${k}::${st.name}`; if (supp.has(st.name) || supp.has(key)) continue;
+        const fix = CX && CX.stratagems && CX.stratagems.gateFix && CX.stratagems.gateFix[key];
+        const off = (CX && CX.stratagems.offence[key]) || st.mathBuff, def = (CX && CX.stratagems.defence[key]) || st.defBuff;
+        const base = { id: 'st:' + slug(k) + ':' + slug(st.name), name: st.name, src: 'strat', detachment: k, cp: st.cp ?? null, when: cut(st.when) };
+        for (const x of [].concat(off || [])) { B.off.push(pack({ ...x, ...(fix || {}) }, base)); seen.add(key); }
+        for (const x of [].concat(def || [])) B.def.push(pack(x, { ...base, id: base.id + ':d' })); } }
+    const ar = dd._armyRule; for (const [i, pt] of ((ar && ar.parts) || []).entries()) { if (pt.mathBuff) B.off.push(pack(pt.mathBuff, { id: `ar:${id}:${i}`, name: pt.name, src: 'army' })); if (pt.defBuff) B.def.push(pack(pt.defBuff, { id: `ar:${id}:${i}:d`, name: pt.name, src: 'army' })); }
+    if (CX) {
+      const fxs = [...new Set([CX.factions[n], CX.factions[n.replace(/\s*\(Codex\)$/, '')], ...(id === 'adeptus-astartes' ? [CX.factions.Deathwatch] : [])].filter(Boolean))]; const kind = x => ({ 'army-rule': 'army', 'detachment-rule': 'det', stratagem: 'strat', 'character-aura': 'aura', datasheet: 'unit', wargear: 'unit' })[(x.source || {}).kind] || 'army';
+      if (!B._cx) { B._cx = true; for (const fx of fxs) { for (const x of fx.offence || []) B.off.push(pack(x, { src: kind(x), unit: (x.source || {}).unit, ability: (x.source || {}).ability, kw: (x.source || {}).keyword, ...(fx === CX.factions.Deathwatch ? { chapter: 'Deathwatch' } : {}) }));
+        for (const x of fx.defence || []) B.def.push(pack(x, { src: kind(x), unit: (x.source || {}).unit, ability: (x.source || {}).ability, kw: (x.source || {}).keyword })); } }
+      const en = new Set(((F.data && F.data.enhancements) || []).map(e => e.name));
+      for (const [side, arr] of [['offence', 'off'], ['auras', 'off'], ['defence', 'def']]) for (const [key, x] of Object.entries((CX.enhancements || {})[side] || {})) {
+        const [fa, nm] = key.includes('::') ? key.split('::') : [null, key]; if (!en.has(nm) || (fa && fa.replace(/\s*\(Codex\)$/, '') !== n.replace(/\s*\(Codex\)$/, ''))) continue;
+        B[arr].push(pack(x, { id: `en:${slug(nm)}${side === 'auras' ? ':a' : ''}${arr === 'def' ? ':d' : ''}`, name: nm, src: side === 'auras' ? 'aura' : 'enh', enh: nm, aura: side === 'auras' || undefined })); }
+    }
+  }
+  let nb = 0; for (const [id, B] of out) { delete B._cx; const ids = new Set(); for (const k of ['off', 'def']) B[k] = B[k].filter(x => { const i = x.id || (x.id = `${k}:${nb++}`); if (ids.has(i)) return false; ids.add(i); return true; });
+    nb += B.off.length + B.def.length; writeFileSync(new URL(id + '.json', BUF), JSON.stringify({ id, built: D.rulesRevision, ...B })); }
+  console.log(`buffs: ${nb} for ${out.size} armies`);
+}
 lbIndex.factions.sort((a, b) => a.name.localeCompare(b.name));
 writeFileSync(new URL('index.json', LB), JSON.stringify(lbIndex, null, 1));
 writeFileSync(new URL('index.json', OUT), JSON.stringify(index, null, 1));

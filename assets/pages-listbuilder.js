@@ -2,13 +2,13 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612141131';
-import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612141131';
-import { guessFaction } from './dp-import.js?v=202612141131';
-import { db, DEMO } from './db.js?v=202612141131';
-import { getLang } from './i18n.js?v=202612141131';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141131';
-import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141131';
+import { loadList, listHtml } from './lb-view.js?v=202612141145';
+import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612141145';
+import { guessFaction } from './dp-import.js?v=202612141145';
+import { db, DEMO } from './db.js?v=202612141145';
+import { getLang } from './i18n.js?v=202612141145';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141145';
+import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141145';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -173,7 +173,7 @@ function render(el) {
         return [[L('Detachments', 'Detachments'), `${v.dp}/${S.dp} DP`, v.dp > S.dp], [L('Einheiten', 'Units'), String(v.rows.length)], ['Enhancements', String(nEnh)], ['Disposition', list.fd || '–', !list.fd], ['Warlord', wl && wl.c ? wl.c.name : '–', !wl], [L('Frei', 'Left'), `${S.pts - v.pts}`, v.pts > S.pts]]
           .map(([k, val, bad]) => `<span class="lb-chip${bad ? ' bad' : ''}"><small>${esc(k)}</small><b>${esc(val)}</b></span>`).join('') + (chosen.length ? '' : ''); })()}</div></header>
     <div class="lb-grid"><main class="lb-main">${army(v, S)}${units(v, S)}${check(v)}${analysis(v)}${gamesCard()}
-      <section class="lb-card lb-acts"><a class="btn primary" href="#/listbuilder/${ED.row.id}/pdf">${esc(L('PDF mit Datenblättern', 'PDF with datasheets'))}</a><button type="button" class="btn ghost" data-deploy>${esc(L('Im Deployment-Planer aufstellen', 'Deploy in the planner'))}</button><button type="button" class="btn ghost" data-export>${esc(L('Liste exportieren', 'Export list'))}</button><button type="button" class="btn ghost" data-copy>${esc(L('Kopieren', 'Copy'))}</button><button type="button" class="btn ghost" data-dup>${esc(L('Duplizieren', 'Duplicate'))}</button><button type="button" class="btn ghost" data-vsave>${esc(L('Version sichern', 'Save version'))}</button><button type="button" class="btn ghost danger-text" data-del>${esc(L('Liste löschen', 'Delete list'))}</button>
+      <section class="lb-card lb-acts"><a class="btn primary" href="#/listbuilder/${ED.row.id}/pdf">${esc(L('PDF mit Datenblättern', 'PDF with datasheets'))}</a><button type="button" class="btn ghost" data-deploy>${esc(L('Im Deployment-Planer aufstellen', 'Deploy in the planner'))}</button><button type="button" class="btn ghost" data-matchup>${esc(L('Im Matchup testen', 'Test in Matchup'))}</button><button type="button" class="btn ghost" data-export>${esc(L('Liste exportieren', 'Export list'))}</button><button type="button" class="btn ghost" data-copy>${esc(L('Kopieren', 'Copy'))}</button><button type="button" class="btn ghost" data-dup>${esc(L('Duplizieren', 'Duplicate'))}</button><button type="button" class="btn ghost" data-vsave>${esc(L('Version sichern', 'Save version'))}</button><button type="button" class="btn ghost danger-text" data-del>${esc(L('Liste löschen', 'Delete list'))}</button>
         ${(ED.list.vers || []).length ? `<details class="lb-vers"><summary>${esc(L('Gesicherte Versionen', 'Saved versions'))} <small class="mute">${ED.list.vers.length}</small></summary>${ED.list.vers.map((x, i) => `<div class="lb-ver"><span><b>${esc(x.label || L('Version', 'Version'))}</b> <small class="mute">${esc(fmtDate(String(x.at).slice(0, 10)))} · ${x.pts} ${esc(L('Pkt', 'pts'))}</small></span><a class="btn ghost sm" href="#/listbuilder/cmp/${ED.row.id}v${i}/${ED.row.id}">${esc(L('Vergleichen', 'Compare'))}</a><button type="button" class="btn ghost sm" data-vrest="${i}">${esc(L('Wiederherstellen', 'Restore'))}</button><button type="button" class="icon xs" data-vdel="${i}" aria-label="${esc(L('Löschen', 'Delete'))}">✕</button></div>`).join('')}</details>` : ''}</section></main>
       <aside class="lb-pick">${picker(v, S)}</aside></div>
     <button type="button" class="lb-fab" data-pick>+ ${esc(L('Einheit', 'Unit'))}</button></div>`;
@@ -402,6 +402,8 @@ function bind(el) {
     if ((b = q('[data-mh]'))) { const [id, i] = b.dataset.mh.split('|'); const u = U(id); const c = u && ED.cat.find(x => x.key === u.key); if (!c) return; const w = c.ds.w[+i]; const n = (weaponsOf(c, u).find(x => x[0] === w) || [])[1] || 1;
       toMathhammer(mhAttacker(w, n)); toast(L(`${w[0]} (${n}×) in MathHammer übernommen`, `${w[0]} (${n}×) sent to MathHammer`)); location.hash = '#/mathhammer'; return; }
     if ((b = q('[data-mht]'))) { const u = U(b.dataset.mht); const c = u && ED.cat.find(x => x.key === u.key); const tg = c && mhTarget(c, u); if (!tg) return; toMathhammer(tg); toast(L(`${c.name} als Ziel in MathHammer übernommen`, `${c.name} set as the MathHammer target`)); location.hash = '#/mathhammer'; return; }
+    if (q('[data-matchup]')) { try { const K = 'monolith.matchup.v1'; const m = JSON.parse(localStorage.getItem(K) || 'null') || { a: {}, b: { src: '', det: '', units: [] }, pins: [] }; const src = 'l:' + ED.row.id;
+        if (!(m.a && m.a.src === src) && !(m.b && m.b.src === src)) { m.a = { src, det: '', units: [] }; m.pins = (m.pins || []).filter(p => false); } localStorage.setItem(K, JSON.stringify(m)); } catch (_) {} clearTimeout(saveT); await flush(); location.hash = '#/matchup'; return; }
     if (q('[data-deploy]')) { try { sessionStorage.setItem('monolith.deploy.lb', String(ED.row.id)); } catch (_) {} clearTimeout(saveT); await flush(); location.hash = '#/deploy'; return; }
     if (q('[data-vsave]')) { const f = await modal(L('Version sichern', 'Save version'), `<label>${esc(L('Bezeichnung', 'Label'))}<input name="label" maxlength="60" value="${esc(L('Version', 'Version') + ' ' + ((ED.list.vers || []).length + 1))}"></label><p class="mute small">${esc(L('Ein Stand der Liste, den du später vergleichen oder wiederherstellen kannst (höchstens 15).', 'A snapshot of the list to compare or restore later (up to 15).'))}</p>`, { submit: L('Sichern', 'Save') });
       if (!f) return; return change(() => { const { name, vers, ...data } = ED.list; ED.list.vers = [{ label: f.label.trim().slice(0, 60), at: new Date().toISOString(), pts: validate(ED.list, ED.cat, ED.dets).pts, ...JSON.parse(JSON.stringify(data)) }, ...(vers || [])].slice(0, 15); }); }
