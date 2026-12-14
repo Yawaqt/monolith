@@ -1336,3 +1336,88 @@ label.dp-chk{flex-direction:row!important;align-items:center;gap:8px;margin:3px 
 @media (max-width:1100px){.mu{grid-template-columns:1fr 1fr}.mu-pins{grid-column:1/-1;order:3}.mu-side{position:static}}
 @media (max-width:640px){.mu{grid-template-columns:1fr}.mu-units{max-height:none}.mu-res-g b{font-size:20px}}
 .mu-u-b{border:0;background:none;box-shadow:none}
+
+/* ======================================================================================================
+   UI kit – one look for all apps (MathHammer's controls are the reference). App classes are grouped
+   here so list builder, matchup, deployment planner, mission tracker and MathHammer share cards, labels,
+   pills, stat tiles, steppers and toggles.
+   ====================================================================================================== */
+:root{--r-sm:10px;--r-md:14px;--tap:40px;--num:800 26px/1.05 Archivo,sans-serif}
+/* page head */
+.ui-head{margin-bottom:22px}
+.ui-head-row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px 16px;flex-wrap:wrap}
+.ui-head h1{font-size:clamp(28px,3.6vw,40px);margin:0;line-height:1.05}
+.ui-head .intro{margin:8px 0 0;font-size:15.5px}
+.ui-head-a{display:flex;gap:8px;flex-wrap:wrap}
+.ui-head .eyebrow .tag,.eyebrow .tag{margin-left:6px}
+/* cards */
+.lb-card,.mu-side,.mu-pin,.mh2-card,.lb-cmp-a{border:1px solid var(--line);border-radius:var(--r-md);background:var(--card)}
+.lb-card,.mu-side,.mu-pin{padding:18px}
+.lb-card h2,.mu-side h2{font-size:18px;margin:0 0 10px}
+/* small uppercase section labels */
+.lb-l,.lb-rg,.mu-rg,.lb-sub>span,.lb-g h3,.lb-pick-list h4,.mh2-card h3,.lb-an-s small,.mu-res-g small,.lb-chip small,.mh2-big small{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);font-weight:700}
+/* pills (toggle chips) */
+.lb-pf button,.mu-sit button,.lb-fd button,.mh2-presets button,.lb-view button{border:1px solid var(--line2);border-radius:999px;background:#fff;color:var(--ink2);font-size:13px;font-weight:600;min-height:34px;padding:0 13px;line-height:1.2;white-space:nowrap}
+.lb-pf button[aria-pressed="true"],.mu-sit button[aria-pressed="true"],.lb-fd button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.lb-pf button[aria-pressed="true"]::before,.mu-sit button[aria-pressed="true"]::before{content:"✓";margin-right:5px;font-size:11px}
+.lb-fd button[disabled]{opacity:.45}
+.lb-view{border-radius:999px}
+/* stat tiles: MathHammer's big numbers everywhere */
+.lb-an-s,.mu-res-g>div,.lb-chip,.mh2-big div{background:var(--soft);border:1px solid transparent;border-radius:12px;padding:9px 11px;line-height:1.15}
+.lb-an-s b,.mu-res-g b{font:var(--num)}
+.mu-res-g b span{font:600 14px/1 Inter,sans-serif}
+.lb-chip b{font-size:14px}
+.mu-res-g>div:first-child{background:var(--ink);color:#fff}.mu-res-g>div:first-child small{color:#cfd3d6}
+/* steppers */
+.lb-st{display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:999px;overflow:hidden;background:#fff}
+.lb-st button{min-height:32px;min-width:34px;padding:0;border:0;background:none;font-size:17px;font-weight:600;color:var(--ink)}
+.lb-st button[disabled]{color:var(--line2)}
+.lb-st b{min-width:26px;text-align:center}
+/* details: one disclosure style */
+.mu-d,.lb-ds,.lb-vers{border-top:1px solid var(--line);padding-top:2px}
+.mu-d>summary,.lb-ds>summary,.lb-vers>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer;font-weight:600;font-size:14px}
+.mu-d>summary::-webkit-details-marker,.lb-ds>summary::-webkit-details-marker,.lb-vers>summary::-webkit-details-marker{display:none}
+.mu-d>summary::after,.lb-ds>summary::after,.lb-vers>summary::after{content:"";width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);margin-left:auto;margin-right:4px}
+.mu-d[open]>summary::after,.lb-ds[open]>summary::after,.lb-vers[open]>summary::after{transform:rotate(-135deg)}
+/* checkbox rows */
+.mu-r input,.lb-chk input{accent-color:var(--ink);width:18px;height:18px}
+/* mobile action bar (bottom), replaces the portal's bottom bar on app pages that have one */
+.ui-abar{display:none}
+@media (max-width:640px){
+  .ui-head{margin-bottom:14px}
+  .ui-head .intro{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14.5px}
+  .ui-head-a{width:100%}.ui-head-a .btn{flex:1}
+  .lb-card,.mu-side,.mu-pin{padding:14px}
+  body.has-abar .bbar,body.has-abar .fab,body.has-abar .lb-fab{display:none!important}
+  body.has-abar{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  body.has-abar .site-foot,body.has-abar footer.foot{margin-bottom:0}
+  .ui-abar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:60;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.06)}
+  .ui-abar>*{flex:1;min-height:48px;border-radius:12px;font-weight:650;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 8px;text-decoration:none;border:1px solid var(--line2);background:#fff;color:var(--ink)}
+  .ui-abar>.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+  .ui-abar>.ok{background:var(--green-bg);border-color:transparent;color:var(--green-ink)}
+  .ui-abar>.bad{background:var(--red-bg);border-color:transparent;color:var(--red)}
+  .ui-abar>[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+  .ui-abar small{font-weight:500;opacity:.75}
+  /* bigger tap targets */
+  .icon.xs,.lb-mh{min-width:var(--tap);min-height:var(--tap)}
+  .lb-st button{min-height:var(--tap);min-width:var(--tap)}
+  .lb-pf button,.mu-sit button,.lb-fd button,.mh2-presets button,.lb-pi-t button{min-height:38px}
+  .mu-u-b{min-height:48px}
+  .lb-u-a .btn.sm{min-height:var(--tap)}
+  /* dialogs become bottom sheets */
+  .modal{align-items:flex-end;padding:0}
+  .dialog{width:100%;max-height:92vh;border-radius:20px 20px 0 0;animation:ui-sheet .22s ease-out;padding-bottom:env(safe-area-inset-bottom)}
+  .dialog::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--line2);margin:8px auto 0}
+}
+@keyframes ui-sheet{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.dialog{animation:none}}
+.mu-pin.wait .mu-res-g,.mu-pin.wait .mu-bars{opacity:.45;transition:opacity .2s}
+.mu-calc{animation:ui-pulse 1s ease-in-out infinite alternate}
+@keyframes ui-pulse{from{opacity:.4}to{opacity:1}}
+.mu-pickt{margin:0;padding:8px 10px;border-radius:10px;background:var(--ink);color:#fff;font-size:13.5px}
+.mu-side.picking{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset}
+@media (max-width:640px){
+  .mu:not([data-mt="a"]) [data-side="a"],.mu:not([data-mt="b"]) [data-side="b"],.mu[data-mt="a"] .mu-pins,.mu[data-mt="b"] .mu-pins{display:none}
+  .mu-hint{display:none}
+}
+body:has(.modal.on) .ui-abar{display:none}

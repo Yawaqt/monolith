@@ -1,13 +1,14 @@
 // Community apps: paint recipes (everyone), score tracker + chess clock and MathHammer (signed-in guests and up), pairing trainer (admins while in test).
-import { db, DEMO } from './db.js?v=202612141145';
-import { t, getLang } from './i18n.js?v=202612141145';
-import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202612141145';
-import { FACTIONS } from './data.js?v=202612141145';
-import { lightbox } from './pages-news.js?v=202612141145';
-import { MH0, simulate } from './mh-core.js?v=202612141145';
+import { db, DEMO } from './db.js?v=202612141223';
+import { t, getLang } from './i18n.js?v=202612141223';
+import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202612141223';
+import { appHead } from './ui.js?v=202612141223';
+import { FACTIONS } from './data.js?v=202612141223';
+import { lightbox } from './pages-news.js?v=202612141223';
+import { MH0, simulate } from './mh-core.js?v=202612141223';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
-const head = (title, intro, actions = '') => `<div class="page-head"><div><p class="eyebrow"><a href="#/apps">${esc(t('p_apps'))}</a></p><h1>${esc(title)}</h1>${intro ? `<p class="intro">${esc(intro)}</p>` : ''}</div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</div>`;
+const head = (title, intro, actions = '') => appHead({ title, intro, actions });
 const uid = () => state.session?.user?.id || null;
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
 const factionList = () => `<datalist id="factions">${FACTIONS.map(f => `<option value="${esc(f)}">`).join('')}</datalist>`;

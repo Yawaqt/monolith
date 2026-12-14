@@ -1,11 +1,12 @@
 // Deployment planner (team members; access per app settings): a true-scale 60 × 44" board with the 11th edition terrain layouts (45 layouts, 15 matchups),
 // both armies from the list builder with their real base sizes, measuring edge to edge, movement / threat / aura rings,
 // coherency (11th: within 2" of another model, all within 9"), a simplified line of sight, JPEG export, and saved board states (dp_plans, grouped by army). Data: assets/data/kdc (40kdc, CC BY 4.0).
-import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612141145';
-import { db, DEMO } from './db.js?v=202612141145';
-import { getLang } from './i18n.js?v=202612141145';
-import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141145';
-import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612141145';
+import { parseAny, guessFaction, matchDs, sizeFor, nk } from './dp-import.js?v=202612141223';
+import { db, DEMO } from './db.js?v=202612141223';
+import { getLang } from './i18n.js?v=202612141223';
+import { state, esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141223';
+import { kdcFactions, kdcMerge, kdcKey } from './lb-core.js?v=202612141223';
+import { crumbs } from './ui.js?v=202612141223';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const W = 60, H = 44, MM = 25.4;
@@ -50,7 +51,7 @@ export async function deploy(el) {
   let lbId = null; try { lbId = sessionStorage.getItem('monolith.deploy.lb'); sessionStorage.removeItem('monolith.deploy.lb'); } catch (_) {}
   if (lbId) { try { const row = await db.get('lb_lists', { id: +lbId }); if (row) { if ((P.units || []).some(u => u.side === 'a') && !(await confirmBox(L(`„${row.name}“ zusätzlich zu den Einheiten auf deiner Seite laden?`, `Load “${row.name}” in addition to the units on your side?`)))) return; await loadLb(row, 'a'); } } catch (e) { toast(e.message, true); } }
 }
-const head = () => `<p class="eyebrow"><a href="#/apps">← Apps</a> · ${esc(L('Deployment-Planer', 'Deployment planner'))}</p>`;
+const head = () => crumbs([[L('Deployment-Planer', 'Deployment planner')]], L('Test · nur Admins', 'Test · admins only'));
 // fixed phases: 0 = deployment, 1 = scout moves, 2–6 = battle rounds 1–5; whatever is moved is stored in the phase that is selected
 const NS = 7;
 const RN = i => i === 0 ? L('Aufstellung', 'Deployment') : i === 1 ? L('Scout-Phase', 'Scout moves') : L(`Runde ${i - 1}`, `Round ${i - 1}`);
