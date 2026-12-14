@@ -1,8 +1,8 @@
 // Matchup engine (no DOM): which army / detachment / stratagem / enhancement / aura / datasheet rules apply when one unit attacks
 // another, and the MathHammer option sets for every weapon of the attacking unit with those rules applied.
 // Rule effects: IRONBUILT's machine-readable buffs (assets/data/ib/buffs/<army>.json, CC BY-SA 4.0).
-import { norm } from './lb-core.js?v=202612141243';
-import { mhAttacker, mhTarget, weaponsOf, modelsOf, statFor } from './lb-tools.js?v=202612141243';
+import { norm } from './lb-core.js?v=202612141247';
+import { mhAttacker, mhTarget, weaponsOf, modelsOf, statFor } from './lb-tools.js?v=202612141247';
 
 const N = s => norm(s);
 const has = (set, k) => set.has(N(k));
@@ -118,6 +118,21 @@ function weaponBase(w, n, tk, sit) {
   if (o.indirect !== '0' && !sit.indirect) return null; // indirect weapons only when shooting without line of sight is chosen
   return o;
 }
+// own modifiers → rule effects
+export function modEff(m) {
+  const e = {}; const n = k => +m[k] || 0;
+  if (m.hitRr === 'ones') e.hitRerollOnes = 1; if (m.hitRr === 'all') e.hitRerollFull = 1; if (m.woundRr === 'ones') e.woundRerollOnes = 1; if (m.woundRr === 'all') e.woundRerollFull = 1;
+  if (m.dmgRr === 'one') e.damageRerollOne = 1; if (m.dmgRr === 'all') e.damageRerollFull = 1;
+  if (n('hitMod')) e.hitMod = n('hitMod'); if (n('woundMod')) e.woundMod = n('woundMod'); if (n('apMod')) e.apMod = n('apMod'); if (n('dmgMod')) e.damageMod = n('dmgMod'); if (n('sMod')) e.sMod = n('sMod'); if (n('atkMod')) e.attacksMod = n('atkMod');
+  if (n('crit') && n('crit') < 6) e.critHitOn = n('crit'); if (n('sus')) e.addsSustained = n('sus'); if (m.lethal) e.addsLethal = 1; if (m.dev) e.addsDevastating = 1; if (m.lance) e.addsLance = 1; if (m.ignoreCover) e.ignoreCover = 1;
+  return e;
+}
+export function dmodEff(m) {
+  const e = {}; const n = k => +m[k] || 0;
+  if (n('hitPen')) e.hitPenalty = n('hitPen'); if (n('woundPen')) e.woundPenalty = n('woundPen'); if (m.apW) e.apWorsen = 1; if (m.dmgRed) e.dmgReduction = 1; if (n('fnp')) e.fnp = n('fnp'); if (n('inv')) e.inv = n('inv'); if (m.saveMod) e.saveMod = 1;
+  return e;
+}
+export const modCount = m => Object.keys(modEff(m || {})).length, dmodCount = m => Object.keys(dmodEff(m || {})).length;
 // all option sets for one pin: attacker unit → target unit in a phase, with the chosen rules
 export function buildPin(A, arow, B, brow, pin) {
   const phase = pin.ph === 'melee' ? 'melee' : 'ranged'; const ranged = phase === 'ranged';
@@ -137,6 +152,8 @@ export function buildPin(A, arow, B, brow, pin) {
     for (const x of offOn) { if (x.sel && !x.sel.includes(r.u.uid)) continue; if (!selOk(x.b.appliesToWeapon, new Set(String(w[8] || '').split(/,\s*/).map(N)), w[0])) continue; offApply(o, pickEff(x.b, false, phase, tk, (pin.tier || {})[x.id]), ctx); }
     for (const x of defOn) { if (x.b.vsKeyword && !String(w[8] || '').toLowerCase().includes(String(x.b.vsKeyword).toLowerCase())) continue; defApply(o, pickEff(x.b, true, phase, tk, (pin.tier || {})[x.id]), ctx); }
     if (ctx.fix) usedFix = true; if (ctx.fixS) usedFixS = true; // one Act of Faith per unit, not per weapon
+    // own modifiers of this pairing (like in MathHammer), on top of the rules
+    if (pin.mod) offApply(o, modEff(pin.mod), ctx); if (pin.dmod) defApply(o, dmodEff(pin.dmod), ctx);
     profiles.push(o); labels.push({ key, name: w[0], n, who: r.c.name, kw: w[8] || '' });
   }
   return { profiles, labels, pool, offR, defR, T0 };

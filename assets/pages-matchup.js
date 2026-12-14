@@ -1,14 +1,14 @@
 // Matchup (admins, in test): two armies side by side – saved lists from the list builder or any faction with a detachment – and
 // single units pinned against each other. Every pin simulates the attacker's weapons against the target unit (MathHammer engine)
 // with the army, detachment, stratagem, enhancement, aura and datasheet rules that apply (IRONBUILT rule effects, CC BY-SA 4.0).
-import { loadList } from './lb-view.js?v=202612141243';
-import { db } from './db.js?v=202612141243';
-import { getLang } from './i18n.js?v=202612141243';
-import { esc, toast } from './core.js?v=202612141243';
-import { kdcFactions } from './lb-core.js?v=202612141243';
-import { buildPin, weaponList, members, SRC } from './mu-core.js?v=202612141243';
-import { simulateUnit } from './mh-core.js?v=202612141243';
-import { appHead, abar, swipe } from './ui.js?v=202612141243';
+import { loadList } from './lb-view.js?v=202612141247';
+import { db } from './db.js?v=202612141247';
+import { getLang } from './i18n.js?v=202612141247';
+import { esc, toast } from './core.js?v=202612141247';
+import { kdcFactions } from './lb-core.js?v=202612141247';
+import { buildPin, weaponList, members, SRC, modCount, dmodCount } from './mu-core.js?v=202612141247';
+import { simulateUnit } from './mh-core.js?v=202612141247';
+import { appHead, abar, swipe } from './ui.js?v=202612141247';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const K = 'monolith.matchup.v1';
@@ -97,6 +97,23 @@ function extra(sd, phase, def, have) {
   }
   return out;
 }
+// own modifiers per pairing: re-rolls, ±1, abilities – for anything the rules data does not cover ("full re-rolls against CHARACTER units")
+function modsHtml(p) {
+  const m = p.mod || {}, d = p.dmod || {}; const n = modCount(m) + dmodCount(d);
+  const sel = (kind, k, label, opts) => { const v = String((kind === 'mod' ? m : d)[k] ?? ''); return `<label class="mu-m"><span>${esc(label)}</span><select data-${kind}="${p.id}|${k}">${opts.map(([x, t]) => `<option value="${x}"${String(x) === v || (!v && x === '') ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`; };
+  const tog = (kind, k, label) => `<button type="button" class="mu-mt" data-${kind}t="${p.id}|${k}" aria-pressed="${!!(kind === 'mod' ? m : d)[k]}">${esc(label)}</button>`;
+  const pm = [['', '±0'], ['1', '+1'], ['-1', '−1']], rr = [['', '–'], ['ones', L('1er', '1s')], ['all', L('alle', 'all')]];
+  return `<details class="mu-d"${p.modOpen ? ' open' : ''} data-modd="${p.id}"><summary>${esc(L('Eigene Modifikatoren', 'Own modifiers'))} <small class="mute">${n ? n + ' ' + esc(L('aktiv', 'active')) : ''}</small></summary>
+    <p class="mu-rg">${esc(L('Angreifer', 'Attacker'))}</p><div class="mu-mods">${sel('mod', 'hitRr', 'Re-roll Hit', rr)}${sel('mod', 'woundRr', 'Re-roll Wound', rr)}${sel('mod', 'dmgRr', 'Re-roll Damage', [['', '–'], ['one', L('einen', 'one')], ['all', L('alle', 'all')]])}
+      ${sel('mod', 'hitMod', 'Hit', pm)}${sel('mod', 'woundMod', 'Wound', pm)}${sel('mod', 'apMod', 'AP', [['', '±0'], ['1', L('+1 (besser)', '+1 (better)')], ['2', '+2']])}
+      ${sel('mod', 'sMod', 'Strength', [['', '±0'], ['1', '+1'], ['2', '+2'], ['3', '+3']])}${sel('mod', 'atkMod', 'Attacks', [['', '±0'], ['1', '+1'], ['2', '+2']])}${sel('mod', 'dmgMod', 'Damage', [['', '±0'], ['1', '+1'], ['2', '+2']])}
+      ${sel('mod', 'crit', 'Critical Hit', [['', '6+'], ['5', '5+'], ['4', '4+']])}${sel('mod', 'sus', 'Sustained Hits', [['', '–'], ['1', '1'], ['2', '2'], ['3', '3']])}</div>
+    <div class="mu-sit">${tog('mod', 'lethal', 'Lethal Hits')}${tog('mod', 'dev', 'Devastating Wounds')}${tog('mod', 'lance', 'Lance')}${tog('mod', 'ignoreCover', 'Ignores Cover')}</div>
+    <p class="mu-rg">${esc(L('Verteidiger', 'Defender'))}</p><div class="mu-mods">${sel('dmod', 'hitPen', L('Hit gegen ihn', 'Hit against it'), [['', '±0'], ['1', '−1']])}${sel('dmod', 'woundPen', L('Wound gegen ihn', 'Wound against it'), [['', '±0'], ['1', '−1']])}
+      ${sel('dmod', 'inv', 'Invulnerable Save', [['', '–'], ['6', '6+'], ['5', '5+'], ['4', '4+'], ['3', '3+']])}${sel('dmod', 'fnp', 'Feel No Pain', [['', '–'], ['6', '6+'], ['5', '5+'], ['4', '4+']])}</div>
+    <div class="mu-sit">${tog('dmod', 'apW', L('AP um 1 schlechter', 'Worsen AP by 1'))}${tog('dmod', 'dmgRed', 'Damage −1')}${tog('dmod', 'saveMod', L('+1 Rüstungswurf', '+1 Save'))}</div>
+    ${n ? `<button type="button" class="btn ghost sm" data-modclr="${p.id}">${esc(L('Zurücksetzen', 'Reset'))}</button>` : ''}</details>`;
+}
 function pinHtml(p) {
   const A = SIDE[p.from], B = SIDE[p.from === 'a' ? 'b' : 'a']; const ar = findRow(p.from, p.au), br = findRow(p.from === 'a' ? 'b' : 'a', p.tu);
   if (!A || !B || !ar || !br) return `<article class="mu-pin bad"><p class="mute">${esc(L('Eine der Einheiten gibt es nicht mehr.', 'One of the units no longer exists.'))}</p><button type="button" class="btn ghost sm" data-prm="${p.id}">${esc(L('Entfernen', 'Remove'))}</button></article>`;
@@ -120,6 +137,7 @@ function pinHtml(p) {
       : got.wait ? `<p class="mute mu-calc">${esc(L('Rechnet …', 'Calculating …'))}</p>` : `<p class="mute">${esc(P.labels.length || ws.length ? L('Keine Waffe gewählt.', 'No weapon selected.') : L('Keine Waffen für diese Phase.', 'No weapons for this phase.'))}</p>`}
     <details class="mu-d"><summary>${esc(L('Waffen', 'Weapons'))} <small class="mute">${P.labels.length}/${ws.length}</small></summary>${ws.map(w => { const i = P.labels.findIndex(l => l.key === w.key); const per = R && i >= 0 ? R.per[i] : null;
       return `<label class="mu-r"><input type="checkbox" data-w="${p.id}|${esc(w.key)}"${(p.ws || {})[w.key] === false ? '' : ' checked'}><span><b>${w.n > 1 ? w.n + '× ' : ''}${esc(w.name)}</b>${members(A, ar).length > 1 ? ` <em>${esc(w.who)}</em>` : ''}${per ? ` <em>Ø ${f1(per.dmg)} ${esc(L('Schaden', 'dmg'))}</em>` : ''}${w.kw ? `<small>${esc(w.kw)}</small>` : ''}</span></label>`; }).join('')}</details>
+    ${modsHtml(p)}
     <details class="mu-d"><summary>${esc(L('Regeln Angreifer', 'Attacker rules'))} <small class="mute">${nOn(P.offR, 'off')} ${esc(L('aktiv', 'active'))} · ${offAll.length}</small></summary>${rd(offAll, 'off')}</details>
     <details class="mu-d"><summary>${esc(L('Regeln Verteidiger', 'Defender rules'))} <small class="mute">${nOn(P.defR, 'def')} ${esc(L('aktiv', 'active'))} · ${defAll.length}</small></summary>${rd(defAll, 'def')}
       <p class="mute small">T${esc(P.T0.t)} · Sv ${esc(P.T0.sv)}+${+P.T0.inv ? ` · ${esc(P.T0.inv)}++` : ''}${+P.T0.fnp ? ` · FNP ${esc(P.T0.fnp)}+` : ''} · ${N} ${esc(L('Modelle', 'models'))} (${esc(P.pool.join('/').slice(0, 60))} ${esc(L('LP', 'W'))})</p></details></article>`;
@@ -158,6 +176,7 @@ function bind(el) {
       const sd = kind === 'off' ? SIDE[p.from] : SIDE[p.from === 'a' ? 'b' : 'a']; const b = sd && sd.buffs[kind].find(x => x.id === rid);
       if (b && b.group && t.checked) for (const o of sd.buffs[kind]) if (o.group === b.group && o.id !== rid) p[kind][o.id] = false;
       return redo(); }
+    if (d('mod') || d('dmod')) { const kind = d('mod') ? 'mod' : 'dmod'; const [id, k] = d(kind).split('|'); const p = pin(id); if (!p) return; p[kind] = { ...(p[kind] || {}), [k]: t.value }; if (!t.value) delete p[kind][k]; p.modOpen = true; return redo(); }
     if (d('tier')) { const [id, rid] = d('tier').split('|'); const p = pin(id); if (p) { p.tier = { ...(p.tier || {}), [rid]: t.checked }; redo(); } return; }
     if (d('w')) { const [id, ...rest] = d('w').split('|'); const key = rest.join('|'); const p = pin(id); if (p) { p.ws = { ...(p.ws || {}), [key]: t.checked }; redo(); } return; }
   };
@@ -175,6 +194,9 @@ function bind(el) {
     if ((b = q('[data-prm]'))) { S.pins = S.pins.filter(p => p.id !== b.dataset.prm); return redo(); }
     if ((b = q('[data-pswap]'))) { const p = pin(b.dataset.pswap); if (p) { const a = p.au; p.au = p.tu; p.tu = a; p.from = p.from === 'a' ? 'b' : 'a'; p.off = {}; p.def = {}; p.ws = {}; p.tier = {}; } return redo(); }
     if ((b = q('[data-ph]'))) { const [id, ph] = b.dataset.ph.split('|'); const p = pin(id); if (p && p.ph !== ph) { p.ph = ph; p.ws = {}; } return redo(); }
+    if ((b = q('[data-modt],[data-dmodt]'))) { const kind = b.dataset.modt ? 'mod' : 'dmod'; const [id, k] = b.dataset[kind + 't'].split('|'); const p = pin(id); if (!p) return; p[kind] = { ...(p[kind] || {}), [k]: !(p[kind] || {})[k] }; if (!p[kind][k]) delete p[kind][k]; p.modOpen = true; return redo(); }
+    if ((b = q('[data-modclr]'))) { const p = pin(b.dataset.modclr); if (p) { p.mod = {}; p.dmod = {}; } return redo(); }
+    if ((b = q('[data-modd] > summary'))) { const p = pin(b.parentElement.dataset.modd); if (p) { p.modOpen = !b.parentElement.open; keep(); } return; }
     if ((b = q('[data-sit]'))) { const [id, s] = b.dataset.sit.split('|'); const p = pin(id); if (p) p.sit = { ...(p.sit || {}), [s]: !(p.sit || {})[s] }; return redo(); }
   };
 }
