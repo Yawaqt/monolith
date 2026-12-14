@@ -1,14 +1,14 @@
 // Matchup (admins, in test): two armies side by side – saved lists from the list builder or any faction with a detachment – and
 // single units pinned against each other. Every pin simulates the attacker's weapons against the target unit (MathHammer engine)
 // with the army, detachment, stratagem, enhancement, aura and datasheet rules that apply (IRONBUILT rule effects, CC BY-SA 4.0).
-import { loadList } from './lb-view.js?v=202612141223';
-import { db } from './db.js?v=202612141223';
-import { getLang } from './i18n.js?v=202612141223';
-import { esc, toast } from './core.js?v=202612141223';
-import { kdcFactions } from './lb-core.js?v=202612141223';
-import { buildPin, weaponList, members, SRC } from './mu-core.js?v=202612141223';
-import { simulateUnit } from './mh-core.js?v=202612141223';
-import { appHead, abar } from './ui.js?v=202612141223';
+import { loadList } from './lb-view.js?v=202612141234';
+import { db } from './db.js?v=202612141234';
+import { getLang } from './i18n.js?v=202612141234';
+import { esc, toast } from './core.js?v=202612141234';
+import { kdcFactions } from './lb-core.js?v=202612141234';
+import { buildPin, weaponList, members, SRC } from './mu-core.js?v=202612141234';
+import { simulateUnit } from './mh-core.js?v=202612141234';
+import { appHead, abar, swipe } from './ui.js?v=202612141234';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const K = 'monolith.matchup.v1';
@@ -100,8 +100,8 @@ function pinHtml(p) {
   return `<article class="mu-pin${got.wait ? ' wait' : ''}" data-pin="${p.id}"${got.wait ? ' data-wait="1"' : ''}>
     <header class="mu-ph"><span class="mu-who"><b class="a${p.from}">${esc(label(A, ar))}</b><i>→</i><b class="a${p.from === 'a' ? 'b' : 'a'}">${esc(label(B, br))}</b></span>
       <span class="mu-pa"><button type="button" class="icon xs" data-pswap="${p.id}" title="${esc(L('Richtung tauschen', 'Swap direction'))}">⇄</button><button type="button" class="icon xs" data-prm="${p.id}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></span></header>
-    <div class="mu-ctl"><div class="seg"><button type="button" data-ph="${p.id}|ranged" aria-pressed="${p.ph !== 'melee'}">${esc(L('Fernkampf', 'Shooting'))}</button><button type="button" data-ph="${p.id}|melee" aria-pressed="${p.ph === 'melee'}">${esc(L('Nahkampf', 'Melee'))}</button></div>
-      <div class="mu-sit">${(p.ph === 'melee' ? [['charged', L('Angegriffen (Lance)', 'Charged (Lance)')]] : [['cover', L('Ziel in Deckung', 'Target in cover')], ['still', L('Stillgestanden (Heavy)', 'Remained stationary (Heavy)')], ['half', L('Halbe Reichweite (Melta, Rapid Fire)', 'Half range (Melta, Rapid Fire)')], ['indirect', L('Indirekt (ohne Sicht)', 'Indirect (no line of sight)')]]).map(([s, t]) => `<button type="button" data-sit="${p.id}|${s}" aria-pressed="${!!sit[s]}">${esc(t)}</button>`).join('')}</div></div>
+    <div class="mu-ctl"><div class="seg"><button type="button" data-ph="${p.id}|ranged" aria-pressed="${p.ph !== 'melee'}">Shooting</button><button type="button" data-ph="${p.id}|melee" aria-pressed="${p.ph === 'melee'}">Fight</button></div>
+      <div class="mu-sit">${(p.ph === 'melee' ? [['charged', 'Charged (Lance)']] : [['cover', 'Benefit of Cover'], ['still', 'Remained Stationary (Heavy)'], ['half', 'Half Range (Melta, Rapid Fire)'], ['indirect', 'Indirect Fire']]).map(([s, t]) => `<button type="button" data-sit="${p.id}|${s}" aria-pressed="${!!sit[s]}">${esc(t)}</button>`).join('')}</div></div>
     ${R ? `<div class="mu-res-g"><div><small>${esc(L('Ø Schaden', 'Avg damage'))}</small><b class="num">${f1(R.dmg)}</b></div><div><small>${esc(L('Ø Modelle', 'Avg models'))}</small><b class="num">${f1(R.kills)}<span>/${N}</span></b></div><div><small>${esc(L('Vernichtet', 'Wiped'))}</small><b class="num">${Math.round(R.wipe * 100)}%</b></div></div>
       <div class="mu-bars" title="${esc(L('Wahrscheinlichkeit, mindestens so viele Modelle auszuschalten', 'Chance to remove at least this many models'))}">${bars.map((q, i) => `<span><i style="height:${Math.round(q * 100)}%"></i><small>${i + 1}</small><em>${Math.round(q * 100)}%</em></span>`).join('')}${N > 12 ? '<span class="more">…</span>' : ''}</div>`
       : got.wait ? `<p class="mute mu-calc">${esc(L('Rechnet …', 'Calculating …'))}</p>` : `<p class="mute">${esc(P.labels.length || ws.length ? L('Keine Waffe gewählt.', 'No weapon selected.') : L('Keine Waffen für diese Phase.', 'No weapons for this phase.'))}</p>`}
@@ -121,6 +121,14 @@ function draw() {
       ${S.pins.map(pinHtml).join('') || `<div class="empty">${esc(L('Noch keine Paarungen.', 'No pairings yet.'))}</div>`}
       <p class="mute small">${esc(L('8 000 simulierte Durchgänge je Paarung, Regeln der 11. Edition. Regeln mit Bedingungen sind aus, bis du sie anhakst; „nicht berechnet“ heißt, dass sich die Wirkung nicht simulieren lässt. Regel-Daten: IRONBUILT (CC BY-SA 4.0).', 'Simulated rolls per pairing, 11th edition rules. Rules with conditions are off until you tick them; “not simulated” means the effect cannot be simulated. Rule data: IRONBUILT (CC BY-SA 4.0).'))}</p></main>${sideHtml('b')}</div>`
     + abar(['a', 'p', 'b'].map(k => `<button type="button" data-tab="${k}" aria-pressed="${(S.tab || 'a') === k}">${k === 'p' ? `${esc(L('Paarungen', 'Pairings'))} <small>${S.pins.length}</small>` : `${k.toUpperCase()} <small>${esc(nm(k))}</small>`}</button>`).join(''));
+  // phones: swipe between army A, the pairings and army B
+  const mu = el.querySelector('.mu'); const ORD = ['a', 'p', 'b']; const pane = () => mu.querySelector(S.tab === 'p' ? '.mu-pins' : `[data-side="${S.tab || 'a'}"]`);
+  if (S.slide) { const v = pane(); if (v) v.classList.add('ui-in-' + S.slide); S.slide = null; }
+  swipe(mu, { enabled: () => innerWidth <= 640,
+    move: dx => { const v = pane(); const i = ORD.indexOf(S.tab || 'a'); const edge = (i === 0 && dx > 0) || (i === 2 && dx < 0); if (v) { v.style.transition = 'none'; v.style.transform = `translate3d(${edge ? dx / 3 : dx}px,0,0)`; } },
+    end: (dx, go) => { const v = pane(); const i = ORD.indexOf(S.tab || 'a'); const j = go ? i + (dx < 0 ? 1 : -1) : i;
+      if (j === i || j < 0 || j > 2) { if (v) { v.style.transition = 'transform .25s cubic-bezier(.22,.8,.26,1)'; v.style.transform = ''; } return; }
+      S.tab = ORD[j]; S.slide = dx < 0 ? 'l' : 'r'; draw(); } });
   el.querySelectorAll('details.mu-d').forEach(d => { const k = d.closest('[data-pin]').dataset.pin + '|' + [...d.parentElement.querySelectorAll(':scope > details.mu-d')].indexOf(d); if (open.has(k)) d.open = true; });
   scrollTo(0, y);
 }

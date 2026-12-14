@@ -1,13 +1,14 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612141223';
-import { t, getLang } from './i18n.js?v=202612141223';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612141223';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612141223';
-import { loadList, parts as lvParts, myLists } from './lb-view.js?v=202612141223';
-import qrcode from './qr.js?v=202612141223';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612141223';
+import { db, DEMO } from './db.js?v=202612141234';
+import { t, getLang } from './i18n.js?v=202612141234';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612141234';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612141234';
+import { swipe } from './ui.js?v=202612141234';
+import { loadList, parts as lvParts, myLists } from './lb-view.js?v=202612141234';
+import qrcode from './qr.js?v=202612141234';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612141234';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -667,14 +668,18 @@ function terrainDialog() {
 // right of the game screen. Each side picks one of the lists saved in their own account (list builder); a copy of it
 // travels with the game state, so both devices see both lists.
 const LV = {}; const LVTAB = { a: 'units', b: 'units' }; const LVOPEN = new Set(); let MYL = null, LVI = 1; // phone: 0 = list a, 1 = game, 2 = list b
-function lvGo(w, i) { LVI = Math.max(0, Math.min(2, i)); w.style.setProperty('--i', LVI); w.querySelectorAll(':scope > *').forEach((c, n) => c.classList.toggle('lv-off', n !== LVI)); if (innerWidth < 1100) scrollTo({ top: 0, behavior: 'smooth' }); }
+function lvGo(w, i) { LVI = Math.max(0, Math.min(2, i)); w.style.setProperty('--i', LVI); w.querySelectorAll(':scope > *').forEach((c, n) => c.classList.toggle('lv-off', n !== LVI));
+  // only scroll up when the top of the panel is out of sight (no extra jump after every swipe)
+  if (innerWidth < 1100) { const hdr = (document.querySelector('.top') || {}).offsetHeight || 0; const top = w.getBoundingClientRect().top + scrollY - hdr - 8; if (scrollY > top) scrollTo({ top, behavior: 'smooth' }); } }
 const lvKey = k => { const x = M[k] && M[k].lst; return x ? JSON.stringify([x.faction, x.at || x.name]) : ''; };
 function lvAside(k) { return `<aside class="ms2-lv" data-side="${k}"><div class="ms2-lv-in" data-lvfill="${k}"></div></aside>`; }
 async function lvFill(el) {
   const w = el.querySelector('.ms2-wrap'); if (!w) return;
-  if (!w.dataset.x) { w.dataset.x = '1'; lvGo(w, LVI); let sx = 0, sy = 0, on = false;
-    w.addEventListener('touchstart', e => { if (innerWidth >= 1100 || e.touches.length !== 1) return; on = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-    w.addEventListener('touchend', e => { if (!on) return; on = false; const t = e.changedTouches[0]; const dx = t.clientX - sx, dy = t.clientY - sy; if (Math.abs(dx) > 60 && Math.abs(dx) > 1.6 * Math.abs(dy)) lvGo(w, LVI + (dx < 0 ? 1 : -1)); }, { passive: true }); }
+  if (!w.dataset.x) { w.dataset.x = '1'; lvGo(w, LVI);
+    // the panels follow the finger and snap to the next one (or back) when let go; a little resistance at both ends
+    swipe(w, { enabled: () => innerWidth < 1100,
+      move: dx => { const edge = (LVI === 0 && dx > 0) || (LVI === 2 && dx < 0); w.classList.add('drag'); w.querySelectorAll(':scope > .lv-off').forEach(c => c.classList.remove('lv-off')); w.style.transform = `translate3d(calc(${-LVI * 33.3333}% + ${edge ? dx / 3 : dx}px),0,0)`; },
+      end: (dx, go) => { w.classList.remove('drag'); w.style.transform = ''; lvGo(w, go ? LVI + (dx < 0 ? 1 : -1) : LVI); } }); }
   for (const k of ['a', 'b']) {
     const box = w.querySelector(`[data-lvfill="${k}"]`); if (!box) continue; const x = M[k].lst; const who = esc(M[k].name || (k === 'a' ? L('Spieler A', 'Player A') : L('Spieler B', 'Player B')));
     const back = `<button type="button" class="ms2-lv-back" data-lvgo="g">${k === 'a' ? '' : '‹ '}${esc(L('Zum Spiel', 'To the game'))}${k === 'a' ? ' ›' : ''}</button>`;

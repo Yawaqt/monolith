@@ -2,14 +2,14 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612141223';
-import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612141223';
-import { guessFaction } from './dp-import.js?v=202612141223';
-import { crumbs, appHead, abar } from './ui.js?v=202612141223';
-import { db, DEMO } from './db.js?v=202612141223';
-import { getLang } from './i18n.js?v=202612141223';
-import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141223';
-import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141223';
+import { loadList, listHtml } from './lb-view.js?v=202612141234';
+import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612141234';
+import { guessFaction } from './dp-import.js?v=202612141234';
+import { crumbs, appHead, abar } from './ui.js?v=202612141234';
+import { db, DEMO } from './db.js?v=202612141234';
+import { getLang } from './i18n.js?v=202612141234';
+import { esc, toast, modal, confirmBox, fmtDate } from './core.js?v=202612141234';
+import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612141234';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -21,7 +21,7 @@ async function get(key) {
 let KIDX = null;
 async function kidx() { if (!KIDX) { const r = await fetch('assets/data/ib/lb/index.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(L('Spieldaten fehlen (IRONBUILT).', 'Game data missing (IRONBUILT).')); KIDX = await r.json(); } return KIDX; }
 async function kdoc(id) { const k = 'ib:' + id; if (cache.has(k)) return cache.get(k); const ix = await kidx(); const r = await fetch(`assets/data/ib/lb/${id}.json?b=${encodeURIComponent(ix.built_at)}`); if (!r.ok) return null; const v = await r.json(); cache.set(k, v); return v; }
-const GROUP_DE = { 'Epic Hero': 'Epic Heroes', Character: 'Characters', Battleline: 'Battleline', 'Dedicated Transport': 'Dedicated Transports', Other: L('Weitere Einheiten', 'Other datasheets') };
+const GROUP_DE = { 'Epic Hero': 'Epic Heroes', Character: 'Characters', Battleline: 'Battleline', 'Dedicated Transport': 'Dedicated Transports', Other: 'Other Datasheets' };
 const uid = () => Math.random().toString(36).slice(2, 9);
 const TAG = () => L('Test · nur Admins', 'Test · admins only');
 const eyebrow = extra => crumbs(extra ? [['List Builder', '#/listbuilder'], [extra]] : [['List Builder']], TAG());
@@ -116,7 +116,7 @@ async function compareView(el, ids) {
       <section class="lb-card"><h2>${esc(L('Einheiten', 'Units'))}</h2><div class="scroll"><table class="lb-cmp-t"><thead><tr><th></th><th>A</th><th>B</th></tr></thead><tbody>${D.map(x => `<tr class="${x.st}"><th>${esc(x.name)}${tag[x.st] ? ` <small class="lb-cmp-s">${esc(tag[x.st])}</small>` : ''}</th><td>${cell(x.a)}</td><td>${cell(x.b)}</td></tr>`).join('')}</tbody></table></div></section>
       <section class="lb-card"><h2>${esc(L('Kennzahlen', 'Key numbers'))}</h2><table class="lb-cmp-t"><thead><tr><th></th><th>A</th><th>B</th></tr></thead><tbody>
         ${row(L('Punkte', 'Points'), A.v.pts, B.v.pts)}${row(L('Einheiten', 'Units'), aA.units, aB.units)}${row(L('Aktivierungen', 'Activations'), aA.act, aB.act)}${row(L('Modelle', 'Models'), aA.models, aB.models)}${row(L('Lebenspunkte', 'Wounds'), aA.wounds, aB.wounds)}${row('OC', aA.oc, aB.oc)}
-        ${row(L('Schüsse Ø', 'Shots avg'), aA.shots, aB.shots)}${row(L('Nahkampf-Attacken Ø', 'Melee attacks avg'), aA.melee, aB.melee)}${row(L('Panzerabwehr-Waffen', 'Anti-tank weapons'), aA.at, aB.at)}${row(L('Anti-Infanterie-Waffen', 'Anti-infantry weapons'), aA.ai, aB.ai)}${row(L('Transportplätze', 'Transport capacity'), aA.cap, aB.cap)}
+        ${row(L('Schüsse Ø', 'Shots avg'), aA.shots, aB.shots)}${row(L('Nahkampf-Attacken Ø', 'Melee attacks avg'), aA.melee, aB.melee)}${row(L('Anti-Vehicle-Waffen', 'Anti-Vehicle weapons'), aA.at, aB.at)}${row(L('Anti-Infantry-Waffen', 'Anti-Infantry weapons'), aA.ai, aB.ai)}${row(L('Transportplätze', 'Transport capacity'), aA.cap, aB.cap)}
         ${row('Enhancements', A.v.nEnh, B.v.nEnh)}</tbody></table></section></div>`;
   } catch (e) { el.innerHTML = eyebrow() + `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -300,7 +300,7 @@ function sheet(ds, c, u) {
   return m + w + ab + (ds.uc.length ? `<p class="lb-tx">${ds.uc.map(esc).join('<br>')}</p>` : '') + (ds.kw.length ? `<p class="mute small">${esc(ds.kw.join(', '))}</p>` : '') + (ds.lk ? `<p class="small"><a href="${esc(ds.lk)}" target="_blank" rel="noopener">Wahapedia ↗</a></p>` : '');
 }
 // ---------- analysis: key numbers of the army, points by role, collection
-const ROLE_DE = { Character: L('Charaktere', 'Characters'), Battleline: 'Battleline', Infantry: L('Infanterie', 'Infantry'), Mounted: L('Berittene', 'Mounted'), Vehicle: L('Fahrzeuge', 'Vehicles'), Monster: 'Monster', Transport: L('Transporter', 'Transports') };
+const ROLE_DE = { Character: 'Characters', Battleline: 'Battleline', Infantry: 'Infantry', Mounted: 'Mounted', Vehicle: 'Vehicles', Monster: 'Monsters', Transport: 'Dedicated Transports' }; // official keywords, also in German
 function analysis(v) {
   if (!v.rows.length) return '';
   const A = analyze(v.rows); const tot = v.pts || 1;
@@ -314,10 +314,10 @@ function analysis(v) {
     coll = `<div class="lb-an-coll"><b>${esc(L('Sammlung', 'Collection'))}</b> <span>${esc(L(`${have} von ${all} Einheiten vorhanden, ${painted} bemalt`, `${have} of ${all} units owned, ${painted} painted`))}</span>${miss.length ? `<small>${esc(L('Fehlt: ', 'Missing: '))}${esc(miss.join(', '))}</small>` : `<small class="ok">✓ ${esc(L('Alles vorhanden', 'All owned'))}</small>`} <a class="small" href="apps/collection/">${esc(L('Zur Sammlung ↗', 'Open collection ↗'))}</a></div>`; }
   return `<section class="lb-card" id="lb-an"><details class="lb-an"${ED.anOpen ? ' open' : ''} data-anopen><summary><h2>${esc(L('Analyse', 'Analysis'))}</h2><small class="mute">${A.models} ${esc(L('Modelle', 'models'))} · ${A.wounds} ${esc(L('LP', 'W'))} · ${A.act} ${esc(L('Aktivierungen', 'activations'))}</small></summary>
     <div class="lb-an-g">${stat(L('Modelle', 'Models'), A.models)}${stat(L('Lebenspunkte', 'Wounds'), A.wounds)}${stat('OC', A.oc)}${stat(L('Aktivierungen', 'Activations'), A.act, L(`${A.units} Einheiten`, `${A.units} units`))}
-      ${stat(L('Schüsse Ø', 'Shots avg'), A.shots)}${stat(L('Nahkampf-Attacken Ø', 'Melee attacks avg'), A.melee)}${stat(L('Panzerabwehr', 'Anti-tank'), A.at, L('Waffen (Lance, Melta, Anti-Fz., S9+)', 'weapons (lance, melta, anti-vehicle, S9+)'))}${stat(L('Anti-Infanterie', 'Anti-infantry'), A.ai, 'Torrent, Blast, Anti-Inf., Sustained')}
-      ${stat('Precision', A.prec)}${stat('Dev. Wounds', A.dev)}${stat(L('Transportplätze', 'Transport capacity'), A.cap, L(`${A.inf} Infanterie-Modelle`, `${A.inf} infantry models`))}</div>
+      ${stat(L('Schüsse Ø', 'Shots avg'), A.shots)}${stat(L('Nahkampf-Attacken Ø', 'Melee attacks avg'), A.melee)}${stat('Anti-Vehicle', A.at, L('Waffen: Lance, Melta, Anti-Vehicle, S9+', 'weapons: Lance, Melta, Anti-Vehicle, S9+'))}${stat('Anti-Infantry', A.ai, 'Torrent, Blast, Anti-Infantry, Sustained Hits')}
+      ${stat('Precision', A.prec)}${stat('Devastating Wounds', A.dev)}${stat(L('Transportplätze', 'Transport capacity'), A.cap, L(`${A.inf} Infantry-Modelle`, `${A.inf} Infantry models`))}</div>
     <div class="lb-an-r">${roles.map(([k, p]) => `<div class="lb-an-b"><span>${esc(ROLE_DE[k] || k)}</span><i><em style="width:${Math.round(p / tot * 100)}%" data-r="${esc(k)}"></em></i><b class="num">${p}</b><small>${Math.round(p / tot * 100)}%</small></div>`).join('')}</div>
-    ${kw ? `<p class="mute small">${esc(kw)}</p>` : ''}${A.atList.length ? `<p class="mute small">${esc(L('Panzerabwehr: ', 'Anti-tank: '))}${esc(A.atList.map(([n, k]) => `${n} ${k}`).join(', '))}</p>` : ''}${coll}
+    ${kw ? `<p class="mute small">${esc(kw)}</p>` : ''}${A.atList.length ? `<p class="mute small">${'Anti-Vehicle: '}${esc(A.atList.map(([n, k]) => `${n} ${k}`).join(', '))}</p>` : ''}${coll}
     <p class="mute small">${esc(L('Durchschnittswerte über die gewählte Ausrüstung; Fähigkeiten und Stratagems sind nicht eingerechnet. Einzelne Waffen lassen sich im Datenblatt mit „MH“ in MathHammer durchrechnen.', 'Averages over the chosen wargear; abilities and stratagems are not included. Single weapons can be run in MathHammer with “MH” in the datasheet.'))}</p></details></section>`;
 }
 // ---------- games played with this list (saved from the mission tracker, or linked here)
@@ -336,7 +336,7 @@ function check(v) {
 }
 
 // ---------- unit picker: search by name, keyword, ability or weapon rule; filter chips and a points limit; templates
-const PF = [['char', L('Charakter', 'Character')], ['bl', 'Battleline'], ['INFANTRY', L('Infanterie', 'Infantry')], ['VEHICLE', L('Fahrzeug', 'Vehicle')], ['MONSTER', 'Monster'], ['MOUNTED', L('Beritten', 'Mounted')], ['FLY', 'Fly'], ['tr', 'Transport'], ['DEEP STRIKE', 'Deep Strike'], ['at', L('Panzerabwehr', 'Anti-tank')]];
+const PF = [['char', 'Character'], ['bl', 'Battleline'], ['INFANTRY', 'Infantry'], ['VEHICLE', 'Vehicle'], ['MONSTER', 'Monster'], ['MOUNTED', 'Mounted'], ['FLY', 'Fly'], ['tr', 'Transport'], ['DEEP STRIKE', 'Deep Strike'], ['at', 'Anti-Vehicle']];
 const pfOk = (c, f) => f === 'char' ? c.isChar : f === 'bl' ? c.isBL : f === 'tr' ? c.isDT || (c.kws || []).includes('TRANSPORT') : f === 'at' ? !!(c.ds && (c.ds.w || []).some(w => /anti[- ](vehicle|monster)|\blance\b|\bmelta\b/i.test(w[8] || '') || (+w[5] >= 9)))
   : (c.kws || []).includes(f) || (c.abn || []).some(a => a.startsWith(f));
 const hay = c => c._hay || (c._hay = [c.name, c.section, ...(c.ds ? c.ds.kw || [] : []), ...(c.ds ? (c.ds.ab || []).map(a => a[0]) : []), ...(c.ds ? (c.ds.w || []).flatMap(w => [w[0], w[8]]) : [])].filter(Boolean).join(' | ').toLowerCase());

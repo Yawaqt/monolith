@@ -1,8 +1,8 @@
 // Matchup engine (no DOM): which army / detachment / stratagem / enhancement / aura / datasheet rules apply when one unit attacks
 // another, and the MathHammer option sets for every weapon of the attacking unit with those rules applied.
 // Rule effects: IRONBUILT's machine-readable buffs (assets/data/ib/buffs/<army>.json, CC BY-SA 4.0).
-import { norm } from './lb-core.js?v=202612141223';
-import { mhAttacker, mhTarget, weaponsOf, modelsOf, statFor } from './lb-tools.js?v=202612141223';
+import { norm } from './lb-core.js?v=202612141234';
+import { mhAttacker, mhTarget, weaponsOf, modelsOf, statFor } from './lb-tools.js?v=202612141234';
 
 const N = s => norm(s);
 const has = (set, k) => set.has(N(k));
@@ -25,7 +25,7 @@ const effOf = (b, def) => (def ? b.defEffect || b.effect : b.effect) || {};
 export const supported = (b, def) => { const e = effOf(b, def); const ks = Object.keys(e).concat(Object.keys((b.byPhase || {}).ranged || {}), Object.keys((b.byPhase || {}).melee || {}));
   return ks.length > 0 && ks.some(k => (def ? DEF : OFF).has(k)) && !b.mhOnly && !b.ltOnly && !b.miracleDice && !b.aspectTokens && !b.psyCommunion; };
 
-export const SRC = { army: ['Armeeregel', 'Army rule'], det: ['Detachment', 'Detachment'], strat: ['Stratagem', 'Stratagem'], enh: ['Enhancement', 'Enhancement'], aura: ['Aura', 'Aura'], unit: ['Datenblatt', 'Datasheet'] };
+export const SRC = { army: ['Army Rule', 'Army Rule'], det: ['Detachment', 'Detachment'], strat: ['Stratagem', 'Stratagem'], enh: ['Enhancement', 'Enhancement'], aura: ['Aura', 'Aura'], unit: ['Datasheet', 'Datasheet'] };
 
 // side = { fac, list: { dets, units }, rows (validate rows), buffs: { off, def } }; unit = a top-level row with its attached leaders
 export function members(side, row) { return [row, ...side.rows.filter(x => x.u.lead === row.u.uid)].filter(r => r.c); }

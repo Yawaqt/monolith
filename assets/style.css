@@ -1421,3 +1421,23 @@ label.dp-chk{flex-direction:row!important;align-items:center;gap:8px;margin:3px 
   .mu-hint{display:none}
 }
 body:has(.modal.on) .ui-abar{display:none}
+/* smooth scrolling and swiping */
+html{-webkit-text-size-adjust:100%}
+.lb-pick-list,.mu-units,.dialog-body,.ms2-lv-in{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.scroll,.subnav,.mh2-presets{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+/* blurred see-through bars repaint on every scrolled frame: solid bars on touch devices and small screens */
+@media (hover:none),(max-width:900px){
+  .top,.lb-top,.bbar,.ui-abar{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .top,.lb-top{background:#fff}.bbar,.ui-abar{background:#fff}
+}
+/* long app lists: cards outside the screen are not laid out until they come near */
+.lb-u:not(.open),.lb-li{content-visibility:auto;contain-intrinsic-size:auto 64px}
+.mu-pin{content-visibility:auto;contain-intrinsic-size:auto 380px}
+.ms2-wrap{transition:transform .32s cubic-bezier(.22,.8,.26,1);will-change:transform}
+.ms2-wrap.drag{transition:none}
+.ui-in-l{animation:ui-in-l .26s cubic-bezier(.22,.8,.26,1)}.ui-in-r{animation:ui-in-r .26s cubic-bezier(.22,.8,.26,1)}
+@keyframes ui-in-l{from{transform:translate3d(40%,0,0);opacity:.3}to{transform:none;opacity:1}}
+@keyframes ui-in-r{from{transform:translate3d(-40%,0,0);opacity:.3}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.ms2-wrap,.ui-in-l,.ui-in-r{transition:none;animation:none}}
+@media (max-width:640px){.mu{min-height:62vh;align-content:start}}
+html,body{overscroll-behavior-x:none} /* no browser back-swipe while swiping between panels */

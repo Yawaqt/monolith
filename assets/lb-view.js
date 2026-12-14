@@ -2,10 +2,10 @@
 // detachment rules, enhancements, and at the very end all stratagems of the chosen detachments. Used by the list
 // builder's PDF export (phone-sized pages, printed with the browser) and by the mission tracker during a game.
 // Data: the list builder's IRONBUILT documents (assets/data/ib/lb, CC BY-SA 4.0).
-import { db } from './db.js?v=202612141223';
-import { getLang } from './i18n.js?v=202612141223';
-import { esc } from './core.js?v=202612141223';
-import { weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612141223';
+import { db } from './db.js?v=202612141234';
+import { getLang } from './i18n.js?v=202612141234';
+import { esc } from './core.js?v=202612141234';
+import { weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612141234';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -23,7 +23,7 @@ export async function loadList(row) {
 }
 export async function myLists() { try { return await db.list('lb_lists', ['updated_at', 'desc']); } catch { return []; } }
 
-const GROUP_DE = { 'Epic Hero': 'Epic Heroes', Character: 'Characters', Battleline: 'Battleline', 'Dedicated Transport': 'Dedicated Transports', Other: L('Weitere Einheiten', 'Other units') };
+const GROUP_DE = { 'Epic Hero': 'Epic Heroes', Character: 'Characters', Battleline: 'Battleline', 'Dedicated Transport': 'Dedicated Transports', Other: 'Other Datasheets' };
 const para = t => esc(t || '').replace(/\n/g, '<br>');
 function stats(ds) {
   return `<table class="lv-st"><thead><tr><th></th><th>M</th><th>T</th><th>SV</th><th>W</th><th>LD</th><th>OC</th></tr></thead><tbody>${ds.m.map(x => `<tr><td>${esc(x[0])}${x[4] && x[4] !== '-' ? ` <small>${esc(x[4])}++</small>` : ''}</td><td>${esc(x[1])}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td><td>${esc(x[5])}</td><td>${esc(x[6])}</td><td>${esc(x[7])}</td></tr>`).join('')}</tbody></table>`;
@@ -38,7 +38,7 @@ function weaponRows(members) {
 }
 function weapons(rows, kind) {
   const ws = rows.filter(r => (r.w[2] === 'Melee') === (kind === 'M')); if (!ws.length) return '';
-  return `<table class="lv-w"><thead><tr><th>${esc(kind === 'M' ? L('Nahkampf', 'Melee') : L('Fernkampf', 'Ranged'))}</th>${kind === 'M' ? '' : '<th>R</th>'}<th>A</th><th>${kind === 'M' ? 'WS' : 'BS'}</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${ws.map(({ w, n, who }) => `<tr><td>${n ? `<b class="lv-n">${n}×</b> ` : ''}${esc(String(w[0]).replace(/^➤\s*/, ''))}${who ? ` <em class="lv-who">${esc(who)}</em>` : ''}${w[8] ? `<small>${esc(w[8])}</small>` : ''}</td>${kind === 'M' ? '' : `<td>${esc(w[1])}</td>`}<td>${esc(w[3])}</td><td>${esc(w[4])}</td><td>${esc(w[5])}</td><td>${esc(w[6])}</td><td>${esc(w[7])}</td></tr>`).join('')}</tbody></table>`;
+  return `<table class="lv-w"><thead><tr><th>${esc(kind === 'M' ? 'Melee Weapons' : 'Ranged Weapons')}</th>${kind === 'M' ? '' : '<th>R</th>'}<th>A</th><th>${kind === 'M' ? 'WS' : 'BS'}</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${ws.map(({ w, n, who }) => `<tr><td>${n ? `<b class="lv-n">${n}×</b> ` : ''}${esc(String(w[0]).replace(/^➤\s*/, ''))}${who ? ` <em class="lv-who">${esc(who)}</em>` : ''}${w[8] ? `<small>${esc(w[8])}</small>` : ''}</td>${kind === 'M' ? '' : `<td>${esc(w[1])}</td>`}<td>${esc(w[3])}</td><td>${esc(w[4])}</td><td>${esc(w[5])}</td><td>${esc(w[6])}</td><td>${esc(w[7])}</td></tr>`).join('')}</tbody></table>`;
 }
 function unitBlock(r, rows) { return teamCard([r], rows); }
 // one card for a unit and the characters attached to it: one stats table, one weapons table (with counts), all rules
