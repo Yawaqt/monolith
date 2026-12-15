@@ -1,27 +1,27 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612151216';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612151216';
-import { t, setLang, getLang } from './i18n.js?v=202612151216';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612151216';
-import * as T from './pages-team.js?v=202612151216';
-import * as A from './pages-analysis.js?v=202612151216';
-import * as P from './pages-public.js?v=202612151216';
-import * as TE from './pages-teams.js?v=202612151216';
-import { FACTIONS } from './data.js?v=202612151216';
-import * as SITE from './pages-site.js?v=202612151216';
-import * as H from './pages-history.js?v=202612151216';
-import * as LG from './pages-legal.js?v=202612151216';
-import * as AP from './pages-apps.js?v=202612151216';
-import * as MS from './pages-missions.js?v=202612151216';
-import * as LB from './pages-listbuilder.js?v=202612151216';
-import * as MU from './pages-matchup.js?v=202612151216';
-import * as OR from './pages-orders.js?v=202612151216';
-import * as AG from './pages-agenda.js?v=202612151216';
-import * as N from './pages-news.js?v=202612151216';
-import * as AA from './pages-appsadmin.js?v=202612151216';
-import * as NT from './notify.js?v=202612151216';
-import * as BL from './pages-bcplive.js?v=202612151216';
-import * as DP from './pages-deploy.js?v=202612151216';
+import { CONFIG } from './config.js?v=202612151247';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612151247';
+import { t, setLang, getLang } from './i18n.js?v=202612151247';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612151247';
+import * as T from './pages-team.js?v=202612151247';
+import * as A from './pages-analysis.js?v=202612151247';
+import * as P from './pages-public.js?v=202612151247';
+import * as TE from './pages-teams.js?v=202612151247';
+import { FACTIONS } from './data.js?v=202612151247';
+import * as SITE from './pages-site.js?v=202612151247';
+import * as H from './pages-history.js?v=202612151247';
+import * as LG from './pages-legal.js?v=202612151247';
+import * as AP from './pages-apps.js?v=202612151247';
+import * as MS from './pages-missions.js?v=202612151247';
+import * as LB from './pages-listbuilder.js?v=202612151247';
+import * as MU from './pages-matchup.js?v=202612151247';
+import * as OR from './pages-orders.js?v=202612151247';
+import * as AG from './pages-agenda.js?v=202612151247';
+import * as N from './pages-news.js?v=202612151247';
+import * as AA from './pages-appsadmin.js?v=202612151247';
+import * as NT from './notify.js?v=202612151247';
+import * as BL from './pages-bcplive.js?v=202612151247';
+import * as DP from './pages-deploy.js?v=202612151247';
 
 // Public pages (top navigation)
 // public menu: five entries; News holds the gallery, Turniere holds upcoming and past (each with tabs on the page)
@@ -64,7 +64,7 @@ const HUBS = [
   { key: 'home', label: 'nav_hub_start', icon: 'home', routes: ['portal', 'profile'] },
   { key: 'play', label: 'nav_hub_play', icon: 'dice', routes: ['play', 'matches', 'archive', 'teams'] },
   { key: 'stats', label: 'nav_hub_eval', icon: 'chart', routes: ['mystats', 'stats', 'matrix', 'history', 'data'] },
-  { key: 'team', label: 'nav_hub_team', icon: 'cal', routes: ['events', 'calendar', 'roster'] },
+  { key: 'team', label: 'nav_hub_team', icon: 'cal', routes: ['events', 'calendar', 'roster', 'orders'] },
   { key: 'admin', label: 'nav_admin', icon: 'gear', routes: ['newsedit', 'members', 'appsadmin', 'site', 'log', 'traffic', 'agenda'] },
 ];
 // tab names inside an area, where the page title would be too long
