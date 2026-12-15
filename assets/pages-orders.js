@@ -1,9 +1,9 @@
 // Group orders (team jerseys …): every member with a player entry signs up with size, quantity and the name to print.
 // Visible only to team members linked to a player (RLS: order_member()). The buyer of an order and admins see the
 // full list, can export it, edit entries and close the order.
-import { db } from './db.js?v=202612151340';
-import { getLang } from './i18n.js?v=202612151340';
-import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612151340';
+import { db } from './db.js?v=202612151342';
+import { getLang } from './i18n.js?v=202612151342';
+import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612151342';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -34,7 +34,7 @@ function payHtml(o, buyer) {
     ${o.price != null ? `<tfoot><tr><th>${esc(L('Gesamt', 'Total'))}</th><th class="num">${total(itemsOf(o))}</th><th class="num">${esc(money(tot))}</th><th>${esc(L(`${money(got)} bezahlt · ${money(tot - got)} offen`, `${money(got)} paid · ${money(tot - got)} open`))}</th></tr></tfoot>` : ''}</table></div>`;
 }
 function bySize(o) { const m = new Map(o.sizes.map(s => [s, 0])); for (const i of itemsOf(o)) m.set(i.size, (m.get(i.size) || 0) + (+i.qty || 0)); return m; }
-const statusChip = o => o.published === false ? `<span class="chip warn">${esc(L('Entwurf · nur für Admins sichtbar', 'Draft · admins only'))}</span>` : o.closed ? `<span class="chip">${esc(L('geschlossen', 'closed'))}</span>` : o.deadline && o.deadline < today() ? `<span class="chip">${esc(L('Frist vorbei', 'deadline passed'))}</span>`
+const statusChip = o => o.published === false ? `<span class="chip warn">${esc(L('Entwurf · nur für dich sichtbar', 'Draft · only you can see it'))}</span>` : o.closed ? `<span class="chip">${esc(L('geschlossen', 'closed'))}</span>` : o.deadline && o.deadline < today() ? `<span class="chip">${esc(L('Frist vorbei', 'deadline passed'))}</span>`
   : `<span class="chip ok">${esc(L('offen', 'open'))}${o.deadline ? ' · ' + esc(L('bis ', 'until ')) + esc(fmtDate(o.deadline)) : ''}</span>`;
 
 // ---------- page #/orders
@@ -74,7 +74,7 @@ function card(o) {
     ${buyer ? `<div class="ord-price"><label>${esc(L('Kontodaten für die Überweisung', 'Bank details for the transfer'))}<textarea rows="3" maxlength="300" data-opay="${o.id}" placeholder="${esc(L('Empfänger, IBAN, BIC', 'Recipient, IBAN, BIC'))}">${esc(o.pay_info || '')}</textarea></label></div>` : ''}
     ${buyer ? `<div class="ord-price"><label>${esc(L('Preis pro Stück (€)', 'Price per piece (€)'))}<input type="number" inputmode="decimal" min="0" step="0.5" data-oprice="${o.id}" value="${o.price != null ? esc(o.price) : ''}" placeholder="z. B. 35"></label></div>` : ''}
     ${buyer ? `<div class="row-actions"><button type="button" class="btn ghost sm" data-ocopy="${o.id}">${esc(L('Liste kopieren', 'Copy list'))}</button><button type="button" class="btn ghost sm" data-ocsv="${o.id}">CSV</button>
-      <button type="button" class="btn ghost sm" data-oclose="${o.id}">${esc(o.closed ? L('Wieder öffnen', 'Reopen') : L('Bestellung schließen', 'Close order'))}</button>${can('admin') && o.published === false ? `<button type="button" class="btn primary sm" data-opub="${o.id}">${esc(L('Für alle freischalten', 'Publish'))}</button>` : ''}${can('admin') ? `<button type="button" class="btn ghost sm" data-oedit="${o.id}">${esc(L('Bearbeiten', 'Edit'))}</button><button type="button" class="btn ghost sm danger-text" data-orm="${o.id}">${esc(L('Löschen', 'Delete'))}</button>` : ''}</div>
+      <button type="button" class="btn ghost sm" data-oclose="${o.id}">${esc(o.closed ? L('Wieder öffnen', 'Reopen') : L('Bestellung schließen', 'Close order'))}</button>${o.published === false ? `<button type="button" class="btn primary sm" data-opub="${o.id}">${esc(L('Für alle freischalten', 'Publish'))}</button>` : ''}${can('admin') ? `<button type="button" class="btn ghost sm" data-oedit="${o.id}">${esc(L('Bearbeiten', 'Edit'))}</button><button type="button" class="btn ghost sm danger-text" data-orm="${o.id}">${esc(L('Löschen', 'Delete'))}</button>` : ''}</div>
       ${!all.length ? '' : (() => { const miss = players().filter(p => p.active !== false && !all.some(i => i.player_id === p.id)); return miss.length ? `<p class="mute small">${esc(L('Noch nicht eingetragen: ', 'Not signed up yet: '))}${esc(miss.map(p => p.name).join(', '))}</p>` : ''; })()}` : ''}
   </section>`;
 }
@@ -124,7 +124,7 @@ function bind(el) {
         <label>${esc(L('Eintragen bis', 'Sign up until'))}<input type="date" name="deadline" value="${esc(o && o.deadline || '')}"></label>
         <label class="chk"><input type="checkbox" name="ask_size"${!o || o.ask_size !== false ? ' checked' : ''}> ${esc(L('Größe abfragen', 'Ask for size'))}</label>
         <label class="chk"><input type="checkbox" name="ask_name"${!o || o.ask_name !== false ? ' checked' : ''}> ${esc(L('Namen zum Aufdrucken abfragen', 'Ask for a name to print'))}</label>
-        ${o ? '' : `<label class="chk"><input type="checkbox" name="draft" checked> ${esc(L('Als Entwurf anlegen (nur Admins sehen sie)', 'Create as draft (admins only)'))}</label>`}
+        ${o ? '' : `<label class="chk"><input type="checkbox" name="draft" checked> ${esc(L('Als Entwurf anlegen (nur der Besteller sieht sie)', 'Create as draft (only the buyer sees it)'))}</label>`}
         <label>${esc(L('Bestellt von', 'Ordered by'))}<select name="buyer"><option value="">–</option>${players().map(p => `<option value="${p.id}"${o && o.buyer_player_id === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>`, { submit: L('Speichern', 'Save') });
       if (!f) return; const row = { title: f.title.trim(), descr: f.descr.trim() || null, sizes: f.sizes.split(/[,;\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean), deadline: f.deadline || null, buyer_player_id: f.buyer ? +f.buyer : null, price: f.price === '' ? null : +f.price, ask_size: !!f.ask_size, ask_name: !!f.ask_name, ...(o ? {} : { published: !f.draft }) };
       if (!row.sizes.length) row.sizes = ['S', 'M', 'L', 'XL'];
