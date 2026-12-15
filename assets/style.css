@@ -1489,3 +1489,6 @@ button.ord-st{cursor:pointer}button.ord-st::after{content:"⇄";margin-left:6px;
 .ord-zoom img{max-width:100%;max-height:100%;border-radius:10px}
 .ord-zoom button{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;font-size:18px}
 @media (max-width:640px){.ord-ph img{height:180px}}
+.chip.warn{background:var(--amber-bg);color:var(--amber)}
+.ord-row.nosz{grid-template-columns:80px 1fr auto}.ord-row.nosz.nonm{grid-template-columns:120px auto;justify-content:start}
+.ord-row.nonm:not(.nosz){grid-template-columns:90px 80px auto;justify-content:start}

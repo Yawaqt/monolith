@@ -1,9 +1,9 @@
 // Group orders (team jerseys …): every member with a player entry signs up with size, quantity and the name to print.
 // Visible only to team members linked to a player (RLS: order_member()). The buyer of an order and admins see the
 // full list, can export it, edit entries and close the order.
-import { db } from './db.js?v=202612151330';
-import { getLang } from './i18n.js?v=202612151330';
-import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612151330';
+import { db } from './db.js?v=202612151340';
+import { getLang } from './i18n.js?v=202612151340';
+import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612151340';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -34,7 +34,7 @@ function payHtml(o, buyer) {
     ${o.price != null ? `<tfoot><tr><th>${esc(L('Gesamt', 'Total'))}</th><th class="num">${total(itemsOf(o))}</th><th class="num">${esc(money(tot))}</th><th>${esc(L(`${money(got)} bezahlt · ${money(tot - got)} offen`, `${money(got)} paid · ${money(tot - got)} open`))}</th></tr></tfoot>` : ''}</table></div>`;
 }
 function bySize(o) { const m = new Map(o.sizes.map(s => [s, 0])); for (const i of itemsOf(o)) m.set(i.size, (m.get(i.size) || 0) + (+i.qty || 0)); return m; }
-const statusChip = o => o.closed ? `<span class="chip">${esc(L('geschlossen', 'closed'))}</span>` : o.deadline && o.deadline < today() ? `<span class="chip">${esc(L('Frist vorbei', 'deadline passed'))}</span>`
+const statusChip = o => o.published === false ? `<span class="chip warn">${esc(L('Entwurf · nur für Admins sichtbar', 'Draft · admins only'))}</span>` : o.closed ? `<span class="chip">${esc(L('geschlossen', 'closed'))}</span>` : o.deadline && o.deadline < today() ? `<span class="chip">${esc(L('Frist vorbei', 'deadline passed'))}</span>`
   : `<span class="chip ok">${esc(L('offen', 'open'))}${o.deadline ? ' · ' + esc(L('bis ', 'until ')) + esc(fmtDate(o.deadline)) : ''}</span>`;
 
 // ---------- page #/orders
@@ -53,7 +53,7 @@ function draw(el) {
 function card(o) {
   const my = mine(o), all = itemsOf(o), sz = bySize(o), can2 = isOpen(o), buyer = isBuyer(o);
   const sizeSel = (i, dis) => `<select data-oi="${i.id}" data-k="size"${dis ? ' disabled' : ''}>${o.sizes.map(s => `<option${s === i.size ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>`;
-  const qtySel = (i, dis) => `<select data-oi="${i.id}" data-k="qty"${dis ? ' disabled' : ''}>${Array.from({ length: 10 }, (_, k) => k + 1).map(n => `<option${n === +i.qty ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+  const qtySel = (i, dis) => `<select data-oi="${i.id}" data-k="qty"${dis ? ' disabled' : ''}>${Array.from({ length: o.ask_size === false ? 50 : 10 }, (_, k) => k + 1).map(n => `<option${n === +i.qty ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
   const nameIn = (i, dis) => `<input data-oi="${i.id}" data-k="print_name" maxlength="24" value="${esc(i.print_name || '')}" placeholder="${esc(L('Name am Rücken', 'Name on the back'))}"${dis ? ' disabled' : ''}>`;
   const people = new Set(all.map(i => i.player_id)).size;
   return `<section class="card ord" data-order="${o.id}">
@@ -62,19 +62,19 @@ function card(o) {
     ${can('admin') ? `<label class="btn ghost sm ord-up">${esc(L('+ Foto hinzufügen', '+ Add photo'))}<input type="file" accept="image/*" data-oup="${o.id}" hidden></label>` : ''}
     ${o.buyer_player_id ? `<p class="mute small">${esc(L('Bestellt von', 'Ordered by'))} <b>${esc(pname(o.buyer_player_id))}</b></p>` : ''}
     <h3>${esc(L('Deine Bestellung', 'Your order'))}</h3>
-    ${my.length ? `<div class="ord-mine">${my.map(i => `<div class="ord-row"><label><span>${esc(L('Größe', 'Size'))}</span>${sizeSel(i, !can2)}</label><label><span>${esc(L('Anzahl', 'Qty'))}</span>${qtySel(i, !can2)}</label><label class="ord-name"><span>Name</span>${nameIn(i, !can2)}</label>${can2 ? `<button type="button" class="icon xs" data-odel="${i.id}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button>` : ''}</div>`).join('')}</div>`
+    ${my.length ? `<div class="ord-mine">${my.map(i => `<div class="ord-row${o.ask_size === false ? ' nosz' : ''}${o.ask_name === false ? ' nonm' : ''}">${o.ask_size === false ? '' : `<label><span>${esc(L('Größe', 'Size'))}</span>${sizeSel(i, !can2)}</label>`}<label><span>${esc(L('Anzahl', 'Qty'))}</span>${qtySel(i, !can2)}</label>${o.ask_name === false ? '' : `<label class="ord-name"><span>Name</span>${nameIn(i, !can2)}</label>`}${can2 ? `<button type="button" class="icon xs" data-odel="${i.id}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button>` : ''}</div>`).join('')}</div>`
       : `<p class="mute">${esc(can2 ? L('Du hast dich noch nicht eingetragen.', 'You have not signed up yet.') : L('Du hast nichts bestellt.', 'You did not order anything.'))}</p>`}
-    ${can2 ? `<button type="button" class="btn ${my.length ? 'ghost' : 'primary'}" data-oadd="${o.id}">+ ${esc(my.length ? L('Weiteres Trikot', 'Another one') : L('Eintragen', 'Sign up'))}</button>` : ''}
+    ${can2 ? `<button type="button" class="btn ${my.length ? 'ghost' : 'primary'}" data-oadd="${o.id}">+ ${esc(my.length ? (o.ask_size === false && o.ask_name === false ? L('Weitere Zeile', 'Another line') : L('Weiteres Stück', 'Another one')) : L('Eintragen', 'Sign up'))}</button>` : ''}
     <h3>${esc(L('Übersicht', 'Overview'))} <small class="mute">${total(all)} ${esc(L('Stück', 'pcs'))} · ${people} ${esc(L(people === 1 ? 'Person' : 'Personen', people === 1 ? 'person' : 'people'))}</small></h3>
-    <div class="ord-sz">${[...sz].map(([s, n]) => `<div><small>${esc(s)}</small><b class="num">${n}</b></div>`).join('')}</div>
-    ${all.length ? `<div class="scroll"><table class="ord-t"><thead><tr><th>${esc(L('Spieler', 'Player'))}</th><th>${esc(L('Größe', 'Size'))}</th><th>${esc(L('Anzahl', 'Qty'))}</th><th>Name</th>${buyer ? '<th></th>' : ''}</tr></thead><tbody>
-      ${all.slice().sort((a, b) => pname(a.player_id).localeCompare(pname(b.player_id))).map(i => `<tr><td>${esc(pname(i.player_id))}</td><td>${buyer ? sizeSel(i) : esc(i.size)}</td><td class="num">${buyer ? qtySel(i) : esc(i.qty)}</td><td>${buyer ? nameIn(i) : `<b>${esc(i.print_name || '–')}</b>`}</td>${buyer ? `<td><button type="button" class="icon xs" data-odel="${i.id}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}
+    ${o.ask_size === false ? '' : `<div class="ord-sz">${[...sz].map(([s, n]) => `<div><small>${esc(s)}</small><b class="num">${n}</b></div>`).join('')}</div>`}
+    ${all.length ? `<div class="scroll"><table class="ord-t"><thead><tr><th>${esc(L('Spieler', 'Player'))}</th>${o.ask_size === false ? '' : `<th>${esc(L('Größe', 'Size'))}</th>`}<th>${esc(L('Anzahl', 'Qty'))}</th>${o.ask_name === false ? '' : '<th>Name</th>'}${buyer ? '<th></th>' : ''}</tr></thead><tbody>
+      ${all.slice().sort((a, b) => pname(a.player_id).localeCompare(pname(b.player_id))).map(i => `<tr><td>${esc(pname(i.player_id))}</td>${o.ask_size === false ? '' : `<td>${buyer ? sizeSel(i) : esc(i.size)}</td>`}<td class="num">${buyer ? qtySel(i) : esc(i.qty)}</td>${o.ask_name === false ? '' : `<td>${buyer ? nameIn(i) : `<b>${esc(i.print_name || '–')}</b>`}</td>`}${buyer ? `<td><button type="button" class="icon xs" data-odel="${i.id}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}
     ${payHtml(o, buyer)}
     ${o.pay_info && (my.length || buyer) ? `<div class="ord-bank"><b>${esc(L('Überweisen an', 'Transfer to'))}</b><pre>${esc(o.pay_info)}</pre>${my.length && o.price != null ? `<small>${esc(L(`Dein Betrag: ${money(total(my) * +o.price)} · Verwendungszweck: ${o.title} ${pname(myPlayer())}`, `Your amount: ${money(total(my) * +o.price)} · reference: ${o.title} ${pname(myPlayer())}`))}</small>` : ''}<button type="button" class="btn ghost sm" data-ocpy="${o.id}">${esc(L('Kopieren', 'Copy'))}</button></div>` : ''}
     ${buyer ? `<div class="ord-price"><label>${esc(L('Kontodaten für die Überweisung', 'Bank details for the transfer'))}<textarea rows="3" maxlength="300" data-opay="${o.id}" placeholder="${esc(L('Empfänger, IBAN, BIC', 'Recipient, IBAN, BIC'))}">${esc(o.pay_info || '')}</textarea></label></div>` : ''}
     ${buyer ? `<div class="ord-price"><label>${esc(L('Preis pro Stück (€)', 'Price per piece (€)'))}<input type="number" inputmode="decimal" min="0" step="0.5" data-oprice="${o.id}" value="${o.price != null ? esc(o.price) : ''}" placeholder="z. B. 35"></label></div>` : ''}
     ${buyer ? `<div class="row-actions"><button type="button" class="btn ghost sm" data-ocopy="${o.id}">${esc(L('Liste kopieren', 'Copy list'))}</button><button type="button" class="btn ghost sm" data-ocsv="${o.id}">CSV</button>
-      <button type="button" class="btn ghost sm" data-oclose="${o.id}">${esc(o.closed ? L('Wieder öffnen', 'Reopen') : L('Bestellung schließen', 'Close order'))}</button>${can('admin') ? `<button type="button" class="btn ghost sm" data-oedit="${o.id}">${esc(L('Bearbeiten', 'Edit'))}</button><button type="button" class="btn ghost sm danger-text" data-orm="${o.id}">${esc(L('Löschen', 'Delete'))}</button>` : ''}</div>
+      <button type="button" class="btn ghost sm" data-oclose="${o.id}">${esc(o.closed ? L('Wieder öffnen', 'Reopen') : L('Bestellung schließen', 'Close order'))}</button>${can('admin') && o.published === false ? `<button type="button" class="btn primary sm" data-opub="${o.id}">${esc(L('Für alle freischalten', 'Publish'))}</button>` : ''}${can('admin') ? `<button type="button" class="btn ghost sm" data-oedit="${o.id}">${esc(L('Bearbeiten', 'Edit'))}</button><button type="button" class="btn ghost sm danger-text" data-orm="${o.id}">${esc(L('Löschen', 'Delete'))}</button>` : ''}</div>
       ${!all.length ? '' : (() => { const miss = players().filter(p => p.active !== false && !all.some(i => i.player_id === p.id)); return miss.length ? `<p class="mute small">${esc(L('Noch nicht eingetragen: ', 'Not signed up yet: '))}${esc(miss.map(p => p.name).join(', '))}</p>` : ''; })()}` : ''}
   </section>`;
 }
@@ -97,7 +97,7 @@ function bind(el) {
   el.onclick = async e => {
     const q = s => e.target.closest(s); let b;
     if ((b = q('[data-oadd]'))) { const o = ORD.find(x => x.id === +b.dataset.oadd); if (!o) return;
-      try { const r = await db.insert('order_items', { order_id: o.id, user_id: uid(), player_id: myPlayer(), size: o.sizes.includes('L') ? 'L' : o.sizes[0], qty: 1, print_name: mine(o).length ? '' : defName() }); IT.push(r); keep(el);
+      try { const r = await db.insert('order_items', { order_id: o.id, user_id: uid(), player_id: myPlayer(), size: o.ask_size === false ? '' : o.sizes.includes('L') ? 'L' : o.sizes[0], qty: 1, print_name: o.ask_name === false || mine(o).length ? '' : defName() }); IT.push(r); keep(el);
         const inp = el.querySelector(`input[data-oi="${r.id}"]`); if (inp) inp.focus(); } catch (err) { toast(err.message, true); } return; }
     if ((b = q('[data-odel]'))) { const id = +b.dataset.odel; if (!(await confirmBox(L('Eintrag entfernen?', 'Remove entry?')))) return;
       try { await db.remove('order_items', { id }); IT = IT.filter(i => i.id !== id); keep(el); } catch (err) { toast(err.message, true); } return; }
@@ -111,6 +111,8 @@ function bind(el) {
     if ((b = q('[data-opaid]'))) { const [oid, pid] = b.dataset.opaid.split('|'); const o = ORD.find(x => x.id === +oid); const paid = { ...(o.paid || {}) };
       if (paid[pid]) delete paid[pid]; else paid[pid] = new Date().toISOString().slice(0, 10);
       try { await db.update('orders', { id: o.id }, { paid }); o.paid = paid; keep(el); } catch (err) { toast(err.message, true); } return; }
+    if ((b = q('[data-opub]'))) { const o = ORD.find(x => x.id === +b.dataset.opub); if (!(await confirmBox(L(`„${o.title}“ für alle Mitglieder freischalten? Alle bekommen eine Benachrichtigung.`, `Publish “${o.title}” to all members? Everyone gets a notification.`)))) return;
+      try { await db.update('orders', { id: o.id }, { published: true }); o.published = true; keep(el); toast(L('Freigeschaltet', 'Published')); } catch (err) { toast(err.message, true); } return; }
     if ((b = q('[data-oclose]'))) { const o = ORD.find(x => x.id === +b.dataset.oclose); try { await db.update('orders', { id: o.id }, { closed: !o.closed }); o.closed = !o.closed; keep(el); } catch (err) { toast(err.message, true); } return; }
     if ((b = q('[data-orm]'))) { const o = ORD.find(x => x.id === +b.dataset.orm); if (!(await confirmBox(L(`„${o.title}“ mit allen Einträgen löschen?`, `Delete “${o.title}” with all entries?`)))) return;
       try { await db.remove('orders', { id: o.id }); ORD = ORD.filter(x => x !== o); IT = IT.filter(i => i.order_id !== o.id); keep(el); } catch (err) { toast(err.message, true); } return; }
@@ -120,8 +122,11 @@ function bind(el) {
         <label>${esc(L('Größen (mit Komma getrennt)', 'Sizes (comma separated)'))}<input name="sizes" value="${esc((o ? o.sizes : ['S', 'M', 'L', 'XL']).join(', '))}"></label>
         <label>${esc(L('Preis pro Stück (€, optional)', 'Price per piece (€, optional)'))}<input type="number" step="0.5" min="0" name="price" value="${esc(o && o.price != null ? o.price : '')}"></label>
         <label>${esc(L('Eintragen bis', 'Sign up until'))}<input type="date" name="deadline" value="${esc(o && o.deadline || '')}"></label>
+        <label class="chk"><input type="checkbox" name="ask_size"${!o || o.ask_size !== false ? ' checked' : ''}> ${esc(L('Größe abfragen', 'Ask for size'))}</label>
+        <label class="chk"><input type="checkbox" name="ask_name"${!o || o.ask_name !== false ? ' checked' : ''}> ${esc(L('Namen zum Aufdrucken abfragen', 'Ask for a name to print'))}</label>
+        ${o ? '' : `<label class="chk"><input type="checkbox" name="draft" checked> ${esc(L('Als Entwurf anlegen (nur Admins sehen sie)', 'Create as draft (admins only)'))}</label>`}
         <label>${esc(L('Bestellt von', 'Ordered by'))}<select name="buyer"><option value="">–</option>${players().map(p => `<option value="${p.id}"${o && o.buyer_player_id === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>`, { submit: L('Speichern', 'Save') });
-      if (!f) return; const row = { title: f.title.trim(), descr: f.descr.trim() || null, sizes: f.sizes.split(/[,;\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean), deadline: f.deadline || null, buyer_player_id: f.buyer ? +f.buyer : null, price: f.price === '' ? null : +f.price };
+      if (!f) return; const row = { title: f.title.trim(), descr: f.descr.trim() || null, sizes: f.sizes.split(/[,;\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean), deadline: f.deadline || null, buyer_player_id: f.buyer ? +f.buyer : null, price: f.price === '' ? null : +f.price, ask_size: !!f.ask_size, ask_name: !!f.ask_name, ...(o ? {} : { published: !f.draft }) };
       if (!row.sizes.length) row.sizes = ['S', 'M', 'L', 'XL'];
       try { if (o) { await db.update('orders', { id: o.id }, row); Object.assign(o, row); } else ORD.unshift(await db.insert('orders', row)); keep(el); } catch (err) { toast(err.message, true); } return; }
   };
@@ -132,10 +137,10 @@ const keep = el => { const y = scrollY; const open = el.querySelector('.ord-old'
 export async function orderCard(box) {
   if (!box || !can('tracker')) return;
   try { await load(); } catch (_) { return; }
-  const open = ORD.filter(o => isOpen(o) || (mine(o).length && o.price != null && !(o.paid || {})[myPlayer()])); if (!open.length) return;
+  const open = ORD.filter(o => o.published !== false).filter(o => isOpen(o) || (mine(o).length && o.price != null && !(o.paid || {})[myPlayer()])); if (!open.length) return;
   box.innerHTML = open.map(o => { const my = mine(o); const n = total(itemsOf(o));
     return `<section class="card ord-home"><div class="ord-h"><h2>👕 ${esc(o.title)}</h2>${statusChip(o)}</div>${imgsHtml(o, true)}
-      ${my.length ? `<p>${esc(L('Du hast bestellt: ', 'Your order: '))}<b>${esc(my.map(i => `${i.qty}× ${i.size}${i.print_name ? ` „${i.print_name}“` : ''}`).join(', '))}</b></p>`
+      ${my.length ? `<p>${esc(L('Du hast bestellt: ', 'Your order: '))}<b>${esc(my.map(i => `${i.qty}×${i.size ? ' ' + i.size : ''}${i.print_name ? ` „${i.print_name}“` : ''}`).join(', '))}</b></p>`
         : `<p><b>${esc(L('Du hast dich noch nicht eingetragen.', 'You have not signed up yet.'))}</b>${o.buyer_player_id ? ` <span class="mute">${esc(L('Bestellt wird von ', 'Ordered by '))}${esc(pname(o.buyer_player_id))}.</span>` : ''}</p>`}
       ${my.length && o.price != null ? (() => { const sum = total(my) * +o.price; const pd = !!(o.paid || {})[myPlayer()]; return `<p>${esc(L('Zu zahlen: ', 'To pay: '))}<b>${esc(money(sum))}</b> <span class="ord-st${pd ? ' on' : ''}">${esc(pd ? L('Bezahlt', 'Paid') : L('Unbezahlt', 'Unpaid'))}</span></p>${!pd && o.pay_info ? `<div class="ord-bank"><b>${esc(L('Überweisen an', 'Transfer to'))}</b><pre>${esc(o.pay_info)}</pre></div>` : ''}`; })() : ''}
       <p class="mute small">${esc(L(`Bisher ${n} Stück im Team.`, `${n} pieces in the team so far.`))}</p>
