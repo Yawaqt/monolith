@@ -1,11 +1,11 @@
 // Community apps: paint recipes (everyone), score tracker + chess clock and MathHammer (signed-in guests and up), pairing trainer (admins while in test).
-import { db, DEMO } from './db.js?v=202612151213';
-import { t, getLang } from './i18n.js?v=202612151213';
-import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202612151213';
-import { appHead } from './ui.js?v=202612151213';
-import { FACTIONS } from './data.js?v=202612151213';
-import { lightbox } from './pages-news.js?v=202612151213';
-import { MH0, simulate } from './mh-core.js?v=202612151213';
+import { db, DEMO } from './db.js?v=202612151216';
+import { t, getLang } from './i18n.js?v=202612151216';
+import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202612151216';
+import { appHead } from './ui.js?v=202612151216';
+import { FACTIONS } from './data.js?v=202612151216';
+import { lightbox } from './pages-news.js?v=202612151216';
+import { MH0, simulate } from './mh-core.js?v=202612151216';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const head = (title, intro, actions = '') => appHead({ title, intro, actions });

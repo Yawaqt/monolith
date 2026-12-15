@@ -1,9 +1,9 @@
 // Group orders (team jerseys …): every member with a player entry signs up with size, quantity and the name to print.
 // Visible only to team members linked to a player (RLS: order_member()). The buyer of an order and admins see the
 // full list, can export it, edit entries and close the order.
-import { db } from './db.js?v=202612151213';
-import { getLang } from './i18n.js?v=202612151213';
-import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money } from './core.js?v=202612151213';
+import { db } from './db.js?v=202612151216';
+import { getLang } from './i18n.js?v=202612151216';
+import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money } from './core.js?v=202612151216';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -64,6 +64,8 @@ function card(o) {
     ${all.length ? `<div class="scroll"><table class="ord-t"><thead><tr><th>${esc(L('Spieler', 'Player'))}</th><th>${esc(L('Größe', 'Size'))}</th><th>${esc(L('Anzahl', 'Qty'))}</th><th>Name</th>${buyer ? '<th></th>' : ''}</tr></thead><tbody>
       ${all.slice().sort((a, b) => pname(a.player_id).localeCompare(pname(b.player_id))).map(i => `<tr><td>${esc(pname(i.player_id))}</td><td>${buyer ? sizeSel(i) : esc(i.size)}</td><td class="num">${buyer ? qtySel(i) : esc(i.qty)}</td><td>${buyer ? nameIn(i) : `<b>${esc(i.print_name || '–')}</b>`}</td>${buyer ? `<td><button type="button" class="icon xs" data-odel="${i.id}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}
     ${payHtml(o, buyer)}
+    ${o.pay_info && (my.length || buyer) ? `<div class="ord-bank"><b>${esc(L('Überweisen an', 'Transfer to'))}</b><pre>${esc(o.pay_info)}</pre>${my.length && o.price != null ? `<small>${esc(L(`Dein Betrag: ${money(total(my) * +o.price)} · Verwendungszweck: ${o.title} ${pname(myPlayer())}`, `Your amount: ${money(total(my) * +o.price)} · reference: ${o.title} ${pname(myPlayer())}`))}</small>` : ''}<button type="button" class="btn ghost sm" data-ocpy="${o.id}">${esc(L('Kopieren', 'Copy'))}</button></div>` : ''}
+    ${buyer ? `<div class="ord-price"><label>${esc(L('Kontodaten für die Überweisung', 'Bank details for the transfer'))}<textarea rows="3" maxlength="300" data-opay="${o.id}" placeholder="${esc(L('Empfänger, IBAN, BIC', 'Recipient, IBAN, BIC'))}">${esc(o.pay_info || '')}</textarea></label></div>` : ''}
     ${buyer ? `<div class="ord-price"><label>${esc(L('Preis pro Stück (€)', 'Price per piece (€)'))}<input type="number" inputmode="decimal" min="0" step="0.5" data-oprice="${o.id}" value="${o.price != null ? esc(o.price) : ''}" placeholder="z. B. 35"></label></div>` : ''}
     ${buyer ? `<div class="row-actions"><button type="button" class="btn ghost sm" data-ocopy="${o.id}">${esc(L('Liste kopieren', 'Copy list'))}</button><button type="button" class="btn ghost sm" data-ocsv="${o.id}">CSV</button>
       <button type="button" class="btn ghost sm" data-oclose="${o.id}">${esc(o.closed ? L('Wieder öffnen', 'Reopen') : L('Bestellung schließen', 'Close order'))}</button>${can('admin') ? `<button type="button" class="btn ghost sm" data-oedit="${o.id}">${esc(L('Bearbeiten', 'Edit'))}</button><button type="button" class="btn ghost sm danger-text" data-orm="${o.id}">${esc(L('Löschen', 'Delete'))}</button>` : ''}</div>
@@ -80,6 +82,8 @@ function bind(el) {
     try { await db.update('order_items', { id: +id }, { [k]: v, updated_at: new Date().toISOString() }); toast(L('Gespeichert', 'Saved')); } catch (e) { toast(e.message, true); } }, k === 'print_name' ? 600 : 0)); };
   el.oninput = e => { const t = e.target; if (t.dataset.oi && t.dataset.k === 'print_name') { const v = t.value.toUpperCase().slice(0, 24); if (t.value !== v) { const p = t.selectionStart; t.value = v; try { t.setSelectionRange(p, p); } catch (_) {} } save(t.dataset.oi, 'print_name', v); } };
   el.onchange = async e => { const t = e.target;
+    if (t.dataset.opay) { const o = ORD.find(x => x.id === +t.dataset.opay); const v = t.value.trim().slice(0, 300) || null;
+      try { await db.update('orders', { id: o.id }, { pay_info: v }); o.pay_info = v; toast(L('Kontodaten gespeichert', 'Bank details saved')); keep(el); } catch (err) { toast(err.message, true); } return; }
     if (t.dataset.oprice) { const o = ORD.find(x => x.id === +t.dataset.oprice); const v = t.value === '' ? null : Math.max(0, Math.round(+String(t.value).replace(',', '.') * 100) / 100);
       try { await db.update('orders', { id: o.id }, { price: v }); o.price = v; toast(L('Preis gespeichert', 'Price saved')); keep(el); } catch (err) { toast(err.message, true); } return; } if (t.dataset.oi && t.dataset.k !== 'print_name') { save(t.dataset.oi, t.dataset.k, t.dataset.k === 'qty' ? +t.value : t.value); setTimeout(() => keep(el), 50); } };
   el.onclick = async e => {
@@ -93,6 +97,7 @@ function bind(el) {
     if ((b = q('[data-ocsv]'))) { const o = ORD.find(x => x.id === +b.dataset.ocsv); const c = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const csv = '\ufeff' + [['Spieler', 'Größe', 'Anzahl', 'Name', 'Preis', 'Bezahlt'], ...itemsOf(o).map(i => [pname(i.player_id), i.size, i.qty, i.print_name, o.price != null ? String(+o.price * i.qty).replace('.', ',') : '', (o.paid || {})[i.player_id] ? 'ja' : 'nein'])].map(r => r.map(c).join(';')).join('\r\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${o.title.replace(/[^\w-]+/g, '_')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
+    if ((b = q('[data-ocpy]'))) { const o = ORD.find(x => x.id === +b.dataset.ocpy); try { await navigator.clipboard.writeText(o.pay_info || ''); toast(L('Kontodaten kopiert', 'Bank details copied')); } catch (_) {} return; }
     if ((b = q('[data-opaid]'))) { const [oid, pid] = b.dataset.opaid.split('|'); const o = ORD.find(x => x.id === +oid); const paid = { ...(o.paid || {}) };
       if (paid[pid]) delete paid[pid]; else paid[pid] = new Date().toISOString().slice(0, 10);
       try { await db.update('orders', { id: o.id }, { paid }); o.paid = paid; keep(el); } catch (err) { toast(err.message, true); } return; }
@@ -122,7 +127,7 @@ export async function orderCard(box) {
     return `<section class="card ord-home"><div class="ord-h"><h2>👕 ${esc(o.title)}</h2>${statusChip(o)}</div>
       ${my.length ? `<p>${esc(L('Du hast bestellt: ', 'Your order: '))}<b>${esc(my.map(i => `${i.qty}× ${i.size}${i.print_name ? ` „${i.print_name}“` : ''}`).join(', '))}</b></p>`
         : `<p><b>${esc(L('Du hast dich noch nicht eingetragen.', 'You have not signed up yet.'))}</b>${o.buyer_player_id ? ` <span class="mute">${esc(L('Bestellt wird von ', 'Ordered by '))}${esc(pname(o.buyer_player_id))}.</span>` : ''}</p>`}
-      ${my.length && o.price != null ? (() => { const sum = total(my) * +o.price; const pd = !!(o.paid || {})[myPlayer()]; return `<p>${esc(L('Zu zahlen: ', 'To pay: '))}<b>${esc(money(sum))}</b> <span class="ord-st${pd ? ' on' : ''}">${esc(pd ? L('Bezahlt', 'Paid') : L('Unbezahlt', 'Unpaid'))}</span></p>`; })() : ''}
+      ${my.length && o.price != null ? (() => { const sum = total(my) * +o.price; const pd = !!(o.paid || {})[myPlayer()]; return `<p>${esc(L('Zu zahlen: ', 'To pay: '))}<b>${esc(money(sum))}</b> <span class="ord-st${pd ? ' on' : ''}">${esc(pd ? L('Bezahlt', 'Paid') : L('Unbezahlt', 'Unpaid'))}</span></p>${!pd && o.pay_info ? `<div class="ord-bank"><b>${esc(L('Überweisen an', 'Transfer to'))}</b><pre>${esc(o.pay_info)}</pre></div>` : ''}`; })() : ''}
       <p class="mute small">${esc(L(`Bisher ${n} Stück im Team.`, `${n} pieces in the team so far.`))}</p>
       <a class="btn ${my.length ? 'ghost' : 'primary'} sm" href="#/orders">${esc(my.length ? L('Ändern', 'Change') : L('Jetzt eintragen', 'Sign up now'))}</a></section>`; }).join('');
 }

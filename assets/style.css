@@ -1475,3 +1475,7 @@ button.ord-st{cursor:pointer}button.ord-st::after{content:"⇄";margin-left:6px;
 .ord-pay tr.paid td{color:var(--mute)}
 .ord-price{margin:10px 0}.ord-price label{display:inline-flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--mute)}.ord-price input{width:140px;min-height:38px}
 .ord .row-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.ord .row-actions .btn{flex:0 0 auto;white-space:nowrap}
+.ord-bank{margin:10px 0;padding:10px 12px;border-radius:12px;border:1px dashed var(--line2);display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.ord-bank pre{margin:0;font:600 14px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all}
+.ord-bank small{color:var(--mute)}
+.ord-price textarea{width:min(420px,100%)}
