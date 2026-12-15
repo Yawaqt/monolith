@@ -1,8 +1,8 @@
 // Matchup engine (no DOM): which army / detachment / stratagem / enhancement / aura / datasheet rules apply when one unit attacks
 // another, and the MathHammer option sets for every weapon of the attacking unit with those rules applied.
 // Rule effects: IRONBUILT's machine-readable buffs (assets/data/ib/buffs/<army>.json, CC BY-SA 4.0).
-import { norm } from './lb-core.js?v=202612152049';
-import { mhAttacker, mhTarget, weaponsOf, modelsOf, statFor } from './lb-tools.js?v=202612152049';
+import { norm } from './lb-core.js?v=202612152054';
+import { mhAttacker, mhTarget, weaponsOf, modelsOf, statFor } from './lb-tools.js?v=202612152054';
 
 const N = s => norm(s);
 const has = (set, k) => set.has(N(k));
@@ -110,12 +110,12 @@ const pickEff = (b, def, phase, kws, tier) => { let e = tier && b.tier && b.tier
 // weapon keyword rules that depend on the situation (anti-X needs the target keyword, Melta/Rapid Fire half range, Lance on the charge, Heavy standing still)
 function weaponBase(w, n, tk, sit) {
   const a = mhAttacker(w, n); const kw = String(w[8] || '');
-  const o = { ...a, models: Math.max(1, n), skill: +a.skill, s: +a.s, ap: +a.ap, hitMod: 0, woundMod: 0, dmgMod: 0, hitRr: 'none', woundRr: 'none', dmgRr: 'none', atkRr: false, critHit: '6', cleave: 0, ignoreMods: false, ignoreCover: /ignores cover/i.test(kw), psychic: /psychic/i.test(kw), overwatch: false, plunging: false, indirect: /indirect fire/i.test(kw) ? '5' : '0' };
+  const o = { ...a, models: Math.max(1, n), skill: +a.skill, s: +a.s, ap: +a.ap, hitMod: 0, woundMod: 0, dmgMod: 0, hitRr: 'none', woundRr: 'none', dmgRr: 'none', atkRr: false, critHit: '6', cleave: 0, ignoreMods: false, ignoreCover: /ignores cover/i.test(kw), psychic: /psychic/i.test(kw), overwatch: false, plunging: false, indirect: /indirect fire/i.test(kw) && sit.indirect ? '5' : '0' };
   o.anti = 0; for (const m of kw.matchAll(/anti-([a-z ]+?)\s*(\d)\+/gi)) if (tk.has(N(m[1]))) o.anti = Math.min(o.anti || 7, +m[2]);
   o.melta = sit.half ? +a.melta : 0; o.rapid = sit.half ? +a.rapid : 0; o.lance = a.lance && !!sit.charged; o.sustained = a.sustained;
   if (/twin-linked/i.test(kw)) o.woundRr = 'all';
   if (/\bheavy\b/i.test(kw) && sit.still) o.hitMod += 1;
-  if (o.indirect !== '0' && !sit.indirect) return null; // indirect weapons only when shooting without line of sight is chosen
+  if (sit.indirect && o.indirect === '0' && !/indirect fire/i.test(kw)) return null; // without line of sight only Indirect Fire weapons can shoot
   return o;
 }
 // own modifiers → rule effects

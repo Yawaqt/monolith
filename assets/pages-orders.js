@@ -1,9 +1,9 @@
 // Group orders (team jerseys …): every member with a player entry signs up with size, quantity and the name to print.
 // Visible only to team members linked to a player (RLS: order_member()). The buyer of an order and admins see the
 // full list, can export it, edit entries and close the order.
-import { db } from './db.js?v=202612152049';
-import { getLang } from './i18n.js?v=202612152049';
-import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612152049';
+import { db } from './db.js?v=202612152054';
+import { getLang } from './i18n.js?v=202612152054';
+import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612152054';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const today = () => new Date().toISOString().slice(0, 10);
