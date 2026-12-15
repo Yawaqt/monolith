@@ -1,9 +1,9 @@
 // Group orders (team jerseys …): every member with a player entry signs up with size, quantity and the name to print.
 // Visible only to team members linked to a player (RLS: order_member()). The buyer of an order and admins see the
 // full list, can export it, edit entries and close the order.
-import { db } from './db.js?v=202612151342';
-import { getLang } from './i18n.js?v=202612151342';
-import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612151342';
+import { db } from './db.js?v=202612151345';
+import { getLang } from './i18n.js?v=202612151345';
+import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612151345';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -53,7 +53,7 @@ function draw(el) {
 function card(o) {
   const my = mine(o), all = itemsOf(o), sz = bySize(o), can2 = isOpen(o), buyer = isBuyer(o);
   const sizeSel = (i, dis) => `<select data-oi="${i.id}" data-k="size"${dis ? ' disabled' : ''}>${o.sizes.map(s => `<option${s === i.size ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>`;
-  const qtySel = (i, dis) => `<select data-oi="${i.id}" data-k="qty"${dis ? ' disabled' : ''}>${Array.from({ length: o.ask_size === false ? 50 : 10 }, (_, k) => k + 1).map(n => `<option${n === +i.qty ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+  const qtySel = (i, dis) => `<input type="number" inputmode="numeric" min="1" max="1000" step="1" data-oi="${i.id}" data-k="qty" value="${esc(i.qty)}"${dis ? ' disabled' : ''}>`;
   const nameIn = (i, dis) => `<input data-oi="${i.id}" data-k="print_name" maxlength="24" value="${esc(i.print_name || '')}" placeholder="${esc(L('Name am Rücken', 'Name on the back'))}"${dis ? ' disabled' : ''}>`;
   const people = new Set(all.map(i => i.player_id)).size;
   return `<section class="card ord" data-order="${o.id}">
@@ -93,7 +93,7 @@ function bind(el) {
     if (t.dataset.opay) { const o = ORD.find(x => x.id === +t.dataset.opay); const v = t.value.trim().slice(0, 300) || null;
       try { await db.update('orders', { id: o.id }, { pay_info: v }); o.pay_info = v; toast(L('Kontodaten gespeichert', 'Bank details saved')); keep(el); } catch (err) { toast(err.message, true); } return; }
     if (t.dataset.oprice) { const o = ORD.find(x => x.id === +t.dataset.oprice); const v = t.value === '' ? null : Math.max(0, Math.round(+String(t.value).replace(',', '.') * 100) / 100);
-      try { await db.update('orders', { id: o.id }, { price: v }); o.price = v; toast(L('Preis gespeichert', 'Price saved')); keep(el); } catch (err) { toast(err.message, true); } return; } if (t.dataset.oi && t.dataset.k !== 'print_name') { save(t.dataset.oi, t.dataset.k, t.dataset.k === 'qty' ? +t.value : t.value); setTimeout(() => keep(el), 50); } };
+      try { await db.update('orders', { id: o.id }, { price: v }); o.price = v; toast(L('Preis gespeichert', 'Price saved')); keep(el); } catch (err) { toast(err.message, true); } return; } if (t.dataset.oi && t.dataset.k !== 'print_name') { if (t.dataset.k === 'qty') { const n = Math.max(1, Math.min(1000, Math.round(+t.value) || 1)); t.value = n; save(t.dataset.oi, 'qty', n); } else save(t.dataset.oi, t.dataset.k, t.value); setTimeout(() => keep(el), 50); } };
   el.onclick = async e => {
     const q = s => e.target.closest(s); let b;
     if ((b = q('[data-oadd]'))) { const o = ORD.find(x => x.id === +b.dataset.oadd); if (!o) return;

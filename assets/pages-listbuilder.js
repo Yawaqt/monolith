@@ -2,14 +2,14 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612151342';
-import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612151342';
-import { guessFaction } from './dp-import.js?v=202612151342';
-import { crumbs, appHead, abar } from './ui.js?v=202612151342';
-import { db, DEMO } from './db.js?v=202612151342';
-import { getLang } from './i18n.js?v=202612151342';
-import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612151342';
-import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612151342';
+import { loadList, listHtml } from './lb-view.js?v=202612151345';
+import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612151345';
+import { guessFaction } from './dp-import.js?v=202612151345';
+import { crumbs, appHead, abar } from './ui.js?v=202612151345';
+import { db, DEMO } from './db.js?v=202612151345';
+import { getLang } from './i18n.js?v=202612151345';
+import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612151345';
+import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612151345';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();

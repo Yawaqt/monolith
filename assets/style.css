@@ -1492,3 +1492,4 @@ button.ord-st{cursor:pointer}button.ord-st::after{content:"⇄";margin-left:6px;
 .chip.warn{background:var(--amber-bg);color:var(--amber)}
 .ord-row.nosz{grid-template-columns:80px 1fr auto}.ord-row.nosz.nonm{grid-template-columns:120px auto;justify-content:start}
 .ord-row.nonm:not(.nosz){grid-template-columns:90px 80px auto;justify-content:start}
+.ord-row input[data-k=qty],.ord-t input[data-k=qty]{min-height:40px;width:100%;max-width:110px;text-transform:none}
