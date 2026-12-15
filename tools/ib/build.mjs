@@ -43,21 +43,24 @@ function copies(u) {
 const flat = ms => (ms || []).flatMap(m => m && m.isGroup && Array.isArray(m.models) ? flat(m.models) : [m]);
 function unit(u) {
   const ms = flat(u.models); const weapons = new Map(); const add = w => { if (w && w.name && !weapons.has(w.name)) weapons.set(w.name, W(w)); };
-  const st = []; const seenSt = new Set(); const opt = [];
+  // stat lines: models without their own stats use the unit's (Boyz W1, only the Nob has its own line); smap: model name → line
+  const st = []; const seenSt = new Map(); const opt = []; const smap = {};
+  const line = (name, stats) => { const r = ST(name, stats); const k = r.slice(1).join('|'); if (!seenSt.has(k)) { seenSt.set(k, st.length); st.push(r); } return seenSt.get(k); };
+  if (u.stats && ms.some(m => !m.stats)) line(u.name, u.stats);
   for (const m of ms) {
-    if (m.stats) { const r = ST(m.name, m.stats); const k = r.slice(1).join('|'); if (!seenSt.has(k)) { seenSt.add(k); st.push(r); } }
+    if (m.stats) smap[m.name] = line(m.name, m.stats); else if (u.stats) smap[m.name] = line(u.name, u.stats);
     (m.default || []).forEach(add);
     for (const g of m.groups || []) { (g.options || []).forEach(o => (o.weapons || []).forEach(add));
       const os = (g.options || []).map(o => [o.name, o.pts || 0]); if (os.length > 1 || os.some(o => o[1])) opt.push([`${m.name}: ${g.name}`.replace(/^(.+): \1 /, '$1: '), os]); }
   }
-  if (!st.length && u.stats) st.push(ST(u.name, u.stats));
+  if (!st.length && u.stats) line(u.name, u.stats);
   const ab = (u.abilities || []).filter(a => !/^invulnerable save$/i.test(a.name)).map(a => [a.name, tx(a.desc)]);
   // "can be attached to the following unit(s): ■ A ■ B" – bullets on their own lines or inline; notes after the list ("You can attach …") are not units
   const lead = (u.abilities || []).find(a => a.name === 'Leader');
   const ld = lead ? (() => { const t = tx(lead.desc); const i = t.search(/following units?:?/i); const body = (i >= 0 ? t.slice(i).replace(/^following units?:?/i, '') : t).replace(/^\s+/, '');
     return body.split(/\n\s*\n/)[0].split(/[\n■•▪●,]|(?:^|\s)[-*]\s|\s+or\s+/).map(x => x.replace(/\s*[*†‡]+$/, '').replace(/\s*\(.*\)\s*$/, '').replace(/[.;]$/, '').trim())
       .filter(x => x && x.length <= 60 && /^[A-Z0-9'’]/.test(x) && x.split(/\s+/).length <= 8 && !/^(you|this|if|each|while|when|the|that|unless|note|and|with)\b/i.test(x)); })() : [];
-  return { n: u.name, r: u.role || '', kw: u.keywords || [], ...(u.enhancements ? { en: true } : {}), st, iv: inv(u), core: (u.coreRules || []).filter(c => !/invulnerable/i.test(c.name)).map(c => c.value ? `${c.name} ${c.value}` : c.name),
+  return { n: u.name, r: u.role || '', kw: u.keywords || [], ...(u.enhancements ? { en: true } : {}), st, smap, iv: inv(u), core: (u.coreRules || []).filter(c => !/invulnerable/i.test(c.name)).map(c => c.value ? `${c.name} ${c.value}` : c.name),
     ab, w: [...weapons.values()], ...(u.legend ? { lg: true } : {}), comp: ms.map(m => [m.name, m.min ?? 1, m.max ?? m.min ?? 1]), opt, ld, b: u.baseSize || '', c: copies(u), ar: u.armyRules || [] };
 }
 for (const f of readdirSync(OUT)) if (f.endsWith('.json')) unlinkSync(new URL(f, OUT));
@@ -120,7 +123,7 @@ function lbUnit(u) {
     const many = (m.max ?? 1) > 1; o.push({ t: `${many ? `Any number of ${m.name} models can each take` : `${m.name}:`} ${g.name}${g.max > 1 ? ` (up to ${g.max})` : ''} – one of the following:`, c: os.map(z => z.pts ? `${z.name} (+${z.pts})` : z.name) }); }
   const wg = []; for (const m of ms) for (const g of m.groups || []) for (const z of g.options || []) if (z.pts && !wg.some(w => w[0] === z.name)) wg.push([z.name, z.pts]);
   return { i: slug(u.name), n: u.name, kw: x.kw.filter(z => !/^Faction: /.test(z)), fk, lg: !!u.legend, sup: (u.abilities || []).some(a => a.name === 'Support'), xfk: [], ld: x.ld.map(slug), ldk: [],
-    m: x.st.map(r => [r[0], r[1], r[2], r[3], x.iv ? x.iv.replace(/\+$/, '') : '-', r[4], r[5], r[6]]), w: x.w.map(w => [w[0], w[2], w[1] === 'M' ? 'Melee' : 'Ranged', w[3], w[4], w[5], w[6], w[7], w[8]]),
+    m: x.st.map(r => [r[0], r[1], r[2], r[3], x.iv ? x.iv.replace(/\+$/, '') : '-', r[4], r[5], r[6]]), ...(Object.keys(x.smap || {}).length && x.st.length > 1 ? { ms: x.smap } : {}), w: x.w.map(w => [w[0], w[2], w[1] === 'M' ? 'Melee' : 'Ranged', w[3], w[4], w[5], w[6], w[7], w[8]]),
     ab: [...x.core.map(c => [c, 'Core', '', '']), ...x.ab.map(a => [a[0], 'Datasheet', a[1], ''])], uc: x.comp.map(c => `${c[1] === c[2] ? c[1] : c[1] + '–' + c[2]} ${c[0]}`),
     ...(() => { const cm = compModel(u); return cm ? { cm, o: [], wg: [] } : { o, wg }; })(), lo: defs.join('; '), c: (() => { const cm = compModel(u); const rows = x.c.flatMap(([f, to, z]) => z.map(([m, p]) => [f, to, p, m]));
       // points given per unit without a model count: use the smallest legal composition as its size

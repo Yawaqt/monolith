@@ -2,10 +2,10 @@
  "source": "IRONBUILT community datasets",
  "url": "https://github.com/IRONBUILT-LLC/ironbuilt-data",
  "license": "CC BY-SA 4.0 – IRONBUILT community",
- "version": "2026.12.11-stable-reviewed-fixes",
+ "version": "2026.12.14-reviewed-bug-fixes",
  "rules": "2026-12-09",
  "title": "December 9 Quarterly Balance Update",
- "built_at": "2026-12-14T10:37:02.445Z",
+ "built_at": "2026-12-15T19:49:33.385Z",
  "factions": [
   {
    "n": "Chaos Space Marines",
@@ -67,14 +67,14 @@
    "n": "Adeptus Astartes",
    "k": "adeptus astartes",
    "file": "adeptus-astartes.json",
-   "units": 289,
+   "units": 290,
    "dets": 53
   },
   {
    "n": "Adeptus Astartes (Codex)",
    "k": "adeptus astartes codex",
    "file": "adeptus-astartes-codex.json",
-   "units": 291,
+   "units": 292,
    "dets": 35
   },
   {

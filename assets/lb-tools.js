@@ -1,7 +1,7 @@
 // List builder extras (no DOM state): list analysis, comparison, import of GW app / NewRecruit / ListForge texts,
 // hand-over to MathHammer and the collection, games played with a list.
-import { fromJson } from './dp-import.js?v=202612151345';
-import { norm, loState, loDefault, loOpt, loPicks, weaponCounts, tierFor, enhList, DISPOSITIONS, SIZES, prepEnh, enhAllowed, defOf, loSlot } from './lb-core.js?v=202612151345';
+import { fromJson } from './dp-import.js?v=202612152049';
+import { norm, loState, loDefault, loOpt, loPicks, weaponCounts, tierFor, enhList, DISPOSITIONS, SIZES, prepEnh, enhAllowed, defOf, loSlot } from './lb-core.js?v=202612152049';
 
 const nk = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’'`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const avg = x => { const t = String(x || '').toUpperCase().replace(/\s/g, ''); const m = t.match(/^(\d*)D(3|6)([+-]\d+)?$/); if (m) return (+m[1] || 1) * (m[2] === '3' ? 2 : 3.5) + (+m[3] || 0); const n = parseFloat(t); return isFinite(n) ? n : 0; };
@@ -9,7 +9,8 @@ const num = x => { const n = parseInt(String(x || '').replace(/[^\d-]/g, ''), 10
 
 // ---------- stat line of a model type (slot) of a datasheet
 export function statFor(ds, name) {
-  const m = (ds && ds.m) || []; if (!m.length) return null; if (m.length === 1 || !name) return m[0];
+  const m = (ds && ds.m) || []; if (!m.length) return null; if (ds.ms && name != null && ds.ms[name] != null && m[ds.ms[name]]) return m[ds.ms[name]]; // model → stat line from the data
+  if (m.length === 1 || !name) return m[0];
   const n = nk(name); return m.find(x => nk(x[0]) === n) || m.find(x => n.includes(nk(x[0])) || nk(x[0]).includes(n)) || m[0];
 }
 // models of each stat line in a unit: [[statRow, count]]
