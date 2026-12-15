@@ -1,0 +1,5 @@
+-- Team group orders (jerseys …): see migrations team_orders + orders_price_paid
+-- orders(id, title, descr, sizes text[], deadline, buyer_player_id, closed, price numeric, paid jsonb player_id->date, created_by, created_at)
+-- order_items(id, order_id, user_id, player_id, size, qty 1..10, print_name ≤24, note, created_at, updated_at)
+-- RLS: read for team members linked to a player (order_member()); own rows while the order is open; buyer + admins manage all;
+-- trigger orders_notify sends every member a notification when an order is opened.

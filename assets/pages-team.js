@@ -1,14 +1,15 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { liveTrackers } from './pages-bcplive.js?v=202612141301';
-import { CONFIG } from './config.js?v=202612141301';
-import { db, DEMO } from './db.js?v=202612141301';
-import { t } from './i18n.js?v=202612141301';
-import { notesFor } from './notify.js?v=202612141301';
-import { liveScore } from './pages-missions.js?v=202612141301';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612141301';
-import { resetHistory } from './pages-history.js?v=202612141301';
-import { showGameDetail } from './pages-missions.js?v=202612141301';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612141301';
+import { liveTrackers } from './pages-bcplive.js?v=202612151213';
+import { CONFIG } from './config.js?v=202612151213';
+import { db, DEMO } from './db.js?v=202612151213';
+import { t } from './i18n.js?v=202612151213';
+import { notesFor } from './notify.js?v=202612151213';
+import { orderCard } from './pages-orders.js?v=202612151213';
+import { liveScore } from './pages-missions.js?v=202612151213';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612151213';
+import { resetHistory } from './pages-history.js?v=202612151213';
+import { showGameDetail } from './pages-missions.js?v=202612151213';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612151213';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -45,7 +46,7 @@ export function home(el) {
   const trains = upcomingEvents().filter(isTrain).slice(0, 3), tours = upcomingEvents().filter(e => !isTrain(e)).slice(0, 3);
   const recent = (D().matches || []).slice().sort((a, b) => b.played_on.localeCompare(a.played_on) || b.id - a.id).slice(0, 6);
   el.innerHTML = pageHead(`${t('hello')} ${name}`, '', `<a class="btn primary" href="#/matches">${esc(t('open_games'))}</a>`) +
-    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') + `<div data-livebcp></div><div id="home-mine"></div>` + upNext(pid, trains) +
+    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') + `<div data-livebcp></div><div id="home-mine"></div><div id="home-orders"></div>` + upNext(pid, trains) +
     `<div class="tiles">
       ${pid ? tile(t('my_tour'), `${mineT.w}-${mineT.d}-${mineT.l}`, mineT.n ? `${pct(mineT.rate)} ${t('winrate')} · ${t('n_games', { n: mineT.n })}` : t('no_games_yet'), 'main') : ''}
       ${pid ? tile(t('my_practice'), `${mineP.w}-${mineP.d}-${mineP.l}`, mineP.n ? `${pct(mineP.rate)} · ${t('avg_gp')} ${fmt1(mineP.avgGp)}` : t('no_games_yet'), 'minor') : ''}
@@ -61,7 +62,7 @@ export function home(el) {
         return `<li><span><b>${esc(pname(m.player_id))}</b> <span class="mute">${esc(m.army)} ${esc(t('vs'))} ${esc(m.opp_faction)}</span><br><small class="mute">${esc(fmtDate(m.played_on))}${m.tournament ? ' · ' + esc(m.tournament) : ''}</small></span><span class="nowrap">${resultHtml(m)}</span></li>`; }).join('')}</ul>` : empty()}<a class="more" href="#/archive">${esc(t('nav_archive'))} →</a></section>
     </div>`;
   if (!(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)) el.insertAdjacentHTML('beforeend', `<section class="card pwa-card"><div><b>📱 ${esc(t('pwa_btn'))}</b><p class="mute small">${esc(t('pwa_why'))}</p></div><button type="button" class="btn ghost sm" data-install>${esc(t('pwa_btn'))}</button></section>`);
-  setTimeout(homeMine, 0);
+  setTimeout(homeMine, 0); setTimeout(() => orderCard(document.getElementById('home-orders')), 0);
   el.onclick = async e => { const og = e.target.closest('[data-opengame]'); if (og) { sessionStorage.setItem('monolith.missions.open', og.dataset.opengame); location.hash = '#/missions'; return; }
     const s2 = e.target.closest('[data-sit],[data-seat-edit]'); if (s2) return seatClick(s2); const b = e.target.closest('[data-rsvp]'); if (b) setRsvp(+b.dataset.e, myPlayer(), b.dataset.rsvp); };
 }

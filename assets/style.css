@@ -1448,3 +1448,30 @@ html,body{overscroll-behavior-x:none} /* no browser back-swipe while swiping bet
 .mu-mt[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
 .mu-mt[aria-pressed="true"]::before{content:"✓";margin-right:5px;font-size:11px}
 @media (max-width:640px){.mu-mods{grid-template-columns:1fr 1fr}.mu-mt{min-height:38px}}
+/* group orders (jerseys) */
+.ord-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.ord-h h2{margin:0}
+.ord h3{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px}
+.ord-mine{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.ord-row{display:grid;grid-template-columns:90px 80px 1fr auto;gap:8px;align-items:end;padding:10px;border-radius:12px;background:var(--soft)}
+.ord-row label{display:flex;flex-direction:column;gap:3px;margin:0;font-size:11px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.ord-row select,.ord-row input{min-height:40px}
+.ord-name input,.ord-t input{text-transform:uppercase;font-weight:700;letter-spacing:.03em}
+.ord-sz{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.ord-sz div{min-width:64px;background:var(--soft);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;line-height:1.1}
+.ord-sz small{font-size:11px;font-weight:700;color:var(--mute)}
+.ord-sz b{font:800 24px/1.05 Archivo,sans-serif}
+.ord-t{width:100%;border-collapse:collapse;font-size:14px}
+.ord-t th,.ord-t td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+.ord-t th{font-size:11px;text-transform:uppercase;color:var(--mute)}
+.ord-t select{min-height:34px;padding:0 6px}.ord-t input{min-height:34px;width:100%;min-width:110px}
+.ord-old{margin-top:16px}.ord-old summary{cursor:pointer;font-weight:600}
+.chip.ok{background:var(--green-bg);color:var(--green-ink)}
+@media (max-width:640px){.ord-row{grid-template-columns:1fr 1fr auto}.ord-row .ord-name{grid-column:1/3;grid-row:2}}
+.ord-st{display:inline-flex;align-items:center;min-height:30px;padding:0 11px;border-radius:999px;font-size:12.5px;font-weight:700;background:var(--amber-bg);color:var(--amber);border:0}
+.ord-st.on{background:var(--green-bg);color:var(--green-ink)}
+button.ord-st{cursor:pointer}button.ord-st::after{content:"⇄";margin-left:6px;opacity:.5;font-size:11px}
+.ord-pay tfoot th{font-size:13px;text-transform:none;color:var(--ink);border-top:2px solid var(--line2)}
+.ord-pay tr.paid td{color:var(--mute)}
+.ord-price{margin:10px 0}.ord-price label{display:inline-flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--mute)}.ord-price input{width:140px;min-height:38px}
+.ord .row-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.ord .row-actions .btn{flex:0 0 auto;white-space:nowrap}
