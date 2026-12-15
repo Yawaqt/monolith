@@ -1,9 +1,9 @@
 // Group orders (team jerseys …): every member with a player entry signs up with size, quantity and the name to print.
 // Visible only to team members linked to a player (RLS: order_member()). The buyer of an order and admins see the
 // full list, can export it, edit entries and close the order.
-import { db } from './db.js?v=202612151247';
-import { getLang } from './i18n.js?v=202612151247';
-import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money } from './core.js?v=202612151247';
+import { db } from './db.js?v=202612151330';
+import { getLang } from './i18n.js?v=202612151330';
+import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612151330';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -15,6 +15,11 @@ const isOpen = o => !o.closed && (!o.deadline || o.deadline >= today());
 const itemsOf = o => IT.filter(i => i.order_id === o.id);
 const mine = o => itemsOf(o).filter(i => i.user_id === uid());
 const total = rs => rs.reduce((a, i) => a + (+i.qty || 0), 0);
+// photos of the order (site files under assets/ or uploaded to the media bucket); tap to enlarge
+const imgUrl = u => /^assets\/[\w/.-]+$/.test(String(u || '')) ? u : safeImg(u);
+const imgsHtml = (o, small) => (o.images || []).map(imgUrl).filter(Boolean).length ? `<div class="ord-img${small ? ' sm' : ''}">${(o.images || []).map(imgUrl).filter(Boolean).map((u, i) => `<button type="button" class="ord-ph" data-oimg="${esc(u)}" aria-label="${esc(L('Foto vergrößern', 'Enlarge photo'))}"><img src="${esc(u)}" alt="${esc(o.title)} ${i + 1}" loading="lazy"></button>${!small && can('admin') ? `<button type="button" class="icon xs ord-phx" data-oimgdel="${o.id}|${i}" aria-label="${esc(L('Foto entfernen', 'Remove photo'))}">✕</button>` : ''}`).join('')}</div>` : '';
+function zoom(u) { const d = document.createElement('div'); d.className = 'ord-zoom'; d.innerHTML = `<img src="${esc(u)}" alt=""><button type="button" aria-label="${esc(L('Schließen', 'Close'))}">✕</button>`; d.onclick = () => d.remove(); document.body.appendChild(d); }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-oimg]'); if (b) { e.preventDefault(); zoom(b.dataset.oimg); } });
 const defName = () => String(pname(myPlayer()) || '').toUpperCase().slice(0, 24);
 // per person: pieces, amount and whether the buyer has marked it paid
 function payRows(o) { const m = new Map(); for (const i of itemsOf(o)) m.set(i.player_id, (m.get(i.player_id) || 0) + (+i.qty || 0));
@@ -53,7 +58,8 @@ function card(o) {
   const people = new Set(all.map(i => i.player_id)).size;
   return `<section class="card ord" data-order="${o.id}">
     <div class="ord-h"><h2>${esc(o.title)}</h2>${statusChip(o)}</div>
-    ${o.descr ? `<p>${esc(o.descr)}</p>` : ''}
+    ${o.descr ? `<p>${esc(o.descr)}</p>` : ''}${imgsHtml(o)}
+    ${can('admin') ? `<label class="btn ghost sm ord-up">${esc(L('+ Foto hinzufügen', '+ Add photo'))}<input type="file" accept="image/*" data-oup="${o.id}" hidden></label>` : ''}
     ${o.buyer_player_id ? `<p class="mute small">${esc(L('Bestellt von', 'Ordered by'))} <b>${esc(pname(o.buyer_player_id))}</b></p>` : ''}
     <h3>${esc(L('Deine Bestellung', 'Your order'))}</h3>
     ${my.length ? `<div class="ord-mine">${my.map(i => `<div class="ord-row"><label><span>${esc(L('Größe', 'Size'))}</span>${sizeSel(i, !can2)}</label><label><span>${esc(L('Anzahl', 'Qty'))}</span>${qtySel(i, !can2)}</label><label class="ord-name"><span>Name</span>${nameIn(i, !can2)}</label>${can2 ? `<button type="button" class="icon xs" data-odel="${i.id}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button>` : ''}</div>`).join('')}</div>`
@@ -82,6 +88,8 @@ function bind(el) {
     try { await db.update('order_items', { id: +id }, { [k]: v, updated_at: new Date().toISOString() }); toast(L('Gespeichert', 'Saved')); } catch (e) { toast(e.message, true); } }, k === 'print_name' ? 600 : 0)); };
   el.oninput = e => { const t = e.target; if (t.dataset.oi && t.dataset.k === 'print_name') { const v = t.value.toUpperCase().slice(0, 24); if (t.value !== v) { const p = t.selectionStart; t.value = v; try { t.setSelectionRange(p, p); } catch (_) {} } save(t.dataset.oi, 'print_name', v); } };
   el.onchange = async e => { const t = e.target;
+    if (t.dataset.oup && t.files && t.files[0]) { const o = ORD.find(x => x.id === +t.dataset.oup); try { const blob = await resizeImage(t.files[0], 1400); const url = await db.upload(`orders/${o.id}-${Date.now()}.jpg`, blob);
+        const images = [...(o.images || []), url]; await db.update('orders', { id: o.id }, { images }); o.images = images; toast(L('Foto hinzugefügt', 'Photo added')); keep(el); } catch (err) { toast(err.message, true); } return; }
     if (t.dataset.opay) { const o = ORD.find(x => x.id === +t.dataset.opay); const v = t.value.trim().slice(0, 300) || null;
       try { await db.update('orders', { id: o.id }, { pay_info: v }); o.pay_info = v; toast(L('Kontodaten gespeichert', 'Bank details saved')); keep(el); } catch (err) { toast(err.message, true); } return; }
     if (t.dataset.oprice) { const o = ORD.find(x => x.id === +t.dataset.oprice); const v = t.value === '' ? null : Math.max(0, Math.round(+String(t.value).replace(',', '.') * 100) / 100);
@@ -97,6 +105,8 @@ function bind(el) {
     if ((b = q('[data-ocsv]'))) { const o = ORD.find(x => x.id === +b.dataset.ocsv); const c = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const csv = '\ufeff' + [['Spieler', 'Größe', 'Anzahl', 'Name', 'Preis', 'Bezahlt'], ...itemsOf(o).map(i => [pname(i.player_id), i.size, i.qty, i.print_name, o.price != null ? String(+o.price * i.qty).replace('.', ',') : '', (o.paid || {})[i.player_id] ? 'ja' : 'nein'])].map(r => r.map(c).join(';')).join('\r\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${o.title.replace(/[^\w-]+/g, '_')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
+    if ((b = q('[data-oimgdel]'))) { const [oid, i] = b.dataset.oimgdel.split('|'); const o = ORD.find(x => x.id === +oid); if (!(await confirmBox(L('Foto entfernen?', 'Remove photo?')))) return;
+      const images = (o.images || []).filter((_, k) => k !== +i); try { await db.update('orders', { id: o.id }, { images }); o.images = images; keep(el); } catch (err) { toast(err.message, true); } return; }
     if ((b = q('[data-ocpy]'))) { const o = ORD.find(x => x.id === +b.dataset.ocpy); try { await navigator.clipboard.writeText(o.pay_info || ''); toast(L('Kontodaten kopiert', 'Bank details copied')); } catch (_) {} return; }
     if ((b = q('[data-opaid]'))) { const [oid, pid] = b.dataset.opaid.split('|'); const o = ORD.find(x => x.id === +oid); const paid = { ...(o.paid || {}) };
       if (paid[pid]) delete paid[pid]; else paid[pid] = new Date().toISOString().slice(0, 10);
@@ -124,7 +134,7 @@ export async function orderCard(box) {
   try { await load(); } catch (_) { return; }
   const open = ORD.filter(o => isOpen(o) || (mine(o).length && o.price != null && !(o.paid || {})[myPlayer()])); if (!open.length) return;
   box.innerHTML = open.map(o => { const my = mine(o); const n = total(itemsOf(o));
-    return `<section class="card ord-home"><div class="ord-h"><h2>👕 ${esc(o.title)}</h2>${statusChip(o)}</div>
+    return `<section class="card ord-home"><div class="ord-h"><h2>👕 ${esc(o.title)}</h2>${statusChip(o)}</div>${imgsHtml(o, true)}
       ${my.length ? `<p>${esc(L('Du hast bestellt: ', 'Your order: '))}<b>${esc(my.map(i => `${i.qty}× ${i.size}${i.print_name ? ` „${i.print_name}“` : ''}`).join(', '))}</b></p>`
         : `<p><b>${esc(L('Du hast dich noch nicht eingetragen.', 'You have not signed up yet.'))}</b>${o.buyer_player_id ? ` <span class="mute">${esc(L('Bestellt wird von ', 'Ordered by '))}${esc(pname(o.buyer_player_id))}.</span>` : ''}</p>`}
       ${my.length && o.price != null ? (() => { const sum = total(my) * +o.price; const pd = !!(o.paid || {})[myPlayer()]; return `<p>${esc(L('Zu zahlen: ', 'To pay: '))}<b>${esc(money(sum))}</b> <span class="ord-st${pd ? ' on' : ''}">${esc(pd ? L('Bezahlt', 'Paid') : L('Unbezahlt', 'Unpaid'))}</span></p>${!pd && o.pay_info ? `<div class="ord-bank"><b>${esc(L('Überweisen an', 'Transfer to'))}</b><pre>${esc(o.pay_info)}</pre></div>` : ''}`; })() : ''}
