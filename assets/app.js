@@ -1,27 +1,27 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612170924';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612170924';
-import { t, setLang, getLang } from './i18n.js?v=202612170924';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612170924';
-import * as T from './pages-team.js?v=202612170924';
-import * as A from './pages-analysis.js?v=202612170924';
-import * as P from './pages-public.js?v=202612170924';
-import * as TE from './pages-teams.js?v=202612170924';
-import { FACTIONS } from './data.js?v=202612170924';
-import * as SITE from './pages-site.js?v=202612170924';
-import * as H from './pages-history.js?v=202612170924';
-import * as LG from './pages-legal.js?v=202612170924';
-import * as AP from './pages-apps.js?v=202612170924';
-import * as MS from './pages-missions.js?v=202612170924';
-import * as LB from './pages-listbuilder.js?v=202612170924';
-import * as MU from './pages-matchup.js?v=202612170924';
-import * as OR from './pages-orders.js?v=202612170924';
-import * as AG from './pages-agenda.js?v=202612170924';
-import * as N from './pages-news.js?v=202612170924';
-import * as AA from './pages-appsadmin.js?v=202612170924';
-import * as NT from './notify.js?v=202612170924';
-import * as BL from './pages-bcplive.js?v=202612170924';
-import * as DP from './pages-deploy.js?v=202612170924';
+import { CONFIG } from './config.js?v=202612171054';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612171054';
+import { t, setLang, getLang } from './i18n.js?v=202612171054';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612171054';
+import * as T from './pages-team.js?v=202612171054';
+import * as A from './pages-analysis.js?v=202612171054';
+import * as P from './pages-public.js?v=202612171054';
+import * as TE from './pages-teams.js?v=202612171054';
+import { FACTIONS } from './data.js?v=202612171054';
+import * as SITE from './pages-site.js?v=202612171054';
+import * as H from './pages-history.js?v=202612171054';
+import * as LG from './pages-legal.js?v=202612171054';
+import * as AP from './pages-apps.js?v=202612171054';
+import * as MS from './pages-missions.js?v=202612171054';
+import * as LB from './pages-listbuilder.js?v=202612171054';
+import * as MU from './pages-matchup.js?v=202612171054';
+import * as OR from './pages-orders.js?v=202612171054';
+import * as AG from './pages-agenda.js?v=202612171054';
+import * as N from './pages-news.js?v=202612171054';
+import * as AA from './pages-appsadmin.js?v=202612171054';
+import * as NT from './notify.js?v=202612171054';
+import * as BL from './pages-bcplive.js?v=202612171054';
+import * as DP from './pages-deploy.js?v=202612171054';
 
 // Public pages (top navigation)
 // public menu: five entries; News holds the gallery, Turniere holds upcoming and past (each with tabs on the page)
@@ -381,10 +381,10 @@ async function members(el) {
 function roleCell(p, me) {
   const tag = `<span class="tag role-${esc(p.role)}">${esc(t('r_' + p.role))}</span>`;
   const sel = roles => `<select data-role="${esc(p.id)}" aria-label="${esc(t('role'))}">${opts(roles.map(r => [r, t('r_' + r)]), p.role)}</select>`;
-  if (me) return p.role === 'admin' ? `${sel(['admin', 'captain', 'team', 'honorary'])}<br><small class="mute">${esc(t('adm_self_hint'))}</small>` : tag;
-  if (isOwner()) return sel(['guest', 'team', 'honorary', 'captain', 'admin']);
+  if (me) return p.role === 'admin' ? `${sel(['admin', 'captain', 'team', 'honorary', 'reserve'])}<br><small class="mute">${esc(t('adm_self_hint'))}</small>` : tag;
+  if (isOwner()) return sel(['guest', 'reserve', 'team', 'honorary', 'captain', 'admin']);
   if (p.role === 'admin') return `${tag} <span class="mute small" title="${esc(t('adm_owner_only'))}">🔒</span>`;
-  return sel(['guest', 'team', 'honorary', 'captain']);
+  return sel(['guest', 'reserve', 'team', 'honorary', 'captain']);
 }
 function drawMembers(el) {
   const list = mList.slice().sort((a, b) => (a.role === 'guest' && !a.reviewed_at ? 0 : 1) - (b.role === 'guest' && !b.reviewed_at ? 0 : 1) || (b.created_at || '').localeCompare(a.created_at || ''));
@@ -406,7 +406,7 @@ function drawMembers(el) {
       <form class="adm-add" id="addp"><input name="name" required maxlength="40" placeholder="${esc(t('adm_player_name'))}" aria-label="${esc(t('adm_player_name'))}"><button class="btn primary">+ ${esc(t('adm_add_player'))}</button></form>
       <div class="scroll"><table class="stack adm"><thead><tr><th>${esc(t('player'))}</th><th>${esc(t('active'))}</th><th>${esc(t('adm_accounts'))}</th><th class="r">${esc(t('games'))}</th><th></th></tr></thead><tbody>
       ${ps.map(q => `<tr${q.active ? '' : ' class="inactive"'}><td><input class="rename" data-rename="${q.id}" value="${esc(q.name)}" maxlength="40" aria-label="${esc(t('player'))}"><input class="rename bcpname" data-bcpname="${q.id}" value="${esc(q.bcp_name || '')}" maxlength="60" placeholder="${esc(t('bcp_name_ph'))}" aria-label="${esc(t('bcp_name_ph'))}"></td>
-        <td><label class="switch"><input type="checkbox" data-active="${q.id}"${q.active ? ' checked' : ''}> <span>${esc(q.active ? t('active') : t('inactive'))}</span></label><br><label class="switch"><input type="checkbox" data-honorary="${q.id}"${q.honorary ? ' checked' : ''}> <span>${esc(t('honorary'))}</span></label></td>
+        <td><label class="switch"><input type="checkbox" data-active="${q.id}"${q.active ? ' checked' : ''}> <span>${esc(q.active ? t('active') : t('inactive'))}</span></label><br><label class="switch"><input type="checkbox" data-honorary="${q.id}"${q.honorary ? ' checked' : ''}> <span>${esc(t('honorary'))}</span></label><br><label class="switch" title="${esc(t('reserve_hint'))}"><input type="checkbox" data-reserve="${q.id}"${q.reserve ? ' checked' : ''}> <span>${esc(t('r_reserve'))}</span></label></td>
         <td>${accountsOf(q.id).map(esc).join(', ') || '<span class="mute">–</span>'}</td><td class="r num">${games(q.id)}</td>
         <td class="r"><button type="button" class="icon" data-delplayer="${q.id}" aria-label="${esc(t('delete'))}: ${esc(q.name)}">🗑</button></td></tr>`).join('')}
       </tbody></table></div></section>`;
@@ -425,13 +425,14 @@ function drawMembers(el) {
   };
   el.onchange = async e => {
     const r = e.target.closest('[data-role]'), l = e.target.closest('[data-link]'), a = e.target.closest('[data-active]'), rn = e.target.closest('[data-rename]');
+    const rv = e.target.closest('[data-reserve]'); if (rv) { if (await act(() => db.update('players', { id: +rv.dataset.reserve }, { reserve: rv.checked }), ['players'])) await state.reloadPublic?.(); return; }
     const ct = e.target.closest('[data-content]'), hn = e.target.closest('[data-honorary]'), bn = e.target.closest('[data-bcpname]');
     if (bn) { await act(() => db.update('players', { id: +bn.dataset.bcpname }, { bcp_name: bn.value.trim() || null }), ['players'], t('saved')); return; }
     if (hn) { if (await act(() => db.update('players', { id: +hn.dataset.honorary }, { honorary: hn.checked }), ['players'])) await state.reloadPublic?.(); return; }
     if (ct) { if (await act(() => db.update('profiles', { id: ct.dataset.content }, ct.checked ? { content: true, reviewed_at: new Date().toISOString() } : { content: false }), null, ct.checked ? t('content_on') : t('content_off'))) { if (ct.dataset.content === state.me?.id) await refreshMe(); await reload(); } else ct.checked = !ct.checked; return; }
     if (r) { const prof = mList.find(x => x.id === r.dataset.role); const self = prof && prof.id === state.me?.id;
       if (self && r.value !== 'admin' && !await confirmBox(t('adm_giveup_q'))) { r.value = 'admin'; return; }
-      if (await act(() => db.update('profiles', { id: r.dataset.role }, { role: r.value, reviewed_at: new Date().toISOString() }), null)) { if (self) { await refreshMe(); location.hash = '#/portal'; } if (r.value === 'honorary' || prof.role === 'honorary') await state.reloadPublic?.(); await reload(); } else r.value = prof.role; }
+      if (await act(() => db.update('profiles', { id: r.dataset.role }, { role: r.value, reviewed_at: new Date().toISOString() }), null)) { if (self) { await refreshMe(); location.hash = '#/portal'; } if (['honorary', 'reserve'].includes(r.value) || ['honorary', 'reserve'].includes(prof.role)) await state.reloadPublic?.(); await reload(); } else r.value = prof.role; }
     if (l && l.value === '__new') {
       const prof = mList.find(x => x.id === l.dataset.link);
       const res = await modal(t('adm_new_player'), `<label>${esc(t('adm_player_name'))}<input name="name" required maxlength="40" value="${esc(prof?.display_name || '')}"></label><p class="mute small">${esc(t('adm_new_player_hint', { name: prof?.display_name || '' }))}</p>`, { submit: t('adm_create_link') });

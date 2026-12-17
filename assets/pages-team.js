@@ -1,15 +1,15 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { liveTrackers } from './pages-bcplive.js?v=202612170924';
-import { CONFIG } from './config.js?v=202612170924';
-import { db, DEMO } from './db.js?v=202612170924';
-import { t } from './i18n.js?v=202612170924';
-import { notesFor } from './notify.js?v=202612170924';
-import { orderCard } from './pages-orders.js?v=202612170924';
-import { liveScore } from './pages-missions.js?v=202612170924';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612170924';
-import { resetHistory } from './pages-history.js?v=202612170924';
-import { showGameDetail } from './pages-missions.js?v=202612170924';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612170924';
+import { liveTrackers } from './pages-bcplive.js?v=202612171054';
+import { CONFIG } from './config.js?v=202612171054';
+import { db, DEMO } from './db.js?v=202612171054';
+import { t } from './i18n.js?v=202612171054';
+import { notesFor } from './notify.js?v=202612171054';
+import { orderCard } from './pages-orders.js?v=202612171054';
+import { liveScore } from './pages-missions.js?v=202612171054';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612171054';
+import { resetHistory } from './pages-history.js?v=202612171054';
+import { showGameDetail } from './pages-missions.js?v=202612171054';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612171054';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -150,15 +150,16 @@ const ICON_LIST = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" s
 // ---------------------------------------------------------------- Roster (Anmeldung)
 export const avatar = (p, cls = '') => `<span class="avatar ${cls}" aria-hidden="true">${safeImg(p.photo_url) ? `<img src="${esc(safeImg(p.photo_url))}" alt="" loading="lazy">` : esc((p.name || '?').slice(0, 1))}</span>`;
 export function roster(el) {
-  const ps = players(can('captain'));
+  const all = players(can('captain')); const ps = all.filter(p => !p.reserve), rs = all.filter(p => p.reserve); // prospects / reserves in their own section
   const cov = new Map();
-  for (const p of players()) for (const a of p.armies || []) if (a.army) { if (!cov.has(a.army)) cov.set(a.army, new Set()); cov.get(a.army).add(p.name); }
+  for (const p of players().filter(q => !q.reserve)) for (const a of p.armies || []) if (a.army) { if (!cov.has(a.army)) cov.set(a.army, new Set()); cov.get(a.army).add(p.name); }
   const missing = FACTIONS.filter(f => !cov.has(f));
   el.innerHTML = pageHead(t('nav_roster'), t('roster_intro'), can('captain') ? `<button class="btn primary" data-add>${esc(t('add_player'))}</button>` : '') +
     `<div class="roster">${ps.map(p => `<article class="card pl${p.active ? '' : ' inactive'}">
       <header><h3>${(can('captain') || isMe(p.id)) ? `<button type="button" class="ava-btn" data-photo-for="${p.id}" title="${esc(t('photo_pick'))}" aria-label="${esc(t('photo_pick'))}: ${esc(p.name)}">${avatar(p)}<span class="cam" aria-hidden="true">📷</span></button>` : avatar(p)}${esc(p.name)}${isMe(p.id) ? ' <span class="tag">★</span>' : ''}${p.bcp_url ? ` <a class="tag bcp" href="${esc(p.bcp_url)}" target="_blank" rel="noopener">BCP ↗</a>` : ''}</h3>${(can('captain') || isMe(p.id)) ? `<button class="btn ghost sm" data-edit="${p.id}">${esc(t('edit'))}</button>` : ''}</header>
       ${(p.armies || []).filter(a => a.army).length ? `<ol class="armies">${p.armies.filter(a => a.army).map(a => `<li><b>${esc(a.army)}</b><span class="mute">${[a.d1, a.d2].filter(Boolean).map(esc).join(' · ')}</span>${a.d1 && a.d1 === a.d2 ? ` <span class="warn" title="${esc(t('same_disp'))}">!</span>` : ''}</li>`).join('')}</ol>` : `<p class="mute">–</p>`}
     </article>`).join('')}</div>
+    ${rs.length ? `<h2 class="hon-h">${esc(t('reserve_members'))}</h2><p class="mute small">${esc(t('reserve_hint'))}</p><div class="roster">${rs.map(p => `<article class="card pl${p.active ? '' : ' inactive'}"><header><h3>${avatar(p)}${esc(p.name)}${isMe(p.id) ? ' <span class="tag">★</span>' : ''}</h3></header>${(p.armies || []).filter(a => a.army).length ? `<ol class="armies">${p.armies.filter(a => a.army).map(a => `<li><b>${esc(a.army)}</b></li>`).join('')}</ol>` : ''}</article>`).join('')}</div>` : ''}
     <section class="card"><h2>${esc(t('coverage'))}</h2><div class="chips">${[...cov.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([f, s]) => `<span class="chip on" title="${esc(t('covered_by'))}: ${esc([...s].join(', '))}">${esc(f)} <b>${s.size}</b></span>`).join('')}</div>
       ${missing.length ? `<h3 class="sub">${esc(t('not_covered'))}</h3><div class="chips">${missing.map(f => `<span class="chip">${esc(f)}</span>`).join('')}</div>` : ''}</section>`;
   el.onclick = async e => {

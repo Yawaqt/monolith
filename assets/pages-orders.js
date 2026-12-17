@@ -1,9 +1,9 @@
 // Group orders (team jerseys …): every member with a player entry signs up with size, quantity and the name to print.
 // Visible only to team members linked to a player (RLS: order_member()). The buyer of an order and admins see the
 // full list, can export it, edit entries and close the order.
-import { db } from './db.js?v=202612170924';
-import { getLang } from './i18n.js?v=202612170924';
-import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612170924';
+import { db } from './db.js?v=202612171054';
+import { getLang } from './i18n.js?v=202612171054';
+import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612171054';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -60,7 +60,7 @@ function card(o) {
     <div class="ord-h"><h2>${esc(o.title)}</h2>${statusChip(o)}</div>
     ${o.descr ? `<p>${esc(o.descr)}</p>` : ''}${imgsHtml(o)}
     ${can('admin') ? `<label class="btn ghost sm ord-up">${esc(L('+ Foto hinzufügen', '+ Add photo'))}<input type="file" accept="image/*" data-oup="${o.id}" hidden></label>` : ''}
-    ${o.buyer_player_id ? `<p class="mute small">${esc(L('Bestellt von', 'Ordered by'))} <b>${esc(pname(o.buyer_player_id))}</b></p>` : ''}
+    ${o.buyer_player_id ? `<p class="mute small">${esc(L('Bestellt von', 'Ordered by'))} <b>${esc(pname(o.buyer_player_id))}</b>${buyer ? ` · ${esc(o.reserve_ok ? L('auch für Anwärter & Ersatzspieler', 'also for prospects & reserves') : L('nur Mitglieder', 'members only'))}` : ''}</p>` : ''}
     <h3>${esc(L('Deine Bestellung', 'Your order'))}</h3>
     ${my.length ? `<div class="ord-mine">${my.map(i => `<div class="ord-row${o.ask_size === false ? ' nosz' : ''}${o.ask_name === false ? ' nonm' : ''}">${o.ask_size === false ? '' : `<label><span>${esc(L('Größe', 'Size'))}</span>${sizeSel(i, !can2)}</label>`}<label><span>${esc(L('Anzahl', 'Qty'))}</span>${qtySel(i, !can2)}</label>${o.ask_name === false ? '' : `<label class="ord-name"><span>Name</span>${nameIn(i, !can2)}</label>`}${can2 ? `<button type="button" class="icon xs" data-odel="${i.id}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button>` : ''}</div>`).join('')}</div>`
       : `<p class="mute">${esc(can2 ? L('Du hast dich noch nicht eingetragen.', 'You have not signed up yet.') : L('Du hast nichts bestellt.', 'You did not order anything.'))}</p>`}
@@ -75,7 +75,7 @@ function card(o) {
     ${buyer ? `<div class="ord-price"><label>${esc(L('Preis pro Stück (€)', 'Price per piece (€)'))}<input type="number" inputmode="decimal" min="0" step="0.5" data-oprice="${o.id}" value="${o.price != null ? esc(o.price) : ''}" placeholder="z. B. 35"></label></div>` : ''}
     ${buyer ? `<div class="row-actions"><button type="button" class="btn ghost sm" data-ocopy="${o.id}">${esc(L('Liste kopieren', 'Copy list'))}</button><button type="button" class="btn ghost sm" data-ocsv="${o.id}">CSV</button>
       <button type="button" class="btn ghost sm" data-oclose="${o.id}">${esc(o.closed ? L('Wieder öffnen', 'Reopen') : L('Bestellung schließen', 'Close order'))}</button>${o.published === false ? `<button type="button" class="btn primary sm" data-opub="${o.id}">${esc(L('Für alle freischalten', 'Publish'))}</button>` : ''}${can('admin') ? `<button type="button" class="btn ghost sm" data-oedit="${o.id}">${esc(L('Bearbeiten', 'Edit'))}</button><button type="button" class="btn ghost sm danger-text" data-orm="${o.id}">${esc(L('Löschen', 'Delete'))}</button>` : ''}</div>
-      ${!all.length ? '' : (() => { const miss = players().filter(p => p.active !== false && !all.some(i => i.player_id === p.id)); return miss.length ? `<p class="mute small">${esc(L('Noch nicht eingetragen: ', 'Not signed up yet: '))}${esc(miss.map(p => p.name).join(', '))}</p>` : ''; })()}` : ''}
+      ${!all.length ? '' : (() => { const miss = players().filter(p => p.active !== false && (!p.reserve || o.reserve_ok) && !all.some(i => i.player_id === p.id)); return miss.length ? `<p class="mute small">${esc(L('Noch nicht eingetragen: ', 'Not signed up yet: '))}${esc(miss.map(p => p.name).join(', '))}</p>` : ''; })()}` : ''}
   </section>`;
 }
 function listText(o) {
@@ -124,9 +124,10 @@ function bind(el) {
         <label>${esc(L('Eintragen bis', 'Sign up until'))}<input type="date" name="deadline" value="${esc(o && o.deadline || '')}"></label>
         <label class="chk"><input type="checkbox" name="ask_size"${!o || o.ask_size !== false ? ' checked' : ''}> ${esc(L('Größe abfragen', 'Ask for size'))}</label>
         <label class="chk"><input type="checkbox" name="ask_name"${!o || o.ask_name !== false ? ' checked' : ''}> ${esc(L('Namen zum Aufdrucken abfragen', 'Ask for a name to print'))}</label>
+        <label class="chk"><input type="checkbox" name="reserve_ok"${o && o.reserve_ok ? ' checked' : ''}> ${esc(L('Auch für Anwärter & Ersatzspieler', 'Also for prospects & reserves'))}</label>
         ${o ? '' : `<label class="chk"><input type="checkbox" name="draft" checked> ${esc(L('Als Entwurf anlegen (nur der Besteller sieht sie)', 'Create as draft (only the buyer sees it)'))}</label>`}
         <label>${esc(L('Bestellt von', 'Ordered by'))}<select name="buyer"><option value="">–</option>${players().map(p => `<option value="${p.id}"${o && o.buyer_player_id === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>`, { submit: L('Speichern', 'Save') });
-      if (!f) return; const row = { title: f.title.trim(), descr: f.descr.trim() || null, sizes: f.sizes.split(/[,;\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean), deadline: f.deadline || null, buyer_player_id: f.buyer ? +f.buyer : null, price: f.price === '' ? null : +f.price, ask_size: !!f.ask_size, ask_name: !!f.ask_name, ...(o ? {} : { published: !f.draft }) };
+      if (!f) return; const row = { title: f.title.trim(), descr: f.descr.trim() || null, sizes: f.sizes.split(/[,;\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean), deadline: f.deadline || null, buyer_player_id: f.buyer ? +f.buyer : null, price: f.price === '' ? null : +f.price, ask_size: !!f.ask_size, ask_name: !!f.ask_name, reserve_ok: !!f.reserve_ok, ...(o ? {} : { published: !f.draft }) };
       if (!row.sizes.length) row.sizes = ['S', 'M', 'L', 'XL'];
       try { if (o) { await db.update('orders', { id: o.id }, row); Object.assign(o, row); } else ORD.unshift(await db.insert('orders', row)); keep(el); } catch (err) { toast(err.message, true); } return; }
   };

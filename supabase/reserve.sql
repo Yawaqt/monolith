@@ -1,0 +1,2 @@
+-- Role "reserve" (Anwärter / Ersatz): see migration reserve_role. Rank 2 like members (all tools), players.reserve hides them from the
+-- team pages (public_players, roster section of their own), team tournaments only when in the lineup, group orders only with orders.reserve_ok.
