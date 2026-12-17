@@ -1,10 +1,10 @@
 {
  "source": "IRONBUILT community datasets",
  "license": "CC BY-SA 4.0 – IRONBUILT community",
- "version": "2026.12.14-reviewed-bug-fixes",
+ "version": "2026.12.16-reviewed-sisters-rules",
  "dataslate": "2026-12-09",
  "title": "December 9 Quarterly Balance Update",
- "built_at": "2026-12-15T19:49:33.385Z",
+ "built_at": "2026-12-17T04:24:34.143Z",
  "factions": [
   {
    "id": "adepta-sororitas",
@@ -243,6 +243,13 @@
    "parent": "adeptus-astartes",
    "units": 13,
    "dets": 1
+  },
+  {
+   "id": "unaligned-forces",
+   "name": "Unaligned Forces",
+   "parent": null,
+   "units": 18,
+   "dets": 0
   },
   {
    "id": "white-scars",

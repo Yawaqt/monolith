@@ -1,7 +1,7 @@
 {
  "source": "40kdc-data",
- "package": "1.5.5",
- "built_at": "2026-12-14T05:29:19.075Z",
+ "package": "1.6.0",
+ "built_at": "2026-12-17T04:24:37.918Z",
  "license": "CC BY 4.0 – Alpaca Software and the 40kdc community",
  "factions": [
   {
@@ -15,7 +15,7 @@
    "id": "adeptus-astartes",
    "name": "Adeptus Astartes",
    "parent": null,
-   "units": 163,
+   "units": 165,
    "dets": 16
   },
   {

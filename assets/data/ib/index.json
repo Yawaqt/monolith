@@ -2,10 +2,10 @@
  "source": "IRONBUILT community datasets",
  "url": "https://github.com/IRONBUILT-LLC/ironbuilt-data",
  "license": "CC BY-SA 4.0 – IRONBUILT community",
- "version": "2026.12.14-reviewed-bug-fixes",
+ "version": "2026.12.16-reviewed-sisters-rules",
  "rules": "2026-12-09",
  "title": "December 9 Quarterly Balance Update",
- "built_at": "2026-12-15T19:49:33.385Z",
+ "built_at": "2026-12-17T04:24:34.143Z",
  "factions": [
   {
    "n": "Chaos Space Marines",
@@ -194,6 +194,13 @@
    "k": "titanicus traitoris",
    "file": "titanicus-traitoris.json",
    "units": 4,
+   "dets": 0
+  },
+  {
+   "n": "Unaligned Forces",
+   "k": "unaligned forces",
+   "file": "unaligned-forces.json",
+   "units": 18,
    "dets": 0
   }
  ],
