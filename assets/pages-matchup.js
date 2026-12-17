@@ -1,14 +1,14 @@
 // Matchup (admins, in test): two armies side by side – saved lists from the list builder or any faction with a detachment – and
 // single units pinned against each other. Every pin simulates the attacker's weapons against the target unit (MathHammer engine)
 // with the army, detachment, stratagem, enhancement, aura and datasheet rules that apply (IRONBUILT rule effects, CC BY-SA 4.0).
-import { loadList } from './lb-view.js?v=202612171054';
-import { db } from './db.js?v=202612171054';
-import { getLang } from './i18n.js?v=202612171054';
-import { esc, toast } from './core.js?v=202612171054';
-import { kdcFactions } from './lb-core.js?v=202612171054';
-import { buildPin, weaponList, members, SRC, modCount, dmodCount } from './mu-core.js?v=202612171054';
-import { simulateUnit } from './mh-core.js?v=202612171054';
-import { appHead, abar, swipe } from './ui.js?v=202612171054';
+import { loadList } from './lb-view.js?v=202612171057';
+import { db } from './db.js?v=202612171057';
+import { getLang } from './i18n.js?v=202612171057';
+import { esc, toast } from './core.js?v=202612171057';
+import { kdcFactions } from './lb-core.js?v=202612171057';
+import { buildPin, weaponList, members, SRC, modCount, dmodCount } from './mu-core.js?v=202612171057';
+import { simulateUnit } from './mh-core.js?v=202612171057';
+import { appHead, abar, swipe } from './ui.js?v=202612171057';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const K = 'monolith.matchup.v1';
