@@ -2,14 +2,14 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612152054';
-import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612152054';
-import { guessFaction } from './dp-import.js?v=202612152054';
-import { crumbs, appHead, abar } from './ui.js?v=202612152054';
-import { db, DEMO } from './db.js?v=202612152054';
-import { getLang } from './i18n.js?v=202612152054';
-import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612152054';
-import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612152054';
+import { loadList, listHtml } from './lb-view.js?v=202612170924';
+import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612170924';
+import { guessFaction } from './dp-import.js?v=202612170924';
+import { crumbs, appHead, abar } from './ui.js?v=202612170924';
+import { db, DEMO } from './db.js?v=202612170924';
+import { getLang } from './i18n.js?v=202612170924';
+import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612170924';
+import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612170924';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -409,7 +409,7 @@ function bind(el) {
     if (q('[data-deploy]')) { try { sessionStorage.setItem('monolith.deploy.lb', String(ED.row.id)); } catch (_) {} clearTimeout(saveT); await flush(); location.hash = '#/deploy'; return; }
     if (q('[data-vsave]')) { const f = await modal(L('Version sichern', 'Save version'), `<label>${esc(L('Bezeichnung', 'Label'))}<input name="label" maxlength="60" value="${esc(L('Version', 'Version') + ' ' + ((ED.list.vers || []).length + 1))}"></label><p class="mute small">${esc(L('Ein Stand der Liste, den du später vergleichen oder wiederherstellen kannst (höchstens 15).', 'A snapshot of the list to compare or restore later (up to 15).'))}</p>`, { submit: L('Sichern', 'Save') });
       if (!f) return; return change(() => { const { name, vers, ...data } = ED.list; ED.list.vers = [{ label: f.label.trim().slice(0, 60), at: new Date().toISOString(), pts: validate(ED.list, ED.cat, ED.dets).pts, ...JSON.parse(JSON.stringify(data)) }, ...(vers || [])].slice(0, 15); }); }
-    if ((b = q('[data-vrest]'))) { const x = (ED.list.vers || [])[+b.dataset.vrest]; if (!x) return; if (!(await confirmBox(L(`Stand „${x.label}“ wiederherstellen? Der aktuelle Stand wird vorher als Version gesichert.`, `Restore “${x.label}”? The current state is saved as a version first.`)))) return;
+    if ((b = q('[data-vrest]'))) { const x = (ED.list.vers || [])[+b.dataset.vrest]; if (!x) return; if (!(await confirmBox(L(`Stand „${x.label}“ wiederherstellen? Der aktuelle Stand wird vorher als Version gesichert.`, `Restore “${x.label}”? The current state is saved as a version first.`), { title: L('Wiederherstellen', 'Restore'), submit: L('Wiederherstellen', 'Restore') }))) return;
       return change(() => { const { name, vers, ...cur } = ED.list; const { label, at, pts, ...data } = x; const now = { label: L('Vor Wiederherstellung', 'Before restore'), at: new Date().toISOString(), pts: validate(ED.list, ED.cat, ED.dets).pts, ...JSON.parse(JSON.stringify(cur)) };
         ED.list = { ...JSON.parse(JSON.stringify(data)), name, vers: [now, ...(vers || [])].slice(0, 15) }; ED.open = new Set(); }); }
     if ((b = q('[data-vdel]'))) return change(() => { ED.list.vers = (ED.list.vers || []).filter((_, i) => i !== +b.dataset.vdel); });

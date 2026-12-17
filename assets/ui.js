@@ -1,5 +1,5 @@
 // Shared building blocks of the apps (look in style.css, "UI kit"): page head, breadcrumbs, mobile action bar.
-import { esc } from './core.js?v=202612152054';
+import { esc } from './core.js?v=202612170924';
 
 // "← Apps · List Builder · My list" plus a tag like "Test · admins only"
 export function crumbs(items = [], tag = '') {

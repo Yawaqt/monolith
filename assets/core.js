@@ -1,6 +1,6 @@
 // Shared state and UI helpers.
-import { db, TABLES } from './db.js?v=202612152054';
-import { t } from './i18n.js?v=202612152054';
+import { db, TABLES } from './db.js?v=202612170924';
+import { t } from './i18n.js?v=202612170924';
 
 export const state = { session: null, me: null, data: {}, loadedAt: 0, render: () => {} };
 const RANK = { anon: 0, guest: 1, team: 2, honorary: 2, captain: 3, admin: 4 };
@@ -86,7 +86,8 @@ export function modal(title, body, { submit = t('save'), danger = false, wide = 
     const first = $('input,select,textarea', form); (first || $('button.primary,button.danger', form)).focus();
   });
 }
-export const confirmBox = msg => modal(t('confirm_delete'), `<p>${esc(msg)}</p>`, { submit: t('delete'), danger: true });
+// a yes/no question; without options it asks about deleting. confirmBox(msg, { title, submit, danger: false }) for anything else
+export const confirmBox = (msg, o = {}) => modal(o.title || t('confirm_delete'), `<p>${esc(msg)}</p>`, { submit: o.submit || t('delete'), danger: o.danger !== false && !o.submit });
 
 export const resultBadge = r => r ? `<span class="res ${r}">${esc(t(r))}</span>` : '';
 export const gpClass = g => g == null ? 'na' : g > 10.0001 ? 'up' : g < 9.9999 ? 'down' : 'even';

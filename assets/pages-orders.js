@@ -1,9 +1,9 @@
 // Group orders (team jerseys …): every member with a player entry signs up with size, quantity and the name to print.
 // Visible only to team members linked to a player (RLS: order_member()). The buyer of an order and admins see the
 // full list, can export it, edit entries and close the order.
-import { db } from './db.js?v=202612152054';
-import { getLang } from './i18n.js?v=202612152054';
-import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612152054';
+import { db } from './db.js?v=202612170924';
+import { getLang } from './i18n.js?v=202612170924';
+import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612170924';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -111,7 +111,7 @@ function bind(el) {
     if ((b = q('[data-opaid]'))) { const [oid, pid] = b.dataset.opaid.split('|'); const o = ORD.find(x => x.id === +oid); const paid = { ...(o.paid || {}) };
       if (paid[pid]) delete paid[pid]; else paid[pid] = new Date().toISOString().slice(0, 10);
       try { await db.update('orders', { id: o.id }, { paid }); o.paid = paid; keep(el); } catch (err) { toast(err.message, true); } return; }
-    if ((b = q('[data-opub]'))) { const o = ORD.find(x => x.id === +b.dataset.opub); if (!(await confirmBox(L(`„${o.title}“ für alle Mitglieder freischalten? Alle bekommen eine Benachrichtigung.`, `Publish “${o.title}” to all members? Everyone gets a notification.`)))) return;
+    if ((b = q('[data-opub]'))) { const o = ORD.find(x => x.id === +b.dataset.opub); if (!(await confirmBox(L(`„${o.title}“ für alle Mitglieder freischalten? Alle bekommen eine Benachrichtigung.`, `Publish “${o.title}” to all members? Everyone gets a notification.`), { title: L('Freischalten', 'Publish'), submit: L('Für alle freischalten', 'Publish') }))) return;
       try { await db.update('orders', { id: o.id }, { published: true }); o.published = true; keep(el); toast(L('Freigeschaltet', 'Published')); } catch (err) { toast(err.message, true); } return; }
     if ((b = q('[data-oclose]'))) { const o = ORD.find(x => x.id === +b.dataset.oclose); try { await db.update('orders', { id: o.id }, { closed: !o.closed }); o.closed = !o.closed; keep(el); } catch (err) { toast(err.message, true); } return; }
     if ((b = q('[data-orm]'))) { const o = ORD.find(x => x.id === +b.dataset.orm); if (!(await confirmBox(L(`„${o.title}“ mit allen Einträgen löschen?`, `Delete “${o.title}” with all entries?`)))) return;
