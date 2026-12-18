@@ -1,5 +1,6 @@
 // Monolith 40k – read the results of a Best Coast Pairings (BCP) event for the team's import tool.
 // POST { url } with the member's sign-in token. Returns the event, its players and all pairings with scores.
+// POST { url, teams: true }: the teams of a team event with players, factions and list addresses (the list texts need a BCP login).
 // BCP has no official API; this uses the same public JSON the BCP website loads. Only team members may call it.
 const BCP = "https://newprod-api.bestcoastpairings.com";
 const CORS = {
@@ -97,6 +98,21 @@ Deno.serve(async (req: Request) => {
   if (!id) return json({ error: "bad_link" }, 400);
 
   const ev = await get(`/v1/events/${id}`);
+  // teams mode (team events): teams with their players, factions and the address of each player's BCP list – no pairings
+  if (body.teams && ev.ok) {
+    const pl = await get(`/v1/events/${id}/players`);
+    if (!pl.ok) return json({ error: "bcp_error", status: pl.status }, 502);
+    const teams = new Map<string, any>();
+    for (const p of rows(pl.data)) {
+      if (p.dropped) continue;
+      const tid = String(p.teamId ?? p.team?.id ?? ""), tname = p.team?.name ?? "";
+      if (!tid && !tname) continue;
+      if (!teams.has(tid || tname)) teams.set(tid || tname, { id: tid, name: tname, players: [] });
+      teams.get(tid || tname).players.push({ name: name(p), ...faction(p), listId: typeof p.listId === "string" && /^[A-Za-z0-9]{6,20}$/.test(p.listId) ? p.listId : null });
+    }
+    const e = ev.data || {};
+    return json({ event: { id, name: e.name ?? null, teamSize: num(e.teamSize, e.numberOfPlayersPerTeam) }, teams: [...teams.values()].sort((a, b) => a.name.localeCompare(b.name)) });
+  }
   if (!ev.ok) {
     console.log("bcp event", id, ev.status, JSON.stringify(ev.data)?.slice(0, 300));
     return json({ error: ev.status === 404 ? "not_found" : "bcp_error", status: ev.status }, 502);

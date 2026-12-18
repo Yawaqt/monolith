@@ -2,10 +2,10 @@
 // detachment rules, enhancements, and at the very end all stratagems of the chosen detachments. Used by the list
 // builder's PDF export (phone-sized pages, printed with the browser) and by the mission tracker during a game.
 // Data: the list builder's IRONBUILT documents (assets/data/ib/lb, CC BY-SA 4.0).
-import { db } from './db.js?v=202612181101';
-import { getLang } from './i18n.js?v=202612181101';
-import { esc } from './core.js?v=202612181101';
-import { weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612181101';
+import { db } from './db.js?v=202612181130';
+import { getLang } from './i18n.js?v=202612181130';
+import { esc } from './core.js?v=202612181130';
+import { weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612181130';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();

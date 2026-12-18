@@ -1,5 +1,5 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202612181101';
+import { CONFIG } from './config.js?v=202612181130';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news', 'training_seats'];
@@ -97,7 +97,8 @@ const tbl = t => (t === 'profiles' ? load().profiles : (load().tables[t] = load(
 const demo = {
   async session() { return { user: { id: 'demo-user', email: 'demo@monolith.local' } }; },
   onAuth() {},
-  async signIn() {}, async signUp() { return false; }, async resend() {}, async fn(name, body) { if (name !== 'bcp-import') return null; const T = load().tables; const P = (T.players || []).slice(0, 3);
+  async signIn() {}, async signUp() { return false; }, async resend() {}, async fn(name, body) { if (name !== 'bcp-import') return null; if (body && body.teams) { const nm = ['Anna', 'Tom', 'Lisa', 'Max', 'Eva', 'Jan', 'Sara', 'Paul'], fs = ['Orks', 'Necrons', 'Aeldari', 'Tyranids', 'Death Guard', 'Space Marines', 'Adeptus Custodes', 'World Eaters'];
+    return { event: { id: 'demo', name: 'Demo Teams', teamSize: 5 }, teams: ['Iron Wolves', 'Monolith 40k', 'Würfelbande'].map((tn, k) => ({ id: 't' + k, name: tn, players: [0, 1, 2, 3, 4].map(i => ({ name: `${nm[(i + k) % 8]} ${tn.split(' ')[0]}`, faction: fs[(i + k * 3) % 8], sub: fs[(i + k * 3) % 8] === 'Space Marines' ? 'Space Wolves' : null, listId: 'demoList' + k + i })) })) }; } const T = load().tables; const P = (T.players || []).slice(0, 3);
     const opp = ['Anna Berger', 'Tom Huber', 'Lisa Wolf', 'Max Gruber', 'Eva Lang'], fac = ['Orks', 'Necrons', 'Aeldari', 'Tyranids', 'Death Guard'];
     const games = []; P.forEach((p, i) => { for (let r = 1; r <= 3; r++) games.push({ round: r, p1: { id: 'p' + p.id, userId: 'u' + p.id, name: p.name + ' Demo', faction: 'Space Marines', sub: 'Blood Angels', score: 60 + r * 7 + i, result: null }, p2: { id: 'o' + r + i, userId: 'x' + r + i, name: opp[(r + i) % 5], faction: fac[(r + i) % 5], sub: null, score: 55 + ((r * 13 + i * 7) % 40), result: null } }); });
     games.push({ round: 4, p1: games[0].p1, p2: { ...games[3].p1, score: 70 }, table: 1 });

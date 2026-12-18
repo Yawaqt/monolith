@@ -1,13 +1,13 @@
 // Team events (3–8 players): overview with preparation checklist, line-up with rule checks, army lists from the list builder and a
 // bench, event matrix, scouted opponent teams (with pasted lists), and rounds with the defender/attacker pairing process,
 // predictions, primary missions and layouts per pairing, results, live scores and sharing.
-import { db } from './db.js?v=202612181101';
-import { t, getLang } from './i18n.js?v=202612181101';
-import { state, can, myPlayer, esc, $, $$, opts, players, playerById, pname, fmtDate, act, modal, confirmBox, empty, pageHead, toast, resultBadge, loadData, setting, evRange } from './core.js?v=202612181101';
-import { roundGames, liveScore } from './pages-missions.js?v=202612181101';
-import { FACTIONS, MATRIX_COLS, DISPOSITIONS, gp, resultOf, scoreStr, records, avg, fmt1, today } from './data.js?v=202612181101';
-import { MATRIX as PRIMARY_MX, DISPOSITIONS as MDISP, layouts } from './missions-data.js?v=202612181101';
-import { swipe } from './ui.js?v=202612181101';
+import { db } from './db.js?v=202612181130';
+import { t, getLang } from './i18n.js?v=202612181130';
+import { state, can, myPlayer, esc, $, $$, opts, players, playerById, pname, fmtDate, act, modal, confirmBox, empty, pageHead, toast, resultBadge, loadData, setting, evRange } from './core.js?v=202612181130';
+import { roundGames, liveScore } from './pages-missions.js?v=202612181130';
+import { FACTIONS, MATRIX_COLS, DISPOSITIONS, gp, resultOf, scoreStr, records, avg, fmt1, today } from './data.js?v=202612181130';
+import { MATRIX as PRIMARY_MX, DISPOSITIONS as MDISP, layouts } from './missions-data.js?v=202612181130';
+import { swipe } from './ui.js?v=202612181130';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const D = () => state.data;
@@ -23,6 +23,7 @@ let step = 'summary';    // summary | lineup | matrix | opps | rounds
 let slide = '';          // tab change by swipe: 'l' | 'r'
 let allCols = false;     // matrix: show all factions
 let oppOpen = null;      // opponent team shown open
+let pairMode = false;    // live pairing board (rounds)
 const pending = new Map(); // debounced saves: key -> timer
 
 const heat = v => v == null || v === '' ? 'h0' : v <= 6 ? 'h1' : v < 9 ? 'h2' : v <= 11 ? 'h3' : v < 14 ? 'h4' : 'h5';
@@ -126,7 +127,8 @@ function patchEvent(patch) { const e = tev(); Object.assign(e, patch); queue('ev
 function patchRound(r, patch) { Object.assign(r, patch); queue('r' + r.id, 'tevent_rounds', r.id, Object.assign({ updated_at: new Date().toISOString() }, patch)); }
 const fullLineup = e => [...Array(e.size)].map((_, i) => Object.assign({ player_id: null, faction: '', disposition: '' }, (e.lineup || [])[i] || {}));
 
-// ---------- live updates from teammates
+// ---------- live updates from teammates (a refresh waits only while someone types in a field)
+const typing = () => { const a = document.activeElement; return !!a && $('#view')?.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
 let subscribed = false, dirtyRemote = false;
 function subscribeOnce() {
   if (subscribed) return; subscribed = true;
@@ -136,10 +138,10 @@ function subscribeOnce() {
       if (pending.size) return; // our own save is still running
       await loadData(['tevents', 'tevent_rounds']);
       const view = $('#view');
-      if (location.hash.startsWith('#/teams') && view && !view.contains(document.activeElement) && !$('#modal.on')) state.render(); else dirtyRemote = true;
+      if (location.hash.startsWith('#/teams') && view && !typing() && !$('#modal.on')) state.render(); else dirtyRemote = true;
     }, 400);
   });
-  document.addEventListener('focusout', () => setTimeout(() => { if (dirtyRemote && location.hash.startsWith('#/teams') && !$('#view').contains(document.activeElement) && !$('#modal.on')) { dirtyRemote = false; state.render(); } }, 300));
+  document.addEventListener('focusout', () => setTimeout(() => { if (dirtyRemote && location.hash.startsWith('#/teams') && !typing() && !$('#modal.on')) { dirtyRemote = false; state.render(); } }, 300));
 }
 
 // ---------------------------------------------------------------- page
@@ -249,6 +251,8 @@ function detail(el) {
   if (step === 'lineup') body = lineupView(e, lineup, errs, bad);
   if (step === 'matrix') body = matrixView(e, lineup);
   if (step === 'opps') body = oppsView(e, lineup);
+  if (step === 'rounds' && pairMode && rd) { el.innerHTML = pairBoard(e, lineup, rd); slide = ''; bind(el, e, lineup, rd, ro); if (ro) $$('[data-pm],[data-pmundo],[data-paapply]', el).forEach(b => { b.disabled = true; }); return; }
+  pairMode = false;
   if (step === 'rounds') body = `<div class="round-tabs" role="tablist">${rs.map(r => `<button role="tab" type="button" data-round="${r.round_no}" aria-selected="${r.round_no === roundSel}">${esc(t('round'))} ${r.round_no}${r.opp_name ? ` · ${esc(r.opp_name)}` : ''}${r.logged ? ' ✓' : ''}</button>`).join('')}
       <button type="button" class="add-round" data-addround>${esc(t('add_round_te'))}</button></div>${rd ? roundView(e, lineup, rd) : ''}
     ${rd && can('captain') ? `<div class="form-actions"><button type="button" class="btn ghost sm danger-text" data-rddel="${rd.id}">${esc(t('rd_delete', { n: rd.round_no }))}</button></div>` : ''}`;
@@ -266,7 +270,7 @@ function detail(el) {
   if (!can('captain')) $$('[data-slot] select, [data-bench] select', el).forEach(x => { x.disabled = true; });
   if (ro) {
     $$('input, select, textarea', el).forEach(x => { if (x.dataset.allcols === undefined) x.disabled = true; });
-    $$('[data-mkgames],[data-oppadd],[data-oppdel],[data-mxfill],[data-mxreset],[data-apply],[data-usepair],[data-tolog],[data-addround],[data-oppround],[data-paapply],[data-pareset],[data-benchadd],[data-benchdel],[data-lpick]', el).forEach(b => b.remove());
+    $$('[data-mkgames],[data-oppadd],[data-oppdel],[data-mxfill],[data-mxreset],[data-apply],[data-usepair],[data-tolog],[data-addround],[data-oppround],[data-paapply],[data-pareset],[data-benchadd],[data-benchdel],[data-lpick],[data-bcpimp]', el).forEach(b => b.remove());
   }
   // phones: swipe left / right between the sections
   const bd = $('[data-tebody]', el);
@@ -398,18 +402,19 @@ function oppsView(e, lineup) {
         <select data-k="disposition" aria-label="${esc(t('opp_disp'))} ${j + 1}">${opts(DISPOSITIONS, p.disposition, t('opp_disp'))}</select>
         <input data-k="name" value="${esc(p.name || '')}" maxlength="40" placeholder="${esc(t('opp_name'))}">
         <input data-k="note" class="wide" value="${esc(p.note || '')}" maxlength="200" placeholder="${esc(t('opp_player_note'))}">
-        <button type="button" class="btn ghost sm${p.list ? ' has' : ''}" data-oplist="${j}" title="${esc(L('Armeeliste', 'Army list'))}">📋${p.list ? ' ✓' : ''}</button></div>`).join('')}</div>
+        <span class="opp-lb"><button type="button" class="btn ghost sm${p.list ? ' has' : ''}" data-oplist="${j}" title="${esc(L('Armeeliste', 'Army list'))}">📋${p.list ? ' ✓' : ''}</button>${p.bcpList ? `<a class="btn ghost sm" href="${bcpListUrl(p.bcpList)}" target="_blank" rel="noopener" title="${esc(L('Liste auf BCP', 'List on BCP'))}">BCP ↗</a>` : ''}</span></div>`).join('')}</div>
       ${ours.length && factions.length ? `<h3 class="sub">${esc(t('mt_title'))}</h3><div class="scroll matrix-wrap"><table class="matrix ratings"><thead><tr><th class="corner"></th>${ours.map(l => `<th>${esc(l.player_id ? pname(l.player_id) : '')}<br><small class="mute">${esc(short(l.faction))}</small></th>`).join('')}<th>Ø</th></tr></thead><tbody>
         ${factions.map(p => { const vals = ours.map(l => pv(l, p)); const ok = vals.filter(v => v != null); return `<tr><th>${esc(short(p.faction))}${p.disposition ? `<br><small class="mute">${esc(p.disposition)}</small>` : ''}</th>${vals.map(v => `<td class="rt ${rtClass(v)}">${v ?? '·'}</td>`).join('')}<td class="num">${ok.length ? fmt1(avg(ok)) : ''}</td></tr>`; }).join('')}
         <tr class="sum"><th>Ø</th>${ours.map(l => { const ok = factions.map(p => pv(l, p)).filter(v => v != null); return `<td class="num">${ok.length ? fmt1(avg(ok)) : ''}</td>`; }).join('')}<td></td></tr></tbody></table></div>` : ''}
       <label>${esc(t('opp_team_note'))}<textarea class="notes" data-onote rows="3" maxlength="2000">${esc(o.note || '')}</textarea></label>
       <div class="form-actions"><button type="button" class="btn primary sm" data-oppround="${o.id}"${factions.length ? '' : ' disabled'}>${esc(t('opp_to_round'))}</button>${can('captain') ? `<button type="button" class="btn ghost sm" data-oppdel="${o.id}">${esc(t('delete'))}</button>` : ''}</div></details>`; }).join('')}
-    <button type="button" class="btn ghost" data-oppadd>+ ${esc(t('opp_add'))}</button>`;
+    <div class="row-actions"><button type="button" class="btn ghost" data-oppadd>+ ${esc(t('opp_add'))}</button><button type="button" class="btn ghost" data-bcpimp>⇣ ${esc(L('Teams aus BCP importieren', 'Import teams from BCP'))}</button></div>`;
 }
 async function oppList(e, oid, j, ro) {
   const o = (e.opponents || []).find(x => x.id === oid); if (!o) return; const p = o.players[j] || {};
   if (ro) return showOppList(p, j);
   const v = await modal(L(`Armeeliste ${LET(j)}${p.name ? ' · ' + p.name : ''}`, `Army list ${LET(j)}${p.name ? ' · ' + p.name : ''}`), `<p class="mute small">${esc(L('Text-Export der Liste einfügen. Fraktion, Disposition und Punkte werden erkannt und leere Felder ausgefüllt.', 'Paste the text export of the list. Faction, disposition and points are detected and empty fields filled in.'))}</p>
+    ${p.bcpList ? `<p><a class="btn ghost sm" href="${bcpListUrl(p.bcpList)}" target="_blank" rel="noopener">${esc(L('Liste auf BCP öffnen ↗', 'Open list on BCP ↗'))}</a> <small class="mute">${esc(L('dort kopieren und hier einfügen', 'copy it there and paste it here'))}</small></p>` : ''}
     <textarea name="list" rows="14" maxlength="12000" class="te-paste" placeholder="${esc(L('Liste hier einfügen …', 'Paste the list here …'))}">${esc(p.list || '')}</textarea>`, { submit: t('save'), wide: true });
   if (!v) return;
   const txt = v.list.trim(); const d = detectList(txt);
@@ -496,6 +501,129 @@ function paChange(rd, key, value, size) {
   steps[+k] = s; patchRound(rd, { draft: { steps } });
 }
 
+// ---------- BCP: teams, players, factions and list links of a team event (the list texts need a BCP login, so they are linked)
+const bcpListUrl = id => 'https://www.bestcoastpairings.com/list/' + encodeURIComponent(id);
+const bcpFac = p => { if (p.sub && CHAPTERS.includes(p.sub)) return p.sub; const f = FACTIONS.find(x => nrm(x) === nrm(p.faction)); if (f) return f; return FACTIONS.find(x => p.sub && nrm(x) === nrm(p.sub)) || ''; };
+async function bcpImport(e) {
+  const ev = evOf(e); const url0 = e.bcp_url || (ev && ev.bcp_url) || '';
+  const v = await modal(L('Teams aus BCP importieren', 'Import teams from BCP'), `<p class="mute small">${esc(L('Link zum Event auf Best Coast Pairings. Übernommen werden alle Teams mit Spielern, Fraktionen und dem Link zu jeder Liste. Erneut importieren aktualisiert die Teams – Notizen, Dispositionen und eingefügte Listen bleiben.', 'Link to the event on Best Coast Pairings. All teams are taken over with players, factions and the link to each list. Importing again updates the teams – notes, dispositions and pasted lists stay.'))}</p>
+    <label>BCP-Link<input name="url" type="url" required inputmode="url" placeholder="https://www.bestcoastpairings.com/event/…" value="${esc(url0)}"></label>`, { submit: L('Laden', 'Load') });
+  if (!v) return;
+  const url = v.url.trim(); if (!/^https:\/\/([a-z0-9-]+\.)*bestcoastpairings\.com\//i.test(url)) return toast(L('Bitte einen Link zu bestcoastpairings.com angeben.', 'Please enter a link to bestcoastpairings.com.'), true);
+  toast(L('Lade Teams von BCP …', 'Loading teams from BCP …'));
+  let r; try { r = await db.fn('bcp-import', { url, teams: true }); } catch (err) { return toast(L('BCP konnte nicht geladen werden: ', 'Could not load BCP: ') + err.message, true); }
+  if (!r || r.error || !(r.teams || []).length) return toast(r && r.error === 'not_found' ? L('Event auf BCP nicht gefunden.', 'Event not found on BCP.') : L('Keine Teams gefunden – sind Teams auf BCP schon eingetragen?', 'No teams found – are teams entered on BCP yet?'), true);
+  const ours = new Set(players(true).map(p => nrm(p.name)));
+  const isOurs = tm => /monolith/i.test(tm.name) || tm.players.filter(p => ours.has(nrm(p.name))).length >= 2;
+  const have = new Set((e.opponents || []).map(o => o.bcp || nrm(o.name)));
+  const c = await modal(L(`${r.teams.length} Teams auf BCP`, `${r.teams.length} teams on BCP`), `<p class="mute small">${esc(r.event && r.event.name || '')}</p><div class="bcp-teams">${r.teams.map((tm, i) => `<label class="check bcp-team"><input type="checkbox" name="t${i}" ${isOurs(tm) ? '' : 'checked'}><span><b>${esc(tm.name || '?')}</b>${isOurs(tm) ? ` <span class="tag team">${esc(L('wir', 'us'))}</span>` : have.has(tm.id) || have.has(nrm(tm.name)) ? ` <span class="tag">${esc(L('aktualisieren', 'update'))}</span>` : ''}<small class="mute">${tm.players.map(p => esc(short(bcpFac(p)) || p.faction || '?')).join(' · ')}</small></span></label>`).join('')}</div>`, { submit: L('Importieren', 'Import'), wide: true });
+  if (!c) return;
+  const list = JSON.parse(JSON.stringify(e.opponents || [])); let added = 0, upd = 0;
+  r.teams.forEach((tm, i) => { if (!c['t' + i]) return;
+    let o = list.find(x => (tm.id && x.bcp === tm.id) || nrm(x.name) === nrm(tm.name));
+    if (!o) { o = newOpp(e.size); list.push(o); added++; } else upd++;
+    o.name = tm.name; o.bcp = tm.id || o.bcp || null;
+    while (o.players.length < e.size) o.players.push({ faction: '', disposition: '', name: '', note: '' });
+    tm.players.slice(0, e.size).forEach((bp, j) => { const q = o.players[j]; q.name = bp.name || q.name; const f = bcpFac(bp); if (f) q.faction = f; if (bp.listId) q.bcpList = bp.listId; });
+  });
+  patchEvent({ bcp_url: url }); patchOpps(e, list); oppOpen = null; state.render();
+  toast(L(`${added} Teams neu, ${upd} aktualisiert`, `${added} teams added, ${upd} updated`));
+}
+
+// ---------- live pairing board: tap our defender, their defender, the attackers – the better pick shows right away
+function curStep(size, rd) {
+  const steps = JSON.parse(JSON.stringify(((rd.draft || {}).steps) || [])).map(x => Object.assign({ ua: [], ta: [] }, x));
+  let run = draftRun(size, steps); let last = run.out[run.out.length - 1];
+  if ((!last || last.complete) && !run.done) { steps.push({ ua: [], ta: [] }); run = draftRun(size, steps); last = run.out[run.out.length - 1]; }
+  return { steps, run, k: run.done ? -1 : run.out.length - 1, st: run.done ? null : last };
+}
+// expected team total if our defender plays their attacker j (their defender takes our weaker attacker, rest paired at best)
+function projChoice(size, steps, k, s, j, val) {
+  const run = draftRun(size, steps.slice(0, k)); let ours = run.ours.slice(), theirs = run.theirs.slice();
+  let sum = run.games.reduce((a, g) => a + val(g.o, g.t), 0) + val(s.ud, j);
+  ours = ours.filter(x => x !== s.ud); theirs = theirs.filter(x => x !== j);
+  if (s.td != null && s.ua.length === 2) { const tc = s.tc ?? s.ua.slice().sort((a, b) => val(a, s.td) - val(b, s.td))[0]; sum += val(tc, s.td); ours = ours.filter(x => x !== tc); theirs = theirs.filter(x => x !== s.td); }
+  if (ours.length === theirs.length) sum += bestAssign(ours, theirs, val).total;
+  return sum;
+}
+function pmVal(e, lineup, rd) {
+  const opp = [...Array(e.size)].map((_, i) => Object.assign({ faction: '', disposition: '', name: '' }, (rd.opp || [])[i] || {})); const pred = rd.predictions || {};
+  return { opp, val: (o, j) => { const v = pred[`${o}-${j}`]; if (v != null) return +v; const sg = predictFor(e, lineup[o], opp[j].faction); return sg ? sg.v : 10; } };
+}
+function pairBoard(e, lineup, rd) {
+  const size = e.size; const { opp, val } = pmVal(e, lineup, rd); const { steps, run, k, st } = curStep(size, rd);
+  const on = n => esc(slotName(lineup[n], n)), tn = j => esc(oppName(opp[j], j)); const vv = v => fmtN(v);
+  const s = st ? st.s : null;
+  const phase = !st ? 'done' : (s.ud == null || s.td == null) ? 'D' : (s.ua.length < 2 || s.ta.length < 2) ? 'A' : 'C';
+  const dScore = d => second(st.theirs.map(j => val(d, j)), 1);
+  const instr = { D: L('Defender legen: tippe unseren Defender (links) und ihren Defender (rechts).', 'Put down defenders: tap our defender (left) and their defender (right).'),
+    A: L('Attacker: tippe unsere zwei Attacker gegen ihren Defender und die zwei Attacker, die sie uns geben.', 'Attackers: tap our two attackers against their defender and the two attackers they give us.'),
+    C: L('Wahl: tippe rechts, welchen Attacker unser Defender nimmt, und links, welchen unserer Attacker sie nehmen.', 'Choice: tap on the right which attacker our defender takes, and on the left which of our attackers they take.'),
+    done: L('Alle Paarungen stehen.', 'All pairings are set.') }[phase];
+  const ourRole = x => !s ? '' : x === s.ud ? 'D' : s.ua.includes(x) ? (s.tc === x ? '✓' : 'A') : '';
+  const theirRole = j => !s ? '' : j === s.td ? 'D' : s.ta.includes(j) ? (s.uc === j ? '✓' : 'A') : '';
+  const card = (side, x) => { const ours = side === 'o'; const l = ours ? lineup[x] : opp[x]; const role = ours ? ourRole(x) : theirRole(x);
+    let v = null, vl = '';
+    if (phase === 'D' && ours) { v = dScore(x); vl = L('min', 'min'); }
+    else if (ours && s && s.td != null) { v = val(x, s.td); vl = L('vs D', 'vs D'); }
+    else if (!ours && s && s.ud != null) { v = val(s.ud, x); vl = L('für D', 'for D'); }
+    const pick = (phase === 'C' && ((ours && s.ua.includes(x)) || (!ours && s.ta.includes(x)))) || (phase === 'A' && x !== (ours ? s.ud : s.td)) || phase === 'D';
+    return `<button type="button" class="pm-card${role ? ' r-' + (role === '✓' ? 'ok' : role) : ''}${pick || role ? '' : ' dim'}" data-pm="${side}|${x}">${role ? `<span class="pm-badge">${role}</span>` : ''}<b>${ours ? on(x) : esc(LET(x) + (l.name ? ' · ' + l.name : ''))}</b><small>${esc(l.faction || '–')}${l.disposition ? ' · ' + esc(l.disposition) : ''}</small>${v != null ? `<span class="pm-v ${heat(v)}"><small>${esc(vl)}</small> ${vv(v)}</span>` : ''}</button>`; };
+  // recommendation
+  let reco = '';
+  if (phase === 'D') { const rank = st.ours.slice().sort((a, b) => dScore(b) - dScore(a)); const likely = st.theirs.slice().sort((a, b) => second(st.ours.map(o => val(o, a)), -1) - second(st.ours.map(o => val(o, b)), -1))[0];
+    reco = `<div class="pm-reco"><b>💡 ${esc(L('Bester Defender', 'Best defender'))}: ${on(rank[0])}</b> <span class="mute">(${esc(L('mindestens', 'at least'))} ≈${vv(dScore(rank[0]))})</span>
+      <ol class="pm-rank">${rank.slice(0, 3).map(o => `<li>${on(o)} <span class="num ${heat(dScore(o))}">≈${vv(dScore(o))}</span></li>`).join('')}</ol>
+      ${likely != null ? `<p class="small mute">${esc(L('Ihr Defender wahrscheinlich', 'Their likely defender'))}: ${tn(likely)}</p>` : ''}</div>`; }
+  if (phase === 'A' || phase === 'C') {
+    const restOurs = st.ours.filter(x => x !== s.ud); const tipA = restOurs.slice().sort((a, b) => val(b, s.td) - val(a, s.td)).slice(0, 2);
+    const cand = s.ta.length ? s.ta : []; const proj = cand.map(j => ({ j, g: val(s.ud, j), tot: projChoice(size, steps, k, s, j, val) })).sort((a, b) => b.tot - a.tot || b.g - a.g);
+    const likelyTc = s.ua.length === 2 ? s.ua.slice().sort((a, b) => val(a, s.td) - val(b, s.td))[0] : null;
+    reco = `<div class="pm-reco">${s.ua.length < 2 ? `<p><b>💡 ${esc(L('Unsere Attacker gegen', 'Our attackers against'))} ${tn(s.td)}:</b> ${tipA.map(o => `${on(o)} <span class="num ${heat(val(o, s.td))}">≈${vv(val(o, s.td))}</span>`).join(' + ')}</p>` : ''}
+      ${proj.length ? `<div class="pm-cmp"><p class="pm-cmp-h">${esc(L('Welchen Attacker nimmt', 'Which attacker does'))} ${on(s.ud)}${esc(L('?', ' take?'))}</p>${proj.map((x, i) => `<div class="pm-opt${i === 0 && proj.length > 1 ? ' best' : ''}${s.uc === x.j ? ' chosen' : ''}"><span>${i === 0 && proj.length > 1 ? '✓ ' : ''}${tn(x.j)}</span><span class="num ${heat(x.g)}">≈${vv(x.g)}</span><small class="mute">${esc(L('Team', 'team'))} ≈${vv(x.tot)}</small></div>`).join('')}
+        ${proj.length === 2 ? `<p class="small">${esc(L('Unterschied', 'Difference'))}: <b>${vv(Math.abs(proj[0].tot - proj[1].tot))} GP</b> ${esc(L('fürs Team', 'for the team'))}</p>` : `<p class="small mute">${esc(L('Zweiten Attacker eintragen für den Vergleich.', 'Enter the second attacker to compare.'))}</p>`}</div>` : ''}
+      ${likelyTc != null && s.tc == null ? `<p class="small">${esc(L('Sie nehmen wahrscheinlich', 'They will probably take'))} ${on(likelyTc)} <span class="num ${heat(val(likelyTc, s.td))}">≈${vv(val(likelyTc, s.td))}</span></p>` : ''}</div>`; }
+  const fixed = run.games; const fixSum = fixed.reduce((a, g) => a + val(g.o, g.t), 0); const rest = run.done ? { total: 0 } : bestAssign(run.ours, run.theirs, val);
+  const kind = { D: 'Defender', A: 'Attacker', R: L('abgelehnt', 'refused'), L: L('letztes', 'last') };
+  return `<section class="pm">
+    <header class="pm-h"><div><span class="eyebrow">${esc(e.title)} · ${esc(t('round'))} ${rd.round_no}${rd.opp_name ? ' · vs ' + esc(rd.opp_name) : ''}</span>
+      <h1>${esc(L('Pairing', 'Pairing'))}${st ? ` · ${esc(L('Schritt', 'Step'))} ${k + 1}${st.final ? ' ' + esc(L('(letzter)', '(last)')) : ''}` : ''} <span class="live-dot">● ${esc(t('te_live'))}</span></h1></div>
+      <div class="pm-ha"><button type="button" class="btn ghost sm" data-pmundo${steps.some(x => x.ud != null || x.td != null) ? '' : ' disabled'}>↶ ${esc(L('Zurück', 'Undo'))}</button><button type="button" class="btn ghost sm" data-pmclose>✕ ${esc(L('Schließen', 'Close'))}</button></div></header>
+    <p class="pm-instr">${esc(instr)}</p>
+    ${st ? `<div class="pm-cols"><div class="pm-col"><h3>${esc(L('Wir', 'Us'))} <small class="mute">${st.ours.length}</small></h3>${st.ours.map(x => card('o', x)).join('')}</div><div class="pm-col"><h3>${esc(rd.opp_name || L('Gegner', 'Opponent'))} <small class="mute">${st.theirs.length}</small></h3>${st.theirs.map(x => card('t', x)).join('')}</div></div>${reco}` : ''}
+    ${fixed.length ? `<div class="pm-fixed"><h3>${esc(L('Feste Paarungen', 'Fixed pairings'))}</h3><ul>${fixed.map(g => `<li><span>${on(g.o)} <small class="mute">${esc(t('te_vs'))}</small> ${tn(g.t)} <small class="mute">${esc(kind[g.k])}</small></span><span class="num ${heat(val(g.o, g.t))}">≈${vv(val(g.o, g.t))}</span></li>`).join('')}</ul>
+      <p>${esc(L('Erwartet', 'Expected'))}: <b>≈ ${vv(fixSum + rest.total)} GP</b>${run.done ? '' : ` <small class="mute">(${esc(L('fest', 'fixed'))} ${vv(fixSum)} + ${esc(L('bester Rest', 'best rest'))} ${vv(rest.total)})</small>`}</p></div>` : ''}
+    ${run.done ? `<div class="form-actions"><button type="button" class="btn primary" data-paapply>${esc(L('Als Pairings übernehmen', 'Use as pairings'))}</button></div>` : ''}
+  </section>`;
+}
+function pmTap(e, rd, side, x) {
+  const size = e.size; const { steps, k, st } = curStep(size, rd); if (!st) return;
+  const s = steps[k]; const phase = (s.ud == null || s.td == null) ? 'D' : (s.ua.length < 2 || s.ta.length < 2) ? 'A' : 'C';
+  const tog = (a, v) => a.includes(v) ? a.filter(y => y !== v) : a.length < 2 ? [...a, v] : a;
+  if (side === 'o') {
+    if (x === s.ud) { s.ud = null; s.ua = []; s.tc = null; s.uc = null; }
+    else if (s.ud == null) { s.ud = x; s.ua = s.ua.filter(y => y !== x); }
+    else if (phase === 'C' && s.ua.includes(x)) s.tc = s.tc === x ? null : x;
+    else { s.ua = tog(s.ua, x); s.tc = null; }
+  } else {
+    if (x === s.td) { s.td = null; s.ta = []; s.uc = null; s.tc = null; }
+    else if (s.td == null) { s.td = x; s.ta = s.ta.filter(y => y !== x); }
+    else if (phase === 'C' && s.ta.includes(x)) s.uc = s.uc === x ? null : x;
+    else { s.ta = tog(s.ta, x); s.uc = null; }
+  }
+  const pre = draftRun(size, steps.slice(0, k)); // last step with 3 left: the two others are the attackers
+  if (pre.ours.length === 3) { if (s.ud != null && s.ua.length < 2) s.ua = pre.ours.filter(y => y !== s.ud); if (s.td != null && s.ta.length < 2) s.ta = pre.theirs.filter(y => y !== s.td); }
+  patchRound(rd, { draft: { steps: steps.slice(0, k + 1) } });
+}
+function pmUndo(rd) {
+  const steps = JSON.parse(JSON.stringify(((rd.draft || {}).steps) || [])).map(x => Object.assign({ ua: [], ta: [] }, x));
+  const empty0 = x => x.ud == null && x.td == null && !x.ua.length && !x.ta.length;
+  while (steps.length && empty0(steps[steps.length - 1])) steps.pop(); if (!steps.length) return;
+  const s = steps[steps.length - 1];
+  if (s.tc != null) s.tc = null; else if (s.uc != null) s.uc = null; else if (s.ta.length) s.ta = s.ta.slice(0, -1); else if (s.ua.length) s.ua = s.ua.slice(0, -1); else if (s.td != null) s.td = null; else s.ud = null;
+  patchRound(rd, { draft: { steps } });
+}
+
 function roundView(e, lineup, rd) {
   setTimeout(() => liveRound(e, lineup, rd), 0);
   const size = e.size;
@@ -515,7 +643,7 @@ function roundView(e, lineup, rd) {
     const delta = g && pv != null ? g[0] - pv : null;
     const x = tIdx != null ? opp[tIdx] : null; const pm = x ? primaryOf(l.disposition, x.disposition) : '';
     const op = tIdx != null ? oppPl(tIdx) : null; const mine = l.player_id && +l.player_id === +myPlayer();
-    const links = [l.list ? `<button type="button" class="te-mini" data-lview="${o}">📋 ${esc(L('Liste', 'List'))}</button>` : '', op && op.list ? `<button type="button" class="te-mini" data-oplview="${tIdx}">📋 ${esc(L('Gegner', 'Opponent'))}</button>` : '',
+    const links = [l.list ? `<button type="button" class="te-mini" data-lview="${o}">📋 ${esc(L('Liste', 'List'))}</button>` : '', op && op.list ? `<button type="button" class="te-mini" data-oplview="${tIdx}">📋 ${esc(L('Gegner', 'Opponent'))}</button>` : op && op.bcpList ? `<a class="te-mini" href="${bcpListUrl(op.bcpList)}" target="_blank" rel="noopener">BCP ↗</a>` : '',
       pm ? `<button type="button" class="te-mini" data-lay="${o}">🗺 ${esc(L('Layouts', 'Layouts'))}</button>` : '', mine && l.list && can('app:deploy') ? `<button type="button" class="te-mini" data-deploy="${o}">⤢ ${esc(L('Aufstellen', 'Deploy'))}</button>` : ''].filter(Boolean).join('');
     return `<tr data-o="${o}"><th>${esc(slotName(l, o))}<br><small class="mute">${esc(l.faction || '–')}</small></th>
       <td><select data-pair="${o}" aria-label="${esc(t('te_vs'))}">${opts(opp.map((y, j) => [j, `${LET(j)} · ${y.name ? y.name + ' · ' : ''}${y.faction || t('te_slot') + ' ' + (j + 1)}`]).filter(([j]) => j === tIdx || !used.has(j)), tIdx, t('unpaired'))}</select>
@@ -546,7 +674,7 @@ function roundView(e, lineup, rd) {
             ${sg ? `<small class="sg" title="${esc(sg.src === 'x' ? t('st_matrix') + ' ' + sg.r : sg.src === 'm' ? 'Master Matrix' : sg.src === 'p' ? t('player') : 'Team')}">≈${esc(fmtN(sg.v))}${sg.n ? ` (${sg.n})` : ''}</small>` : ''}</td>`; }).join('');
         return `<tr><th>${esc(slotName(l, o))}<br><small class="mute">${esc(short(l.faction) || '–')}</small></th>${cells}<td class="num ${heat(vals.length ? avg(vals) : null)}">${vals.length ? fmt1(avg(vals)) : ''}</td></tr>`; }).join('')}
       </tbody></table></div><p class="mute small">${esc(t('te_suggest_note2'))}</p></section>
-    ${ready ? pairAssist(e, lineup, opp, rd, val) : ''}
+    ${ready ? `<div class="pm-start"><button type="button" class="btn primary" data-pmopen>▶ ${esc(L('Pairing-Modus (live)', 'Pairing mode (live)'))}</button><small class="mute">${esc(L('Große Ansicht zum Tippen am Tisch – alle sehen jeden Schritt sofort.', 'Big tap view for the table – everyone sees every step right away.'))}</small></div>` + pairAssist(e, lineup, opp, rd, val) : ''}
     <section class="card"><h2>${esc(t('te_pairings'))}</h2>
       ${bp ? `<div class="pair-sug"><div><b>${esc(t('ps_title'))}</b> <span class="mute">≈ ${fmtN(bp.total)} GP</span><br><small>${bp.map.map((j, o) => `${esc(slotName(lineup[o], o))} → ${LET(j)} ${esc(short(opp[j].faction))}`).join(' · ')}</small></div>
         <button type="button" class="btn ghost sm" data-usepair="${bp.map.join(',')}">${esc(t('ps_use'))}</button></div>` : `<p class="mute small">${esc(t('ps_need'))}</p>`}
@@ -624,6 +752,8 @@ function bind(el, e, lineup, rd, ro) {
     if (b.dataset.oplview != null && rd) { const o = (e.opponents || []).find(x => x.id === rd.opp_team); return showOppList(o && o.players[+b.dataset.oplview], +b.dataset.oplview); }
     if (b.dataset.lay != null && rd) { const o = +b.dataset.lay; const p = (rd.pairings || []).find(x => x.o === o); if (p) showLayouts(lineup[o], (rd.opp || [])[+p.t] || {}); return; }
     if (b.dataset.oplist != null && ro) { const oc = b.closest('[data-opp]'); return oppList(e, oc.dataset.opp, +b.dataset.oplist, true); }
+    if (b.dataset.pmclose !== undefined) { pairMode = false; state.render(); scrollTo(0, 0); return; }
+    if (b.dataset.pmopen !== undefined) { pairMode = true; state.render(); scrollTo(0, 0); return; }
     if (b.dataset.deploy != null) { const l = lineup[+b.dataset.deploy]; if (l && l.list) { try { sessionStorage.setItem('monolith.deploy.lb', String(l.list.id)); } catch (_) {} location.hash = '#/deploy'; } return; }
     if (ro) return;
     if (b.dataset.tedel !== undefined && can('captain')) {
@@ -633,6 +763,9 @@ function bind(el, e, lineup, rd, ro) {
       if (!await confirmBox(t('rd_delete_q', { n: rd.round_no }))) return;
       roundSel = 1; return act(() => db.remove('tevent_rounds', { id: +b.dataset.rddel }), ['tevent_rounds']); }
     if (b.dataset.lpick != null) return pickList(e, +b.dataset.lpick);
+    if (b.dataset.pm && rd) { const [sd, x] = b.dataset.pm.split('|'); pmTap(e, rd, sd, +x); return state.render(); }
+    if (b.dataset.pmundo !== undefined && rd) { pmUndo(rd); return state.render(); }
+    if (b.dataset.bcpimp !== undefined) return bcpImport(e);
     if (b.dataset.benchadd !== undefined && can('captain')) { setBench(e, x => x.push({ player_id: null, faction: '' })); return state.render(); }
     if (b.dataset.benchdel != null && can('captain')) { setBench(e, x => x.splice(+b.dataset.benchdel, 1)); return state.render(); }
     if (b.dataset.oplist != null) { const oc = b.closest('[data-opp]'); return oppList(e, oc.dataset.opp, +b.dataset.oplist, false); }
@@ -647,7 +780,7 @@ function bind(el, e, lineup, rd, ro) {
       patchRound(rd, { pairings: pairs }); autoGames(e, rd); return state.render(); }
     if (b.dataset.paapply !== undefined && rd) { const run = draftRun(e.size, ((rd.draft || {}).steps) || []); if (!run.done) return; const old = rd.pairings || [];
       const pairs = run.games.map(g => { const p = old.find(x => x.o === g.o && +x.t === g.t) || {}; return { o: g.o, t: g.t, us: p.us ?? '', them: p.them ?? '' }; }).sort((a, b) => a.o - b.o);
-      patchRound(rd, { pairings: pairs }); autoGames(e, rd); toast(L('Pairings übernommen', 'Pairings applied')); return state.render(); }
+      patchRound(rd, { pairings: pairs }); autoGames(e, rd); toast(L('Pairings übernommen', 'Pairings applied')); pairMode = false; return state.render(); }
     if (b.dataset.pareset !== undefined && rd) { if (!await confirmBox(L('Den Pairing-Prozess dieser Runde neu beginnen?', 'Start the pairing process of this round over?'), { title: L('Neu starten', 'Start over'), submit: L('Neu starten', 'Start over') })) return; patchRound(rd, { draft: {} }); return state.render(); }
     if (b.dataset.mkgames !== undefined && rd) { roundGames(e, rd); return; }
     if (b.dataset.settings !== undefined) return editEvent(e);
