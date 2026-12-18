@@ -1,27 +1,27 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612181130';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612181130';
-import { t, setLang, getLang } from './i18n.js?v=202612181130';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612181130';
-import * as T from './pages-team.js?v=202612181130';
-import * as A from './pages-analysis.js?v=202612181130';
-import * as P from './pages-public.js?v=202612181130';
-import * as TE from './pages-teams.js?v=202612181130';
-import { FACTIONS } from './data.js?v=202612181130';
-import * as SITE from './pages-site.js?v=202612181130';
-import * as H from './pages-history.js?v=202612181130';
-import * as LG from './pages-legal.js?v=202612181130';
-import * as AP from './pages-apps.js?v=202612181130';
-import * as MS from './pages-missions.js?v=202612181130';
-import * as LB from './pages-listbuilder.js?v=202612181130';
-import * as MU from './pages-matchup.js?v=202612181130';
-import * as OR from './pages-orders.js?v=202612181130';
-import * as AG from './pages-agenda.js?v=202612181130';
-import * as N from './pages-news.js?v=202612181130';
-import * as AA from './pages-appsadmin.js?v=202612181130';
-import * as NT from './notify.js?v=202612181130';
-import * as BL from './pages-bcplive.js?v=202612181130';
-import * as DP from './pages-deploy.js?v=202612181130';
+import { CONFIG } from './config.js?v=202612181602';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612181602';
+import { t, setLang, getLang } from './i18n.js?v=202612181602';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612181602';
+import * as T from './pages-team.js?v=202612181602';
+import * as A from './pages-analysis.js?v=202612181602';
+import * as P from './pages-public.js?v=202612181602';
+import * as TE from './pages-teams.js?v=202612181602';
+import { FACTIONS } from './data.js?v=202612181602';
+import * as SITE from './pages-site.js?v=202612181602';
+import * as H from './pages-history.js?v=202612181602';
+import * as LG from './pages-legal.js?v=202612181602';
+import * as AP from './pages-apps.js?v=202612181602';
+import * as MS from './pages-missions.js?v=202612181602';
+import * as LB from './pages-listbuilder.js?v=202612181602';
+import * as MU from './pages-matchup.js?v=202612181602';
+import * as OR from './pages-orders.js?v=202612181602';
+import * as AG from './pages-agenda.js?v=202612181602';
+import * as N from './pages-news.js?v=202612181602';
+import * as AA from './pages-appsadmin.js?v=202612181602';
+import * as NT from './notify.js?v=202612181602';
+import * as BL from './pages-bcplive.js?v=202612181602';
+import * as DP from './pages-deploy.js?v=202612181602';
 
 // Public pages (top navigation)
 // public menu: five entries; News holds the gallery, Turniere holds upcoming and past (each with tabs on the page)
@@ -112,11 +112,11 @@ function header() {
     <div class="foot-bottom"><span>© ${new Date().getFullYear()} Monolith 40k · Wien</span><span>${esc(t('footer_note'))}</span></div>`;
 }
 async function plusMenu() {
-  const items = [['res', '＋', t('plus_res_t'), t('plus_res')], can('tracker') && ['game', '🎯', t('plus_game_t'), t('plus_game')], can('captain') && ['event', '📅', t('plus_event_t'), t('plus_event')]].filter(Boolean);
+  const items = [['res', '＋', t('plus_res_t'), t('plus_res')], can('tracker') && ['game', '🎯', t('plus_game_t'), t('plus_game')], can('app:listbuilder') && ['list', '📜', getLang() === 'de' ? 'Neue Armeeliste' : 'New army list', getLang() === 'de' ? 'Im List Builder anlegen' : 'Create it in the list builder'], can('captain') && ['event', '📅', t('plus_event_t'), t('plus_event')]].filter(Boolean);
   if (items.length === 1) return T.quickResult();
   const v = await modal(t('plus_title'), `<input type="hidden" name="pk" value=""><div class="plus-pick">${items.map(([k, ic, l, sub]) => `<button type="button" class="plus-it" data-pk="${k}"><span aria-hidden="true">${ic}</span><span><b>${esc(l)}</b><small>${esc(sub)}</small></span></button>`).join('')}</div>`,
     { submit: t('cancel'), single: true, onOpen: f => f.querySelectorAll('[data-pk]').forEach(b => b.addEventListener('click', () => { f.querySelector('[name=pk]').value = b.dataset.pk; f.requestSubmit(); })) });
-  if (!v) return; if (v.pk === 'res') T.quickResult(); else if (v.pk === 'game') MS.startNew(); else if (v.pk === 'event') T.newEvent();
+  if (!v) return; if (v.pk === 'res') T.quickResult(); else if (v.pk === 'game') MS.startNew(); else if (v.pk === 'event') T.newEvent(); else if (v.pk === 'list') { try { sessionStorage.setItem('monolith.lb.new', '1'); } catch (_) {} location.hash = '#/listbuilder'; }
 }
 // Phones: a fixed bar at the bottom with the most used places, the result button in the middle and "Mehr" for the rest
 function bottomBar() {
@@ -141,7 +141,7 @@ function subnav() {
   el.hidden = false;
   const order = HUBS;
   const items = order.map(h => ({ h, vis: visibleRoutes(h) })).filter(x => x.vis.length).map(({ h, vis }) => ({ it: [vis[0], h.label], cur: h.routes.includes(r.split('/')[0]), first: false, hub: h }));
-  el.innerHTML = `<div class="sub-in"><nav class="subnav scroll" aria-label="${esc(t('portal'))}">${items.map(({ it: [k, l], first, cur, hub }) => `${first ? '<span class="sep" aria-hidden="true"></span>' : ''}<a href="#/${k}"${cur ? ' aria-current="page"' : ''}>${esc(t(l))}${hub.key === 'admin' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}</nav>
+  el.innerHTML = `<div class="sub-in"><nav class="subnav scroll" aria-label="${esc(t('portal'))}">${items.map(({ it: [k, l], first, cur, hub }) => `${first ? '<span class="sep" aria-hidden="true"></span>' : ''}<a href="#/${k}"${cur ? ' aria-current="page"' : ''}>${esc(t(l))}${hub.key === 'admin' && pendingList().length ? ` <span class="badge">${pendingList().length}</span>` : ''}</a>`).join('')}${can('app:listbuilder') ? `<a href="#/listbuilder" class="sub-tool"${r.startsWith('listbuilder') ? ' aria-current="page"' : ''}>📜 ${getLang() === 'de' ? 'Listen' : 'Lists'}</a>` : ''}</nav>
     <div class="who"><span>${esc(state.me?.display_name || '')}</span><span class="tag role-${esc(role())}">${esc(t('r_' + role()))}</span>${state.me?.content ? '<span class="tag">Content</span>' : ''}${DEMO ? '' : `<button class="link" data-out>${esc(t('sign_out'))}</button>`}</div></div>
     ${DEMO ? `<div class="demo"><b>${esc(t('demo'))}</b> · ${esc(t('demo_as'))} <select id="demoRole" aria-label="${esc(t('demo_as'))}">${opts(['guest', 'team', 'captain', 'admin'].map(x => [x, t('r_' + x)]), demoRole())}</select><button class="link" data-reset>${esc(t('demo_reset'))}</button></div>` : ''}`;
   const cur = $('[aria-current]', el); if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'center' });

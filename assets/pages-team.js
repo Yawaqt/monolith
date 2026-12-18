@@ -1,15 +1,15 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { liveTrackers } from './pages-bcplive.js?v=202612181130';
-import { CONFIG } from './config.js?v=202612181130';
-import { db, DEMO } from './db.js?v=202612181130';
-import { t } from './i18n.js?v=202612181130';
-import { notesFor } from './notify.js?v=202612181130';
-import { orderCard } from './pages-orders.js?v=202612181130';
-import { liveScore } from './pages-missions.js?v=202612181130';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612181130';
-import { resetHistory } from './pages-history.js?v=202612181130';
-import { showGameDetail } from './pages-missions.js?v=202612181130';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612181130';
+import { liveTrackers } from './pages-bcplive.js?v=202612181602';
+import { CONFIG } from './config.js?v=202612181602';
+import { db, DEMO } from './db.js?v=202612181602';
+import { t, getLang } from './i18n.js?v=202612181602';
+import { notesFor } from './notify.js?v=202612181602';
+import { orderCard } from './pages-orders.js?v=202612181602';
+import { liveScore } from './pages-missions.js?v=202612181602';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612181602';
+import { resetHistory } from './pages-history.js?v=202612181602';
+import { showGameDetail } from './pages-missions.js?v=202612181602';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612181602';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -46,7 +46,7 @@ export function home(el) {
   const trains = upcomingEvents().filter(isTrain).slice(0, 3), tours = upcomingEvents().filter(e => !isTrain(e)).slice(0, 3);
   const recent = (D().matches || []).slice().sort((a, b) => b.played_on.localeCompare(a.played_on) || b.id - a.id).slice(0, 6);
   el.innerHTML = pageHead(`${t('hello')} ${name}`, '', `<a class="btn primary" href="#/matches">${esc(t('open_games'))}</a>`) +
-    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') + `<div data-livebcp></div><div id="home-mine"></div><div id="home-orders"></div>` + upNext(pid, trains) +
+    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') + toolsBar() + `<div data-livebcp></div><div id="home-mine"></div><div id="home-lists"></div><div id="home-orders"></div>` + upNext(pid, trains) +
     `<div class="tiles">
       ${pid ? tile(t('my_tour'), `${mineT.w}-${mineT.d}-${mineT.l}`, mineT.n ? `${pct(mineT.rate)} ${t('winrate')} · ${t('n_games', { n: mineT.n })}` : t('no_games_yet'), 'main') : ''}
       ${pid ? tile(t('my_practice'), `${mineP.w}-${mineP.d}-${mineP.l}`, mineP.n ? `${pct(mineP.rate)} · ${t('avg_gp')} ${fmt1(mineP.avgGp)}` : t('no_games_yet'), 'minor') : ''}
@@ -62,10 +62,37 @@ export function home(el) {
         return `<li><span><b>${esc(pname(m.player_id))}</b> <span class="mute">${esc(m.army)} ${esc(t('vs'))} ${esc(m.opp_faction)}</span><br><small class="mute">${esc(fmtDate(m.played_on))}${m.tournament ? ' · ' + esc(m.tournament) : ''}</small></span><span class="nowrap">${resultHtml(m)}</span></li>`; }).join('')}</ul>` : empty()}<a class="more" href="#/archive">${esc(t('nav_archive'))} →</a></section>
     </div>`;
   if (!(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)) el.insertAdjacentHTML('beforeend', `<section class="card pwa-card"><div><b>📱 ${esc(t('pwa_btn'))}</b><p class="mute small">${esc(t('pwa_why'))}</p></div><button type="button" class="btn ghost sm" data-install>${esc(t('pwa_btn'))}</button></section>`);
-  setTimeout(homeMine, 0); setTimeout(() => orderCard(document.getElementById('home-orders')), 0);
+  setTimeout(homeMine, 0); setTimeout(homeLists, 0); setTimeout(() => orderCard(document.getElementById('home-orders')), 0);
   el.onclick = async e => { const og = e.target.closest('[data-opengame]'); if (og) { sessionStorage.setItem('monolith.missions.open', og.dataset.opengame); location.hash = '#/missions'; return; }
     const s2 = e.target.closest('[data-sit],[data-seat-edit]'); if (s2) return seatClick(s2); const b = e.target.closest('[data-rsvp]'); if (b) setRsvp(+b.dataset.e, myPlayer(), b.dataset.rsvp); };
 }
+
+// quick access to the tools members use most (shown on the start page and "Spielen")
+const LL = (de, en) => getLang() === 'de' ? de : en;
+export function toolsBar() {
+  const it = [
+    can('app:listbuilder') && ['#/listbuilder', '📜', 'List Builder', LL('Armeelisten', 'Army lists')],
+    can('tracker') && ['#/missions', '🎯', t('app_missions'), LL('Spiel tracken', 'Track a game')],
+    can('app:mathhammer') && ['#/mathhammer', '🎲', 'MathHammer', LL('Schaden rechnen', 'Damage maths')],
+    can('app:matchup') && ['#/matchup', '⚔', 'Matchup', LL('Armee gegen Armee', 'Army vs army')],
+    can('app:deploy') && ['#/deploy', '🗺', t('app_deploy'), LL('Aufstellung planen', 'Plan deployment')],
+    ['#/teams', '👥', t('nav_teams'), LL('Pairings & Matrix', 'Pairings & matrix')],
+    appOk('collection') && ['apps/collection/', '📦', t('nav_collection'), LL('Sammlung', 'Collection')],
+  ].filter(Boolean);
+  return `<nav class="tools-bar" aria-label="${esc(LL('Werkzeuge', 'Tools'))}">${it.map(([h, i, l, sub]) => `<a href="${h}"><span class="tb-ico" aria-hidden="true">${i}</span><span><b>${esc(l)}</b><small>${esc(sub)}</small></span></a>`).join('')}<a href="#/apps" class="tb-all"><span class="tb-ico" aria-hidden="true">⋯</span><span><b>${esc(LL('Alle Apps', 'All apps'))}</b></span></a></nav>`;
+}
+const facLabel = k => { const n = String(k || '').toLowerCase().replace(/[^a-z]/g, ''); return FACTIONS.find(f => f.toLowerCase().replace(/[^a-z]/g, '') === n) || String(k || '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()); };
+// "Meine Armeelisten": the last lists, one tap to open, plus a new one
+export async function listsCard(box, n = 4) {
+  if (!box || !can('app:listbuilder')) return;
+  let lists = []; try { lists = await db.list('lb_lists', ['updated_at', 'desc']); } catch (_) { return; }
+  box.innerHTML = `<section class="card my-lists"><div class="block-head"><h2>${esc(LL('Meine Armeelisten', 'My army lists'))}</h2><div class="row-actions"><a class="btn primary sm" href="#/listbuilder" data-lbnew>+ ${esc(LL('Neue Liste', 'New list'))}</a>${lists.length ? `<a class="btn ghost sm" href="#/listbuilder">${esc(LL('Alle', 'All'))} (${lists.length})</a>` : ''}</div></div>
+    ${lists.length ? `<div class="ml-grid">${lists.slice(0, n).map(l => `<a class="ml-it" href="#/listbuilder/${l.id}"><b>${esc(l.name)}</b><small>${esc(facLabel(l.faction))}</small><span class="num">${esc(l.points)} ${esc(LL('Pkt', 'pts'))}</span></a>`).join('')}</div>`
+      : `<p class="mute small">${esc(LL('Noch keine Listen – leg deine erste im List Builder an. Listen kannst du für Teamturniere einreichen, im Tracker verwenden und als PDF speichern.', 'No lists yet – create your first in the list builder. You can submit lists for team events, use them in the tracker and save them as PDF.'))}</p>`}</section>`;
+}
+function homeLists() { listsCard(document.getElementById('home-lists')); }
+// "+ Neue Liste" anywhere: open the list builder with its new-list dialog
+document.addEventListener('click', e => { const a = e.target.closest('[data-lbnew]'); if (!a) return; try { sessionStorage.setItem('monolith.lb.new', '1'); } catch (_) {} });
 // personal: my open tracker games and what is new for me (notifications)
 async function homeMine() {
   liveTrackers(document.querySelector('[data-livebcp]'));
@@ -118,11 +145,14 @@ export function play(el) {
   const tile = (href, ico, title, sub, attr = '') => `<a class="play-tile" href="${href}"${attr}><span class="play-ico" aria-hidden="true">${ico}</span><span><b>${esc(title)}</b><small>${esc(sub)}</small></span></a>`;
   el.innerHTML = pageHead(t('nav_hub_play'), t('play_intro')) + `<div data-livebcp></div><div id="mg-invites"></div><div class="play-grid">
     ${can('tracker') ? tile('#/missions', '🎯', t('app_missions'), t('play_tracker')) : ''}
+    ${can('app:listbuilder') ? tile('#/listbuilder', '📜', 'List Builder', t('play_lists')) : ''}
     ${tile('#/matches', '＋', t('plus_res_t'), t('play_result'), ' data-playres')}
     ${tile('#/teams', '⚔', t('nav_teams'), t('play_teams'))}
     ${can('app:deploy') ? tile('#/deploy', '🗺', t('app_deploy'), t('play_deploy')) : ''}
-    ${can('team') ? tile('#/watch', '👁', t('lr_all'), t('play_live')) : ''}
-    ${can('app:listbuilder') ? tile('#/listbuilder', '📜', 'List Builder', t('play_lists')) : ''}</div>`;
+    ${can('app:matchup') ? tile('#/matchup', '⚔', 'Matchup', LL('Zwei Armeen gegeneinander testen', 'Test two armies against each other')) : ''}
+    ${can('app:mathhammer') ? tile('#/mathhammer', '🎲', 'MathHammer', LL('Schaden und Wahrscheinlichkeiten', 'Damage and odds')) : ''}
+    ${can('team') ? tile('#/watch', '👁', t('lr_all'), t('play_live')) : ''}</div><div id="play-lists"></div>`;
+  setTimeout(() => listsCard(document.getElementById('play-lists'), 6), 0);
   setTimeout(fillInvites, 0); liveTrackers(el.querySelector('[data-livebcp]'));
   el.onclick = e => { if (e.target.closest('[data-playres]')) { e.preventDefault(); quickResult(); } };
 }

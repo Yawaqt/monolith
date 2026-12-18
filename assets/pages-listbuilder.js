@@ -2,14 +2,14 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612181130';
-import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612181130';
-import { guessFaction } from './dp-import.js?v=202612181130';
-import { crumbs, appHead, abar } from './ui.js?v=202612181130';
-import { db, DEMO } from './db.js?v=202612181130';
-import { getLang } from './i18n.js?v=202612181130';
-import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612181130';
-import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612181130';
+import { loadList, listHtml } from './lb-view.js?v=202612181602';
+import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612181602';
+import { guessFaction } from './dp-import.js?v=202612181602';
+import { crumbs, appHead, abar } from './ui.js?v=202612181602';
+import { db, DEMO } from './db.js?v=202612181602';
+import { getLang } from './i18n.js?v=202612181602';
+import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612181602';
+import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612181602';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -55,6 +55,7 @@ export async function listbuilder(el, id) {
       <p class="small">${esc(L('Alles wird außerdem automatisch aktualisiert (Spieldaten Montag und Donnerstag, Missionen und Layouts Montag in der Früh).', 'Everything is also updated automatically (game data Monday and Thursday, missions and layouts Monday morning).'))}</p>
       <p class="mute small">${esc(L('Spieldaten:', 'Game data:'))} <a href="https://github.com/IRONBUILT-LLC/ironbuilt-data" target="_blank" rel="noopener">IRONBUILT community datasets</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> – ${esc(L('für den List Builder umformatiert; inoffiziell, von der Community gepflegt. Warhammer 40,000 © Games Workshop.', 'reformatted for the list builder; unofficial, community maintained. Warhammer 40,000 © Games Workshop.'))}</p></section></div>`;
   if (!can('admin')) el.querySelectorAll('[data-sync], .lb-src a.btn').forEach(x => x.remove()); // updating the game data stays with the admins
+  try { if (ready && sessionStorage.getItem('monolith.lb.new')) { sessionStorage.removeItem('monolith.lb.new'); setTimeout(() => el.querySelector('[data-new]')?.click(), 0); } } catch (_) {}
   el.onclick = async e => {
     const s = e.target.closest('[data-sync]');
     if (s) { if (DEMO) return toast(L('In der Demo nicht verfügbar.', 'Not available in the demo.'), true);
