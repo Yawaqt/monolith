@@ -1,26 +1,44 @@
-// Team events (5s / 8s): line-up with rule checks, prediction heatmap, pairings, results, live sharing.
-import { db } from './db.js?v=202612171057';
-import { t } from './i18n.js?v=202612171057';
-import { state, can, myPlayer, esc, $, $$, opts, players, playerById, pname, fmtDate, act, modal, confirmBox, empty, pageHead, toast, resultBadge, loadData, setting, evRange } from './core.js?v=202612171057';
-import { roundGames, liveScore } from './pages-missions.js?v=202612171057';
-import { FACTIONS, MATRIX_COLS, DISPOSITIONS, gp, resultOf, scoreStr, records, avg, fmt1, today } from './data.js?v=202612171057';
+// Team events (3–8 players): overview with preparation checklist, line-up with rule checks, army lists from the list builder and a
+// bench, event matrix, scouted opponent teams (with pasted lists), and rounds with the defender/attacker pairing process,
+// predictions, primary missions and layouts per pairing, results, live scores and sharing.
+import { db } from './db.js?v=202612181101';
+import { t, getLang } from './i18n.js?v=202612181101';
+import { state, can, myPlayer, esc, $, $$, opts, players, playerById, pname, fmtDate, act, modal, confirmBox, empty, pageHead, toast, resultBadge, loadData, setting, evRange } from './core.js?v=202612181101';
+import { roundGames, liveScore } from './pages-missions.js?v=202612181101';
+import { FACTIONS, MATRIX_COLS, DISPOSITIONS, gp, resultOf, scoreStr, records, avg, fmt1, today } from './data.js?v=202612181101';
+import { MATRIX as PRIMARY_MX, DISPOSITIONS as MDISP, layouts } from './missions-data.js?v=202612181101';
+import { swipe } from './ui.js?v=202612181101';
 
+const L = (de, en) => getLang() === 'de' ? de : en;
 const D = () => state.data;
 const CHAPTERS = ['Black Templars', 'Blood Angels', 'Dark Angels', 'Deathwatch', 'Imperial Fists', 'Iron Hands', 'Raven Guard', 'Salamanders', 'Space Wolves', 'Ultramarines', 'White Scars'];
 const RATING_GP = { 1: 3, 1.5: 4.5, 2: 6, 2.5: 8, 3: 10, 3.5: 12, 4: 14, 4.5: 15.5, 5: 17 };
 const PRED_VALUES = [2, 4, 6, 8, 9, 10, 11, 12, 14, 16, 18];
+const STEPS = ['summary', 'lineup', 'matrix', 'opps', 'rounds'];
+const TAB_ICONS = { summary: '☰', lineup: '👥', matrix: '▦', opps: '⚔', rounds: '⇄' };
+const BENCH_MAX = 3;
 let sel = null;          // selected team event id
 let roundSel = 1;        // selected round number
-let step = 'lineup';     // lineup | matrix | opps | rounds
+let step = 'summary';    // summary | lineup | matrix | opps | rounds
+let slide = '';          // tab change by swipe: 'l' | 'r'
 let allCols = false;     // matrix: show all factions
 let oppOpen = null;      // opponent team shown open
 const pending = new Map(); // debounced saves: key -> timer
 
 const heat = v => v == null || v === '' ? 'h0' : v <= 6 ? 'h1' : v < 9 ? 'h2' : v <= 11 ? 'h3' : v < 14 ? 'h4' : 'h5';
 const short = f => (f || '').replace('Adeptus ', 'A. ').replace('Adepta ', 'A. ').replace('Chaos Space Marines', 'CSM').replace('Space Marines', 'SM').replace('Leagues of Votann', 'Votann').replace('Genestealer Cults', 'GSC').replace("Emperor's Children", 'EC');
+const nrm = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+const LET = j => String.fromCharCode(65 + j);
+// list builder faction key ("adepta-sororitas") → team faction name; dispositions in any spelling → the team's spelling
+const facName = key => FACTIONS.find(f => nrm(f) === nrm(key)) || '';
+const dispName = s => DISPOSITIONS.find(d => nrm(d) === nrm(s)) || '';
+const dispId = s => { const n = nrm(s); const d = MDISP.find(x => nrm(x[1]) === n || x[0] === n); return d ? d[0] : ''; };
+// our primary mission comes from both force dispositions (Chapter Approved 2026-27)
+const primaryOf = (ours, theirs) => { const a = dispId(ours), b = dispId(theirs); return a && b ? PRIMARY_MX[a][b] : ''; };
+const fmtN = v => fmt1(v).replace('.0', '');
 
 // ---------- rules
-export function checkLineup(lineup, rules) {
+export function checkLineup(lineup, rules, bench = []) {
   const errs = []; const r = rules || {};
   const norm = f => (r.chapters_as_sm && CHAPTERS.includes(f)) ? 'Space Marines' : f;
   const by = new Map();
@@ -32,6 +50,8 @@ export function checkLineup(lineup, rules) {
   }
   const pl = new Map(); lineup.forEach((l, i) => { if (!l.player_id) return; if (!pl.has(l.player_id)) pl.set(l.player_id, []); pl.get(l.player_id).push(i + 1); });
   for (const [p, s] of pl) if (s.length > 1) errs.push({ slots: s, msg: t('err_player', { p: pname(p) }) });
+  lineup.forEach((l, i) => { if (l.list && l.faction && facName(l.list.faction) && facName(l.list.faction) !== l.faction) errs.push({ slots: [i + 1], msg: L(`Platz ${i + 1}: Die Liste „${l.list.name}“ ist ${facName(l.list.faction)}, eingetragen ist ${l.faction}.`, `Slot ${i + 1}: the list “${l.list.name}” is ${facName(l.list.faction)}, but ${l.faction} is entered.`) }); });
+  for (const b of bench) if (b.player_id && pl.has(b.player_id)) errs.push({ slots: pl.get(b.player_id), msg: L(`${pname(b.player_id)} steht in der Aufstellung und auf der Ersatzbank.`, `${pname(b.player_id)} is in the line-up and on the bench.`) });
   return errs;
 }
 
@@ -67,13 +87,14 @@ function liveRatings(armies, onlyMissing = {}) {
 }
 const rateOf = (e, army, f) => { const v = (e.matrix || {})[mkey(army, f)]; return v == null ? null : +v; };
 const rtClass = v => v == null ? '' : 'rt' + Math.round(v);
-// Best pairing: every possible assignment (fine up to 8 players), highest predicted total wins
-function bestPairing(n, value) {
-  const idx = [...Array(n).keys()]; let best = null, bestSum = -1;
-  const perm = (arr, k) => { if (k === arr.length) { let s = 0; for (let i = 0; i < n; i++) s += value(i, arr[i]); if (s > bestSum) { bestSum = s; best = arr.slice(); } return; }
-    for (let i = k; i < arr.length; i++) { [arr[k], arr[i]] = [arr[i], arr[k]]; perm(arr, k + 1); [arr[k], arr[i]] = [arr[i], arr[k]]; } };
-  if (n) perm(idx, 0); return { map: best, total: bestSum };
+// Best assignment of the given players (every permutation, fine up to 8), highest predicted total wins
+function bestAssign(ours, theirs, value) {
+  let best = null, bestSum = -1; const arr = theirs.slice();
+  const perm = k => { if (k === arr.length) { let s = 0; for (let i = 0; i < ours.length; i++) s += value(ours[i], arr[i]); if (s > bestSum) { bestSum = s; best = arr.slice(); } return; }
+    for (let i = k; i < arr.length; i++) { [arr[k], arr[i]] = [arr[i], arr[k]]; perm(k + 1); [arr[k], arr[i]] = [arr[i], arr[k]]; } };
+  if (ours.length && ours.length === theirs.length) perm(0); return { map: best, total: Math.max(0, bestSum) };
 }
+const bestPairing = (n, value) => bestAssign([...Array(n).keys()], [...Array(n).keys()], value);
 const newOpp = size => ({ id: Math.random().toString(36).slice(2, 10), name: '', note: '', players: [...Array(size)].map(() => ({ faction: '', disposition: '', name: '', note: '' })) });
 
 // Prediction for a matchup: event matrix first, otherwise match log / master ratings
@@ -88,10 +109,13 @@ function saveLater(key, fn, ms = 700) {
   pending.set(key, setTimeout(async () => { pending.delete(key); try { await fn(); } catch (e) { toast(t('error') + ': ' + e.message, true); } }, ms));
 }
 const tev = () => (D().tevents || []).find(e => e.id === sel);
-// Who may edit: players in the line-up, captains and admins. Everyone else in the team can look.
+// Who may edit: players in the line-up or on the bench, captains and admins. Everyone else in the team can look.
 const inLineup = e => !!myPlayer() && (e.lineup || []).some(l => +l.player_id === +myPlayer());
-const canEditTE = e => can('captain') || inLineup(e);
+const inTeam = e => inLineup(e) || (!!myPlayer() && (e.bench || []).some(l => +l.player_id === +myPlayer()));
+const canEditTE = e => can('captain') || inTeam(e);
 const rounds = id => (D().tevent_rounds || []).filter(r => r.tevent_id === id).sort((a, b) => a.round_no - b.round_no);
+const evOf = e => (D().events || []).find(x => x.id === e.event_id);
+const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
 // Changes made in quick succession are merged, so none of them gets lost.
 const queued = new Map();
 function queue(key, table, id, patch) {
@@ -100,6 +124,7 @@ function queue(key, table, id, patch) {
 }
 function patchEvent(patch) { const e = tev(); Object.assign(e, patch); queue('ev' + e.id, 'tevents', e.id, patch); }
 function patchRound(r, patch) { Object.assign(r, patch); queue('r' + r.id, 'tevent_rounds', r.id, Object.assign({ updated_at: new Date().toISOString() }, patch)); }
+const fullLineup = e => [...Array(e.size)].map((_, i) => Object.assign({ player_id: null, faction: '', disposition: '' }, (e.lineup || [])[i] || {}));
 
 // ---------- live updates from teammates
 let subscribed = false, dirtyRemote = false;
@@ -111,44 +136,79 @@ function subscribeOnce() {
       if (pending.size) return; // our own save is still running
       await loadData(['tevents', 'tevent_rounds']);
       const view = $('#view');
-      if (location.hash.startsWith('#/teams') && view && !view.contains(document.activeElement)) state.render(); else dirtyRemote = true;
+      if (location.hash.startsWith('#/teams') && view && !view.contains(document.activeElement) && !$('#modal.on')) state.render(); else dirtyRemote = true;
     }, 400);
   });
-  document.addEventListener('focusout', () => setTimeout(() => { if (dirtyRemote && location.hash.startsWith('#/teams') && !$('#view').contains(document.activeElement)) { dirtyRemote = false; state.render(); } }, 300));
+  document.addEventListener('focusout', () => setTimeout(() => { if (dirtyRemote && location.hash.startsWith('#/teams') && !$('#view').contains(document.activeElement) && !$('#modal.on')) { dirtyRemote = false; state.render(); } }, 300));
 }
 
 // ---------------------------------------------------------------- page
 export function teams(el) {
   subscribeOnce();
-  const list = (D().tevents || []).slice().sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  const list = (D().tevents || []).slice().sort((a, b) => ((evOf(b) || {}).starts_on || b.created_at || '').localeCompare((evOf(a) || {}).starts_on || a.created_at || ''));
   if (sel && !list.find(e => e.id === sel)) sel = null;
   if (!sel) return listView(el, list);
   detail(el);
 }
 
 // finished: its calendar event is over, or (without event) every round is logged
-function isFinished(e) { const ev = (D().events || []).find(x => x.id === e.event_id); if (ev) return (ev.ends_on || ev.starts_on) < today(); const rs = rounds(e.id); return rs.length > 0 && rs.every(r => r.logged); }
+function isFinished(e) { const ev = evOf(e); if (ev) return (ev.ends_on || ev.starts_on) < today(); const rs = rounds(e.id); return rs.length > 0 && rs.every(r => r.logged); }
 function teamResult(e) { let w = 0, d = 0, l = 0, us = 0, them = 0;
   for (const r of rounds(e.id)) { let a = 0, b = 0, n = 0; for (const p of r.pairings || []) { const g = gp(p.us, p.them); if (g) { a += g[0]; b += g[1]; n++; } } if (!n) continue; us += a; them += b; if (a > b) w++; else if (a < b) l++; else d++; }
   return { w, d, l, us, them }; }
+// days until the linked event: "in 5 Tagen" · "heute" · "läuft"
+function countdown(ev) {
+  if (!ev) return '';
+  const d0 = Math.round((new Date(ev.starts_on) - new Date(today())) / 864e5), d1 = Math.round((new Date(ev.ends_on || ev.starts_on) - new Date(today())) / 864e5);
+  if (d1 < 0) return ''; if (d0 > 1) return L(`in ${d0} Tagen`, `in ${d0} days`); if (d0 === 1) return L('morgen', 'tomorrow'); if (d0 === 0) return L('heute', 'today'); return L('läuft', 'running');
+}
+// preparation checklist (overview and list cards)
+function readiness(e) {
+  const lineup = fullLineup(e); const errs = checkLineup(lineup, e.rules, e.bench || []); const filled = lineup.filter(l => l.player_id && l.faction).length;
+  const lists = lineup.filter(l => l.list).length; const opps = (e.opponents || []).filter(o => o.players.some(p => p.faction));
+  const facs = [...new Set(lineup.map(l => l.faction).filter(Boolean))];
+  const cols = [...new Set(opps.flatMap(o => o.players.map(p => p.faction)).filter(Boolean))];
+  const need = facs.length * (cols.length || 1); const have = facs.reduce((a, f) => a + (cols.length ? cols.filter(c => rateOf(e, f, c) != null).length : (Object.keys(e.matrix || {}).some(k => k.startsWith(f + '|')) ? 1 : 0)), 0);
+  const rs = rounds(e.id); const logged = rs.filter(r => r.logged).length; const ev = evOf(e);
+  const yes = ev ? players(true).filter(p => rsvpOf(ev.id, p.id) === 'yes').length : null;
+  const items = [
+    ev ? { k: 'lineup', ok: yes >= e.size, label: L('Zusagen im Kalender', 'Calendar sign-ups'), val: `${yes} / ${e.size}` } : null,
+    { k: 'lineup', ok: filled === e.size && !errs.length, label: L('Aufstellung', 'Line-up'), val: errs.length ? `⚠ ${errs.length}` : `${filled} / ${e.size}` },
+    { k: 'lineup', ok: lists === e.size, label: L('Armeelisten eingereicht', 'Army lists submitted'), val: `${lists} / ${e.size}` },
+    { k: 'opps', ok: opps.length > 0, label: L('Gegnerteams gescoutet', 'Opponent teams scouted'), val: String(opps.length) },
+    { k: 'matrix', ok: need > 0 && have >= need, label: L('Matrix bewertet', 'Matrix rated'), val: need ? `${Math.min(100, Math.round(have / need * 100))} %` : '–' },
+    { k: 'rounds', ok: rs.length > 0 && logged === rs.length && rs.some(r => (r.pairings || []).length), label: L('Runden ins Match Log', 'Rounds in the match log'), val: `${logged} / ${rs.length}` },
+  ].filter(Boolean);
+  return { items, done: items.filter(x => x.ok).length, lineup, errs, filled, lists };
+}
 function listView(el, list) {
   const cur = list.filter(e => !isFinished(e)), arch = list.filter(isFinished);
-  const card = e => { const ev = (D().events || []).find(x => x.id === e.event_id); const rs = rounds(e.id); const errs = checkLineup(e.lineup || [], e.rules); const fin = isFinished(e); const tr = fin ? teamResult(e) : null;
-    return `<button class="te-card${fin ? ' fin' : ''}" data-open="${e.id}"${fin ? ' data-summary' : ''}><b>${esc(e.title)}</b><span class="mute">${e.size}er Team${ev ? ' · ' + esc(fmtDate(ev.starts_on)) : ''} · ${rs.length} ${esc(t('te_rounds'))}</span>
-      ${fin ? `<span class="tag">${tr.w}-${tr.d}-${tr.l} · ${tr.us}:${tr.them}</span>` : `<span class="tag${errs.length ? ' warn-tag' : ''}">${errs.length ? '⚠ ' + errs.length : '✓'} ${esc(t('te_lineup'))}</span>`}${inLineup(e) ? ` <span class="tag team">${esc(t('te_you_tag'))}</span>` : ''}</button>`; };
-  el.innerHTML = pageHead(t('nav_teams'), t('teams_intro'), can('captain') ? `<button class="btn primary" data-new>${esc(t('new_tevent'))}</button>` : '') +
+  const planned = new Set(list.map(e => e.event_id).filter(Boolean));
+  const unplanned = (D().events || []).filter(ev => ev.kind === 'Team Tournament' && (ev.ends_on || ev.starts_on) >= today() && !planned.has(ev.id)).sort((a, b) => a.starts_on.localeCompare(b.starts_on));
+  const card = e => { const ev = evOf(e); const rs = rounds(e.id); const fin = isFinished(e); const tr = fin ? teamResult(e) : null; const rd = fin ? null : readiness(e); const cd = countdown(ev);
+    const facs = fullLineup(e).map(l => l.faction).filter(Boolean);
+    return `<button class="te-card${fin ? ' fin' : ''}" data-open="${e.id}"><span class="te-card-h"><b>${esc(e.title)}</b>${cd ? `<span class="tag${cd === L('läuft', 'running') || cd === L('heute', 'today') ? ' team' : ''}">${esc(cd)}</span>` : ''}</span>
+      <span class="mute">${esc(t('te_size_n', { n: e.size }))}${ev ? ' · ' + esc(evRange(ev)) + (ev.location ? ' · ' + esc(ev.location) : '') : ''}${rs.length ? ` · ${rs.length} ${esc(t('te_rounds'))}` : ''}</span>
+      ${facs.length ? `<span class="te-facs">${facs.map(f => `<i>${esc(short(f))}</i>`).join('')}</span>` : ''}
+      ${fin ? `<span class="tag">${tr.w}-${tr.d}-${tr.l} · ${tr.us}:${tr.them}</span>` : `<span class="te-prog" title="${esc(L('Vorbereitung', 'Preparation'))}"><span style="width:${Math.round(rd.done / rd.items.length * 100)}%"></span></span><small class="mute">${esc(L('Vorbereitung', 'Preparation'))} ${rd.done}/${rd.items.length}${rd.errs.length ? ' · ⚠ ' + rd.errs.length : ''}</small>`}
+      ${inTeam(e) ? `<span class="tag team">${esc(t('te_you_tag'))}</span>` : ''}</button>`; };
+  el.innerHTML = pageHead(t('nav_teams'), L('Teamturniere planen und spielen: Aufstellung mit Armeelisten, Matrix, gescoutete Gegnerteams, Pairing-Prozess, Ergebnisse und Live-Stand – alles automatisch gespeichert und live mit dem Team.', 'Plan and play team events: line-up with army lists, matrix, scouted opponent teams, pairing process, results and live scores – saved automatically and live with the team.'), can('captain') ? `<button class="btn primary" data-new>${esc(t('new_tevent'))}</button>` : '') +
+    (unplanned.length && can('captain') ? `<div class="te-sugs">${unplanned.map(ev => `<div class="te-sug"><span>📅 <b>${esc(ev.title)}</b> <span class="mute">${esc(evRange(ev))}${ev.team_size ? ' · ' + esc(t('te_size_n', { n: ev.team_size })) : ''} · ${esc(L('noch nicht geplant', 'not planned yet'))}</span></span><button type="button" class="btn ghost sm" data-plan="${ev.id}">${esc(L('Planen', 'Plan'))}</button></div>`).join('')}</div>` : '') +
     (cur.length ? `<div class="te-list">${cur.map(card).join('')}</div>` : (arch.length ? '' : empty(t('te_none')))) +
     (arch.length ? `<h2 class="te-arch-h">${esc(t('te_archive'))} <small class="mute">${arch.length}</small></h2><div class="te-list">${arch.map(card).join('')}</div>` : '');
-  el.onclick = e => { const o = e.target.closest('[data-open]'); if (o) { sel = +o.dataset.open; roundSel = 1; step = o.hasAttribute('data-summary') ? 'summary' : 'lineup'; state.render(); return; }
+  el.onclick = e => { const o = e.target.closest('[data-open]'); if (o) { sel = +o.dataset.open; roundSel = 1; step = 'summary'; slide = ''; state.render(); scrollTo(0, 0); return; }
+    const p = e.target.closest('[data-plan]'); if (p) return editEvent(null, +p.dataset.plan);
     if (e.target.closest('[data-new]')) editEvent(null); };
 }
 
-async function editEvent(ev) {
-  const x = ev || { title: '', size: 5, event_id: null, rules: { no_dup: true, chapters_as_sm: true, disp_max: null } };
+async function editEvent(ev, evId) {
+  const pre = evId ? (D().events || []).find(e => e.id === evId) : null;
+  const x = ev || { title: pre ? pre.title : '', size: pre && pre.team_size || 5, event_id: pre ? pre.id : null, rules: { no_dup: true, chapters_as_sm: true, disp_max: null } };
   const evs = (D().events || []).filter(e => e.kind === 'Team Tournament' || e.id === x.event_id).sort((a, b) => a.starts_on.localeCompare(b.starts_on));
   const r = await modal(ev ? t('te_settings') : t('new_tevent'), `<label>${esc(t('title'))}<input name="title" required maxlength="80" value="${esc(x.title)}"></label>
-    <div class="grid2"><label>${esc(t('te_size'))}<select name="size">${opts([[5, '5er Team'], [8, '8er Team'], [3, '3er Team'], [4, '4er Team'], [6, '6er Team']], x.size)}</select></label>
+    <div class="grid2"><label>${esc(t('te_size'))}<select name="size">${opts([3, 4, 5, 6, 8].map(n => [n, t('te_size_n', { n })]), x.size)}</select></label>
     <label>${esc(t('te_link_event'))}<select name="event_id">${opts(evs.map(e => [e.id, `${fmtDate(e.starts_on, { day: '2-digit', month: '2-digit', year: 'numeric' })} · ${e.title}`]), x.event_id, '–')}</select></label></div>
+    ${ev ? `<p class="mute small">${esc(L('Eine andere Teamgröße passt Aufstellung und Gegnerteams an; neue Plätze sind leer, überzählige fallen weg.', 'Another team size adjusts the line-up and opponent teams; new slots are empty, extra ones are dropped.'))}</p>` : ''}
     <fieldset><legend>${esc(t('te_rules'))}</legend>
       <label class="check"><input type="checkbox" name="no_dup" ${x.rules.no_dup ? 'checked' : ''}> ${esc(t('rule_no_dup'))}</label>
       <label class="check"><input type="checkbox" name="chapters_as_sm" ${x.rules.chapters_as_sm ? 'checked' : ''}> ${esc(t('rule_chapters'))}</label>
@@ -156,61 +216,144 @@ async function editEvent(ev) {
     { onOpen: f => f.event_id.addEventListener('change', () => { const e = evs.find(q => q.id === +f.event_id.value); if (e) { if (!f.title.value) f.title.value = e.title; if (e.team_size) f.size.value = e.team_size; } }) });
   if (!r) return;
   const row = { title: r.title.trim(), size: +r.size, event_id: r.event_id ? +r.event_id : null, rules: { no_dup: !!r.no_dup, chapters_as_sm: !!r.chapters_as_sm, disp_max: r.disp_max ? +r.disp_max : null } };
-  if (ev) return act(() => db.update('tevents', { id: ev.id }, row), ['tevents']);
+  if (ev) {
+    if (row.size !== ev.size) { const fit = (a, mk) => [...Array(row.size)].map((_, i) => (a || [])[i] || mk());
+      row.lineup = fit(ev.lineup, () => ({ player_id: null, faction: '', disposition: '' }));
+      row.opponents = (ev.opponents || []).map(o => Object.assign({}, o, { players: fit(o.players, () => ({ faction: '', disposition: '', name: '', note: '' })) })); }
+    return act(() => db.update('tevents', { id: ev.id }, row), ['tevents']);
+  }
   await act(async () => {
     const lineup = [...Array(row.size)].map(() => ({ player_id: null, faction: '', disposition: '' }));
-    const saved = await db.insert('tevents', Object.assign(row, { lineup, matrix: liveRatings(teamArmies()), opponents: [] }));
+    const saved = await db.insert('tevents', Object.assign(row, { lineup, bench: [], matrix: liveRatings(teamArmies()), opponents: [] }));
     await db.insert('tevent_rounds', { tevent_id: saved.id, round_no: 1, opp_name: '', opp: [...Array(row.size)].map(() => ({ faction: '', disposition: '', name: '' })), predictions: {}, pairings: [] });
     sel = saved.id; roundSel = 1; step = 'lineup';
   }, ['tevents', 'tevent_rounds']);
 }
 
+const slotName = (l, o) => l && l.player_id ? pname(l.player_id) : `${t('te_slot')} ${o + 1}`;
+const oppName = (x, j) => `${LET(j)} · ${x.name ? x.name + ' · ' : ''}${short(x.faction) || '–'}`;
+
 function detail(el) {
   const e = tev(); const size = e.size;
-  const lineup = [...Array(size)].map((_, i) => Object.assign({ player_id: null, faction: '', disposition: '' }, (e.lineup || [])[i] || {}));
+  const lineup = fullLineup(e);
   // Older events have no matrix yet: take it from the Live Matrix once
   const ro = !canEditTE(e);
   if (!ro && (!e.matrix || !Object.keys(e.matrix).length)) { const m = liveRatings(teamArmies()); if (Object.keys(m).length) patchEvent({ matrix: m }); }
-  const errs = checkLineup(lineup, e.rules); const bad = new Set(errs.flatMap(x => x.slots));
+  const rd0 = readiness(e); const errs = rd0.errs; const bad = new Set(errs.flatMap(x => x.slots));
   const rs = rounds(e.id); if (!rs.find(r => r.round_no === roundSel)) roundSel = rs[0]?.round_no || 1;
   const rd = rs.find(r => r.round_no === roundSel);
-  const ev = (D().events || []).find(x => x.id === e.event_id);
-  const opps = e.opponents || [];
-  const filled = lineup.filter(l => l.player_id && l.faction).length;
-  const steps = [['summary', t('st_summary'), false], ['lineup', t('st_lineup'), filled === size && !errs.length], ['matrix', t('st_matrix'), Object.keys(e.matrix || {}).length > 0], ['opps', t('st_opps'), opps.length > 0], ['rounds', t('st_rounds'), rs.some(r => r.logged)]];
-  const rulesTxt = [e.rules?.no_dup && t('rule_no_dup'), e.rules?.chapters_as_sm && t('rule_chapters'), e.rules?.disp_max && `${t('rule_disp_max')}: ${e.rules.disp_max}`].filter(Boolean);
+  const ev = evOf(e); const cd = countdown(ev);
+  const steps = [['summary', t('st_summary'), false], ['lineup', t('st_lineup'), rd0.filled === size && !errs.length], ['matrix', t('st_matrix'), Object.keys(e.matrix || {}).length > 0], ['opps', L('Gegner', 'Opponents'), (e.opponents || []).length > 0], ['rounds', L('Runden', 'Rounds'), rs.some(r => r.logged)]];
   let body = '';
-  if (step === 'lineup') body = `<section class="card"><h2>${esc(t('te_lineup'))}</h2>
-      <div class="chips te-rules">${rulesTxt.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div>
-      <div class="lineup">${lineup.map((l, i) => { const pl = playerById(l.player_id); const armies = (pl?.armies || []).map(a => a.army).filter(Boolean);
-        return `<div class="lu${bad.has(i + 1) ? ' bad' : ''}" data-slot="${i}"><span class="lu-n">${i + 1}</span>
-          <select data-f="player_id" aria-label="${esc(t('player'))} ${i + 1}">${opts(players().map(p => [p.id, p.name]), l.player_id, t('player'))}</select>
-          <select data-f="faction" aria-label="${esc(t('faction'))} ${i + 1}">${opts([...new Set([...armies, ...FACTIONS])], l.faction, t('faction'))}</select>
-          <select data-f="disposition" aria-label="${esc(t('disposition'))} ${i + 1}">${opts(DISPOSITIONS, l.disposition, t('disposition'))}</select></div>`; }).join('')}</div>
-      <div class="rule-msgs" aria-live="polite">${errs.length ? errs.map(x => `<p class="rule-err">⚠ ${esc(x.msg)}</p>`).join('') : `<p class="rule-ok">✓ ${esc(t('te_ok'))}</p>`}</div></section>
-    <section class="card"><h2>${esc(t('te_notes'))}</h2><textarea class="notes" data-evnotes rows="4" maxlength="8000" placeholder="${esc(t('te_notes_ph'))}">${esc(e.notes || '')}</textarea></section>`;
-  if (step === 'summary') body = summaryView(e, lineup);
+  if (step === 'summary') body = summaryView(e, lineup, rd0);
+  if (step === 'lineup') body = lineupView(e, lineup, errs, bad);
   if (step === 'matrix') body = matrixView(e, lineup);
   if (step === 'opps') body = oppsView(e, lineup);
   if (step === 'rounds') body = `<div class="round-tabs" role="tablist">${rs.map(r => `<button role="tab" type="button" data-round="${r.round_no}" aria-selected="${r.round_no === roundSel}">${esc(t('round'))} ${r.round_no}${r.opp_name ? ` · ${esc(r.opp_name)}` : ''}${r.logged ? ' ✓' : ''}</button>`).join('')}
       <button type="button" class="add-round" data-addround>${esc(t('add_round_te'))}</button></div>${rd ? roundView(e, lineup, rd) : ''}
     ${rd && can('captain') ? `<div class="form-actions"><button type="button" class="btn ghost sm danger-text" data-rddel="${rd.id}">${esc(t('rd_delete', { n: rd.round_no }))}</button></div>` : ''}`;
-  el.innerHTML = `<button class="link" data-back>${esc(t('te_back'))}</button>
-    ${pageHead(e.title, `${size}er Team${ev ? ' · ' + evRange(ev) + (ev.location ? ' · ' + ev.location : '') : ''} · ${t('te_saved_auto')}`,
-      `<span class="live-dot" title="${esc(t('te_live'))}">● ${esc(t('te_live'))}</span>${can('captain') ? `<button class="btn ghost sm" data-share>${esc(t('te_share'))}</button><button class="btn ghost sm" data-settings>${esc(t('te_settings'))}</button><button class="btn ghost sm danger-text" data-tedel>${esc(t('delete'))}</button>` : ''}`)}
-    ${ro ? `<p class="notice">👁 ${esc(t('te_readonly'))}</p>` : inLineup(e) && !can('captain') ? `<p class="notice ok">✓ ${esc(t('te_you_play'))}</p>` : ''}
-    <nav class="te-tabs" role="tablist" aria-label="${esc(t('st_nav'))}">${steps.map(([k, l]) => `<button type="button" role="tab" data-step="${k}" aria-selected="${step === k}"><span class="tab-ico" aria-hidden="true">${TAB_ICONS[k]}</span>${esc(l)}</button>`).join('')}</nav>
-    ${body}`;
+  const meta = [t('te_size_n', { n: size }), ev ? evRange(ev) : '', ev && ev.location ? ev.location : ''].filter(Boolean);
+  el.innerHTML = `<p class="eyebrow"><a href="#/teams" data-back>← ${esc(t('nav_teams'))}</a></p>
+    <div class="page-head te-head"><div><h1>${esc(e.title)}</h1><p class="te-meta">${meta.map(m => `<span>${esc(m)}</span>`).join('')}${cd ? `<span class="tag team">${esc(cd)}</span>` : ''}<span class="live-dot" title="${esc(t('te_saved_auto'))}">● ${esc(t('te_live'))}</span></p></div>
+      ${can('captain') ? `<div class="head-actions"><button class="btn ghost sm" data-share>${esc(t('te_share'))}</button><button class="btn ghost sm" data-settings>${esc(t('te_settings'))}</button><button class="btn ghost sm danger-text" data-tedel>${esc(t('delete'))}</button></div>` : ''}</div>
+    ${ro ? `<p class="notice">👁 ${esc(t('te_readonly'))}</p>` : ''}
+    <nav class="te-tabs" role="tablist" aria-label="${esc(t('st_nav'))}">${steps.map(([k, l, ok]) => `<button type="button" role="tab" data-step="${k}" aria-selected="${step === k}"><span class="tab-ico" aria-hidden="true">${TAB_ICONS[k]}</span><span>${esc(l)}</span>${ok ? '<i class="tab-ok" aria-hidden="true">✓</i>' : ''}</button>`).join('')}</nav>
+    <div class="te-body${slide ? ' in-' + slide : ''}" data-tebody>${body}</div>`;
+  slide = '';
   bind(el, e, lineup, rd, ro);
   if (rd && step === 'rounds') updateTotals(rd);
-  // Read-only: lock every field and remove the editing buttons (navigation stays)
-  if (!can('captain')) $$('[data-slot] select', el).forEach(x => { x.disabled = true; });
+  // Read-only: lock every field and remove the editing buttons (navigation and viewing stay)
+  if (!can('captain')) $$('[data-slot] select, [data-bench] select', el).forEach(x => { x.disabled = true; });
   if (ro) {
     $$('input, select, textarea', el).forEach(x => { if (x.dataset.allcols === undefined) x.disabled = true; });
-    $$('[data-mkgames],[data-oppadd],[data-oppdel],[data-mxfill],[data-mxreset],[data-apply],[data-usepair],[data-tolog],[data-addround],[data-oppround]', el).forEach(b => b.remove());
+    $$('[data-mkgames],[data-oppadd],[data-oppdel],[data-mxfill],[data-mxreset],[data-apply],[data-usepair],[data-tolog],[data-addround],[data-oppround],[data-paapply],[data-pareset],[data-benchadd],[data-benchdel],[data-lpick]', el).forEach(b => b.remove());
   }
+  // phones: swipe left / right between the sections
+  const bd = $('[data-tebody]', el);
+  if (bd) swipe(bd, { enabled: () => innerWidth <= 640 && !$('#modal.on'),
+    move: dx => { const i = STEPS.indexOf(step); const edge = (i === 0 && dx > 0) || (i === STEPS.length - 1 && dx < 0); bd.style.transition = 'none'; bd.style.transform = `translate3d(${edge ? dx / 3 : dx}px,0,0)`; },
+    end: (dx, go) => { const i = STEPS.indexOf(step); const j = go ? i + (dx < 0 ? 1 : -1) : i;
+      if (j === i || j < 0 || j >= STEPS.length) { bd.style.transition = 'transform .25s cubic-bezier(.22,.8,.26,1)'; bd.style.transform = ''; return; }
+      step = STEPS[j]; slide = dx < 0 ? 'l' : 'r'; state.render(); const tb = $('.te-tabs', el); if (tb && tb.getBoundingClientRect().top < 0) tb.scrollIntoView({ block: 'start' }); } });
 }
-const TAB_ICONS = { summary: '☰', lineup: '👥', matrix: '▦', opps: '⚔', rounds: '⇄' };
+
+// ---------- overview: preparation, line-up at a glance, results
+function summaryView(e, lineup, rd) {
+  const rs = rounds(e.id); const tr = teamResult(e); const ev = evOf(e); const played = rs.some(r => (r.pairings || []).some(p => gp(p.us, p.them)));
+  const bench = (e.bench || []).filter(b => b.player_id);
+  const tot = r => { let a = 0, b = 0, n = 0; for (const p of r.pairings || []) { const g = gp(p.us, p.them); if (g) { a += g[0]; b += g[1]; n++; } } return n ? [a, b] : null; };
+  const rows = r => { const opp = r.opp || []; return (r.pairings || []).slice().sort((a, b) => a.o - b.o).map(p => { const l = lineup[p.o] || {}; const x = opp[+p.t] || {}; const g = gp(p.us, p.them); const pm = primaryOf(l.disposition, x.disposition);
+    return `<tr><td><b>${esc(slotName(l, p.o))}</b><br><small class="mute">${esc(l.faction || '–')}</small></td><td>${esc(x.name || '')}<br><small class="mute">${esc(x.faction || '–')}${pm ? ' · ' + esc(pm) : ''}</small></td><td class="num">${p.us !== '' && p.us != null ? `${esc(p.us)} : ${esc(p.them)}` : '–'}</td><td>${g ? `<span class="tag ${g[0] > 10 ? 'win' : g[0] < 10 ? 'loss' : ''}">${g[0]}–${g[1]}</span>` : ''}</td></tr>`; }).join(''); };
+  return `${played ? `<section class="card te-sum"><div class="tiles">
+      <div class="tile main"><div class="tile-l">${esc(t('te_sum_rec'))}</div><div class="tile-big num">${tr.w}-${tr.d}-${tr.l}</div><div class="tile-s">${esc(t('te_sum_gp'))} ${tr.us}:${tr.them}</div></div>
+      <div class="tile"><div class="tile-l">${esc(t('te_rounds'))}</div><div class="tile-big num">${rs.length}</div><div class="tile-s">${ev ? esc(evRange(ev)) : ''}</div></div></div></section>` : ''}
+    <section class="card"><div class="block-head"><h2>${esc(L('Vorbereitung', 'Preparation'))}</h2><span class="mute small">${rd.done} / ${rd.items.length}</span></div>
+      <ul class="te-check">${rd.items.map(x => `<li class="${x.ok ? 'ok' : ''}"><button type="button" data-step="${x.k}"><span class="te-ck" aria-hidden="true">${x.ok ? '✓' : ''}</span><span>${esc(x.label)}</span><b class="num">${esc(x.val)}</b><span class="te-go" aria-hidden="true">›</span></button></li>`).join('')}</ul></section>
+    <section class="card"><div class="block-head"><h2>${esc(t('te_lineup'))}</h2><button type="button" class="btn ghost sm" data-step="lineup">${esc(L('Bearbeiten', 'Edit'))}</button></div>
+      <div class="te-ov">${lineup.map((l, i) => `<div class="te-ov-c${l.player_id ? '' : ' empty'}"><span class="lu-n">${i + 1}</span><div><b>${esc(l.player_id ? pname(l.player_id) : t('te_slot') + ' ' + (i + 1))}</b><small>${esc(l.faction || '–')}${l.disposition ? ' · ' + esc(l.disposition) : ''}</small>
+        ${l.list ? `<button type="button" class="te-lchip" data-lview="${i}">📋 ${esc(l.list.name)} · ${esc(l.list.points)}</button>` : `<small class="mute">${esc(L('Keine Liste', 'No list'))}</small>`}</div></div>`).join('')}</div>
+      ${bench.length ? `<p class="mute small te-bench-ov">${esc(L('Ersatzbank', 'Bench'))}: ${bench.map(b => esc(pname(b.player_id) + (b.faction ? ` (${short(b.faction)})` : ''))).join(', ')}</p>` : ''}</section>
+    ${played ? rs.map(r => { const tt = tot(r); return `<section class="card"><div class="block-head"><h2>${esc(t('round'))} ${r.round_no}${r.opp_name ? ' · vs ' + esc(r.opp_name) : ''}</h2>${tt ? `<b class="num te-rt ${tt[0] > tt[1] ? 'win' : tt[0] < tt[1] ? 'loss' : ''}">${tt[0]} : ${tt[1]}</b>` : ''}</div>
+      ${(r.pairings || []).length ? `<div class="scroll"><table class="pairs"><thead><tr><th>${esc(t('player'))}</th><th>${esc(t('te_vs'))}</th><th>${esc(t('te_scores'))}</th><th>${esc(t('te_actual'))}</th></tr></thead><tbody>${rows(r)}</tbody></table></div>` : `<p class="mute small">${esc(t('te_sum_nopair'))}</p>`}
+      ${r.notes ? `<p class="te-note">${esc(r.notes)}</p>` : ''}</section>`; }).join('') : ''}
+    <section class="card"><h2>${esc(t('te_notes'))}</h2><textarea class="notes" data-evnotes rows="4" maxlength="8000" placeholder="${esc(t('te_notes_ph'))}">${esc(e.notes || '')}</textarea></section>`;
+}
+
+// ---------- line-up: players (sign-ups first), factions, dispositions, army lists, bench
+function playerOpts(e, cur) {
+  const ev = evOf(e); const rank = { yes: 0, maybe: 1 };
+  const ps = players().slice().sort((a, b) => ev ? (rank[rsvpOf(ev.id, a.id)] ?? 2) - (rank[rsvpOf(ev.id, b.id)] ?? 2) : 0);
+  const mark = p => { const s = ev ? rsvpOf(ev.id, p.id) : null; return (s === 'yes' ? '✓ ' : s === 'maybe' ? '? ' : s === 'no' ? '✕ ' : '') + p.name + (p.reserve ? L(' · Ersatz', ' · reserve') : ''); };
+  return opts(ps.map(p => [p.id, mark(p)]), cur, t('player'));
+}
+function listCell(l, i) {
+  const mine = l.player_id && +l.player_id === +myPlayer();
+  if (l.list) { const det = ((l.list.data || {}).dets || [])[0];
+    return `<div class="lu-list"><button type="button" class="te-lchip" data-lview="${i}" title="${esc(L('Liste ansehen', 'View list'))}">📋 <b>${esc(l.list.name)}</b> <span class="mute">${esc(l.list.points)} ${esc(L('Pkt', 'pts'))}${det ? ' · ' + esc(det) : ''}</span></button>${mine ? `<button type="button" class="btn ghost sm" data-lpick="${i}">${esc(L('Ändern', 'Change'))}</button>` : ''}</div>`; }
+  return `<div class="lu-list">${mine ? `<button type="button" class="btn ghost sm" data-lpick="${i}">📋 ${esc(L('Liste einreichen', 'Submit list'))}</button>` : `<small class="mute">${esc(l.player_id ? L('Noch keine Liste eingereicht', 'No list submitted yet') : '')}</small>`}</div>`;
+}
+function lineupView(e, lineup, errs, bad) {
+  const rulesTxt = [e.rules?.no_dup && t('rule_no_dup'), e.rules?.chapters_as_sm && t('rule_chapters'), e.rules?.disp_max && `${t('rule_disp_max')}: ${e.rules.disp_max}`].filter(Boolean);
+  const bench = e.bench || [];
+  return `<section class="card"><div class="block-head"><h2>${esc(t('te_lineup'))}</h2><div class="chips te-rules">${rulesTxt.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div></div>
+      ${evOf(e) ? `<p class="mute small">${esc(L('✓ = Zusage, ? = vielleicht, ✕ = Absage im Kalender. Zugesagte stehen oben in der Auswahl.', '✓ = yes, ? = maybe, ✕ = no in the calendar. Players who said yes are listed first.'))}</p>` : ''}
+      <div class="lineup">${lineup.map((l, i) => { const pl = playerById(l.player_id); const armies = (pl?.armies || []).map(a => a.army).filter(Boolean);
+        return `<div class="lu lu2${bad.has(i + 1) ? ' bad' : ''}" data-slot="${i}"><span class="lu-n">${i + 1}</span>
+          <select data-f="player_id" aria-label="${esc(t('player'))} ${i + 1}">${playerOpts(e, l.player_id)}</select>
+          <select data-f="faction" aria-label="${esc(t('faction'))} ${i + 1}">${opts([...new Set([...armies, ...FACTIONS])], l.faction, t('faction'))}</select>
+          <select data-f="disposition" aria-label="${esc(t('disposition'))} ${i + 1}">${opts(DISPOSITIONS, l.disposition, t('disposition'))}</select>${listCell(l, i)}</div>`; }).join('')}</div>
+      <div class="rule-msgs" aria-live="polite">${errs.length ? errs.map(x => `<p class="rule-err">⚠ ${esc(x.msg)}</p>`).join('') : `<p class="rule-ok">✓ ${esc(t('te_ok'))}</p>`}</div>
+      <p class="mute small">${esc(L('Jeder reicht seine eigene Liste aus dem List Builder ein – das Team sieht sie hier, in den Runden und im Missions-Tracker. Nach Änderungen im List Builder einfach neu einreichen.', 'Everyone submits their own list from the list builder – the team sees it here, in the rounds and in the mission tracker. After changes in the list builder just submit it again.'))}</p></section>
+    <section class="card"><div class="block-head"><h2>${esc(L('Ersatzbank', 'Bench'))}</h2>${can('captain') && bench.length < BENCH_MAX ? `<button type="button" class="btn ghost sm" data-benchadd>+ ${esc(L('Ersatzspieler', 'Substitute'))}</button>` : ''}</div>
+      ${bench.length ? `<div class="lineup">${bench.map((b, i) => { const pl = playerById(b.player_id); const armies = (pl?.armies || []).map(a => a.army).filter(Boolean);
+        return `<div class="lu lu-b" data-bench="${i}"><span class="lu-n">E${i + 1}</span><select data-bf="player_id" aria-label="${esc(t('player'))}">${playerOpts(e, b.player_id)}</select>
+          <select data-bf="faction" aria-label="${esc(t('faction'))}">${opts([...new Set([...armies, ...FACTIONS])], b.faction, t('faction'))}</select>${can('captain') ? `<button type="button" class="icon xs" data-benchdel="${i}" aria-label="${esc(t('delete'))}">✕</button>` : '<span></span>'}</div>`; }).join('')}</div>`
+        : `<p class="mute small">${esc(L('Ersatzspieler (auch Anwärter / Ersatz) sehen und bearbeiten das Teamturnier wie die Aufstellung.', 'Substitutes (also prospects / reserves) can see and edit the team event like the line-up.'))}</p>`}</section>`;
+}
+async function pickList(e, i) {
+  const { myLists } = await import('./lb-view.js?v=202612171057');
+  const ls = await myLists(); const lineup = fullLineup(e); const cur = lineup[i].list;
+  if (!ls.length) return toast(L('Du hast noch keine Listen im List Builder (Apps → List Builder).', 'You have no lists in the list builder yet (Apps → List Builder).'), true);
+  const want = lineup[i].faction; const sorted = ls.slice().sort((a, b) => (facName(b.faction) === want) - (facName(a.faction) === want));
+  const v = await modal(L('Armeeliste einreichen', 'Submit army list'), `<p class="mute small">${esc(L('Das Team sieht die Liste in diesem Teamturnier (nicht auf öffentlichen Seiten). Es wird der aktuelle Stand übernommen.', 'The team sees the list in this team event (not on public pages). The current version is used.'))}</p>
+    <label>${esc(L('Liste', 'List'))}<select name="id">${opts(sorted.map(r => [r.id, `${r.name} · ${facName(r.faction) || r.faction} · ${r.points} ${L('Pkt', 'pts')}`]), cur?.id)}</select></label>
+    ${cur ? `<label class="check"><input type="checkbox" name="off"> ${esc(L('Liste entfernen', 'Remove list'))}</label>` : ''}`, { submit: L('Einreichen', 'Submit') });
+  if (!v) return;
+  const next = fullLineup(tev()).map(x => Object.assign({}, x));
+  if (v.off) delete next[i].list;
+  else { const r = ls.find(x => x.id === +v.id); if (!r) return;
+    next[i].list = { id: r.id, name: r.name, faction: r.faction, points: r.points, data: r.data, at: r.updated_at };
+    const f = facName(r.faction); if (f && !next[i].faction) next[i].faction = f;
+    const d = dispName((r.data || {}).fd); if (d && !next[i].disposition) next[i].disposition = d; }
+  patchEvent({ lineup: next }); state.render(); toast(v.off ? L('Liste entfernt', 'List removed') : L('Liste eingereicht', 'List submitted'));
+}
+async function viewList(snap, who) {
+  if (!snap) return;
+  try { const { loadList, listHtml } = await import('./lb-view.js?v=202612171057');
+    const ctx = await loadList({ name: snap.name, faction: snap.faction, data: snap.data });
+    modal(who ? `${who} · ${snap.name}` : snap.name, `<div class="te-lv">${listHtml(ctx)}</div>`, { submit: t('close'), wide: true, single: true });
+  } catch (err) { toast(err.message, true); }
+}
 
 function matrixCols(e) {
   const fromOpps = [...new Set((e.opponents || []).flatMap(o => o.players.map(p => p.faction)).filter(Boolean))];
@@ -222,7 +365,7 @@ function matrixView(e, lineup) {
   return `<section class="card"><div class="block-head"><h2>${esc(t('st_matrix'))}</h2>
       <div class="row-actions">${hasOpps ? `<label class="check small"><input type="checkbox" data-allcols${allCols ? ' checked' : ''}> ${esc(t('mx_all'))}</label>` : ''}
       <button type="button" class="btn ghost sm" data-mxfill>${esc(t('mx_fill'))}</button>${can('captain') ? `<button type="button" class="btn ghost sm" data-mxreset>${esc(t('mx_reset'))}</button>` : ''}</div></div>
-      <p class="mute small">${esc(t('mx_intro'))}</p>
+      <p class="mute small">${esc(t('mx_intro'))}${hasOpps && !allCols ? ' ' + L('Gezeigt werden die Fraktionen der gescouteten Gegnerteams.', 'Showing the factions of the scouted opponent teams.') : ''}</p>
       ${rows.length ? `<div class="scroll matrix-wrap"><table class="matrix ratings evmx"><thead><tr><th class="corner">${esc(t('our_lineup'))}</th>${cols.map(f => `<th class="vert" title="${esc(f)}"><span>${esc(short(f))}</span></th>`).join('')}<th>Ø</th></tr></thead><tbody>
         ${rows.map(l => { const vals = cols.map(f => rateOf(e, l.faction, f)); const ok = vals.filter(v => v != null);
           return `<tr><th>${esc(l.player_id ? pname(l.player_id) : '')}<br><small class="mute">${esc(short(l.faction))}</small></th>${cols.map((f, j) => `<td class="rt ${rtClass(vals[j])}"><select data-mx="${esc(mkey(l.faction, f))}" aria-label="${esc(l.faction)} vs ${esc(f)}">${opts(RATINGS, vals[j] != null ? String(vals[j]) : '', '·')}</select></td>`).join('')}
@@ -231,19 +374,31 @@ function matrixView(e, lineup) {
       : `<p class="notice">${esc(t('mx_need_lineup'))}</p>`}</section>`;
 }
 
+// ---------- opponent teams: factions, dispositions, names, notes and pasted army lists
+function detectList(text) {
+  const head = String(text || '').split(/\r?\n/).slice(0, 25).join('\n').toLowerCase();
+  const hits = FACTIONS.map(f => ({ f, i: head.indexOf(f.toLowerCase()) })).filter(x => x.i >= 0).sort((a, b) => a.i - b.i);
+  const chapter = hits.find(x => x.f !== 'Space Marines' && x.f !== 'Chaos Space Marines' && (CHAPTERS.includes(x.f) || x.f === 'Chaos Space Marines'));
+  const csm = hits.find(x => x.f === 'Chaos Space Marines');
+  const faction = csm ? 'Chaos Space Marines' : chapter ? chapter.f : hits[0] ? hits[0].f : '';
+  const disposition = DISPOSITIONS.find(d => head.includes(d.toLowerCase())) || '';
+  const pts = String(text || '').match(/(\d{3,4})\s*(?:points|pts|punkte)\b/i);
+  return { faction, disposition, points: pts ? +pts[1] : null };
+}
 function oppsView(e, lineup) {
   const opps = e.opponents || []; const ours = lineup.filter(l => l.faction);
-  return `<p class="mute">${esc(t('opps_intro'))}</p>
+  return `<p class="mute">${esc(t('opps_intro'))} ${esc(L('Listen der Gegner (Text-Export aus GW-App, New Recruit o. Ä.) kannst du mit 📋 einfügen – Fraktion und Disposition werden erkannt.', 'Opponent lists (text export from the GW app, New Recruit etc.) can be pasted with 📋 – faction and disposition are detected.'))}</p>
     ${opps.map((o, oi) => { const isOpen = oppOpen === o.id || (oppOpen == null && oi === opps.length - 1);
       const factions = o.players.filter(p => p.faction);
       const pv = (l, p) => rateOf(e, l.faction, p.faction);
-      return `<details class="card opp" data-opp="${o.id}"${isOpen ? ' open' : ''}><summary><b>${esc(o.name || t('opp_unnamed'))}</b> <span class="mute small">${factions.map(p => esc(short(p.faction))).join(' · ') || ''}</span></summary>
+      return `<details class="card opp" data-opp="${o.id}"${isOpen ? ' open' : ''}><summary><b>${esc(o.name || t('opp_unnamed'))}</b> <span class="mute small">${factions.map(p => esc(short(p.faction))).join(' · ') || ''}</span>${o.players.some(p => p.list) ? ` <span class="tag">📋 ${o.players.filter(p => p.list).length}</span>` : ''}</summary>
       <div class="grid2"><label>${esc(t('opp_team_name'))}<input data-oname value="${esc(o.name)}" maxlength="60"></label><span></span></div>
-      <div class="opp-rows">${o.players.map((p, j) => `<div class="opp-row" data-op="${j}"><span class="lu-n">${String.fromCharCode(65 + j)}</span>
+      <div class="opp-rows">${o.players.map((p, j) => `<div class="opp-row" data-op="${j}"><span class="lu-n">${LET(j)}</span>
         <select data-k="faction" aria-label="${esc(t('opp_faction'))} ${j + 1}">${opts(FACTIONS, p.faction, t('opp_faction'))}</select>
         <select data-k="disposition" aria-label="${esc(t('opp_disp'))} ${j + 1}">${opts(DISPOSITIONS, p.disposition, t('opp_disp'))}</select>
         <input data-k="name" value="${esc(p.name || '')}" maxlength="40" placeholder="${esc(t('opp_name'))}">
-        <input data-k="note" class="wide" value="${esc(p.note || '')}" maxlength="200" placeholder="${esc(t('opp_player_note'))}"></div>`).join('')}</div>
+        <input data-k="note" class="wide" value="${esc(p.note || '')}" maxlength="200" placeholder="${esc(t('opp_player_note'))}">
+        <button type="button" class="btn ghost sm${p.list ? ' has' : ''}" data-oplist="${j}" title="${esc(L('Armeeliste', 'Army list'))}">📋${p.list ? ' ✓' : ''}</button></div>`).join('')}</div>
       ${ours.length && factions.length ? `<h3 class="sub">${esc(t('mt_title'))}</h3><div class="scroll matrix-wrap"><table class="matrix ratings"><thead><tr><th class="corner"></th>${ours.map(l => `<th>${esc(l.player_id ? pname(l.player_id) : '')}<br><small class="mute">${esc(short(l.faction))}</small></th>`).join('')}<th>Ø</th></tr></thead><tbody>
         ${factions.map(p => { const vals = ours.map(l => pv(l, p)); const ok = vals.filter(v => v != null); return `<tr><th>${esc(short(p.faction))}${p.disposition ? `<br><small class="mute">${esc(p.disposition)}</small>` : ''}</th>${vals.map(v => `<td class="rt ${rtClass(v)}">${v ?? '·'}</td>`).join('')}<td class="num">${ok.length ? fmt1(avg(ok)) : ''}</td></tr>`; }).join('')}
         <tr class="sum"><th>Ø</th>${ours.map(l => { const ok = factions.map(p => pv(l, p)).filter(v => v != null); return `<td class="num">${ok.length ? fmt1(avg(ok)) : ''}</td>`; }).join('')}<td></td></tr></tbody></table></div>` : ''}
@@ -251,20 +406,164 @@ function oppsView(e, lineup) {
       <div class="form-actions"><button type="button" class="btn primary sm" data-oppround="${o.id}"${factions.length ? '' : ' disabled'}>${esc(t('opp_to_round'))}</button>${can('captain') ? `<button type="button" class="btn ghost sm" data-oppdel="${o.id}">${esc(t('delete'))}</button>` : ''}</div></details>`; }).join('')}
     <button type="button" class="btn ghost" data-oppadd>+ ${esc(t('opp_add'))}</button>`;
 }
+async function oppList(e, oid, j, ro) {
+  const o = (e.opponents || []).find(x => x.id === oid); if (!o) return; const p = o.players[j] || {};
+  if (ro) return showOppList(p, j);
+  const v = await modal(L(`Armeeliste ${LET(j)}${p.name ? ' · ' + p.name : ''}`, `Army list ${LET(j)}${p.name ? ' · ' + p.name : ''}`), `<p class="mute small">${esc(L('Text-Export der Liste einfügen. Fraktion, Disposition und Punkte werden erkannt und leere Felder ausgefüllt.', 'Paste the text export of the list. Faction, disposition and points are detected and empty fields filled in.'))}</p>
+    <textarea name="list" rows="14" maxlength="12000" class="te-paste" placeholder="${esc(L('Liste hier einfügen …', 'Paste the list here …'))}">${esc(p.list || '')}</textarea>`, { submit: t('save'), wide: true });
+  if (!v) return;
+  const txt = v.list.trim(); const d = detectList(txt);
+  editOpp(e, oid, x => { const q = x.players[j]; if (txt) q.list = txt; else delete q.list; if (d.faction && (!q.faction || q.faction !== d.faction)) q.faction = d.faction; if (d.disposition && !q.disposition) q.disposition = d.disposition; if (d.points) q.points = d.points; });
+  oppOpen = oid; state.render();
+  if (txt) toast(d.faction ? L(`Erkannt: ${d.faction}${d.disposition ? ' · ' + d.disposition : ''}`, `Detected: ${d.faction}${d.disposition ? ' · ' + d.disposition : ''}`) : L('Liste gespeichert – Fraktion bitte selbst wählen.', 'List saved – please choose the faction yourself.'));
+}
+function showOppList(p, j) { if (!p || !p.list) return; modal(`${LET(j)}${p.name ? ' · ' + p.name : ''} · ${p.faction || ''}`, `<pre class="te-pre">${esc(p.list)}</pre>`, { submit: t('close'), wide: true, single: true }); }
 
-// overview / archive: every round with opponent team, pairings, scores and notes – read-only
-function summaryView(e, lineup) {
-  const rs = rounds(e.id); const tr = teamResult(e); const ev = (D().events || []).find(x => x.id === e.event_id);
-  const rows = r => { const opp = r.opp || []; return (r.pairings || []).slice().sort((a, b) => a.o - b.o).map(p => { const l = lineup[p.o] || {}; const x = opp[+p.t] || {}; const g = gp(p.us, p.them);
-    return `<tr><td><b>${esc(l.player_id ? pname(l.player_id) : t('te_slot') + ' ' + (p.o + 1))}</b><br><small class="mute">${esc(l.faction || '–')}</small></td><td>${esc(x.name || '')}<br><small class="mute">${esc(x.faction || '–')}</small></td><td class="num">${p.us !== '' && p.us != null ? `${esc(p.us)} : ${esc(p.them)}` : '–'}</td><td>${g ? `<span class="tag ${g[0] > 10 ? 'win' : g[0] < 10 ? 'loss' : ''}">${g[0]}–${g[1]}</span>` : ''}</td></tr>`; }).join(''); };
-  const tot = r => { let a = 0, b = 0, n = 0; for (const p of r.pairings || []) { const g = gp(p.us, p.them); if (g) { a += g[0]; b += g[1]; n++; } } return n ? [a, b] : null; };
-  return `<section class="card te-sum"><div class="tiles">
-      <div class="tile main"><div class="tile-l">${esc(t('te_sum_rec'))}</div><div class="tile-big num">${tr.w}-${tr.d}-${tr.l}</div><div class="tile-s">${esc(t('te_sum_gp'))} ${tr.us}:${tr.them}</div></div>
-      <div class="tile"><div class="tile-l">${esc(t('te_rounds'))}</div><div class="tile-big num">${rs.length}</div><div class="tile-s">${ev ? esc(evRange(ev)) : ''}</div></div></div>
-    ${e.notes ? `<h3>${esc(t('te_notes'))}</h3><p class="te-note">${esc(e.notes)}</p>` : ''}</section>
-    ${rs.map(r => { const tt = tot(r); return `<section class="card"><div class="block-head"><h2>${esc(t('round'))} ${r.round_no}${r.opp_name ? ' · vs ' + esc(r.opp_name) : ''}</h2>${tt ? `<b class="num te-rt ${tt[0] > tt[1] ? 'win' : tt[0] < tt[1] ? 'loss' : ''}">${tt[0]} : ${tt[1]}</b>` : ''}</div>
-      ${(r.pairings || []).length ? `<div class="scroll"><table class="pairs"><thead><tr><th>${esc(t('player'))}</th><th>${esc(t('te_vs'))}</th><th>${esc(t('te_scores'))}</th><th>${esc(t('te_actual'))}</th></tr></thead><tbody>${rows(r)}</tbody></table></div>` : `<p class="mute small">${esc(t('te_sum_nopair'))}</p>`}
-      ${r.notes ? `<p class="te-note">${esc(r.notes)}</p>` : ''}</section>`; }).join('') || empty()}`;
+// ---------- pairing process (defender / attackers / choice), with tips from the predictions
+// draft.steps[k] = { ud, td, ua: [o, o], ta: [j, j], uc, tc }: our / their defender, our / their two attackers,
+// uc = the attacker of theirs our defender plays, tc = our attacker their defender picks. A step is the last one when 4 or
+// fewer players of each team are left: the refused attackers play each other, the last players play each other.
+function draftRun(size, steps) {
+  let ours = [...Array(size).keys()], theirs = [...Array(size).keys()]; const games = []; const out = [];
+  for (const s of steps) {
+    if (ours.length <= 1) break;
+    const st = { s, final: ours.length <= 4, ours: ours.slice(), theirs: theirs.slice() }; out.push(st);
+    st.complete = s.ud != null && s.td != null && (s.ua || []).length === 2 && (s.ta || []).length === 2 && s.uc != null && s.tc != null;
+    if (!st.complete) break;
+    games.push({ o: s.ud, t: s.uc, k: 'D' }, { o: s.tc, t: s.td, k: 'A' });
+    const ru = s.ua.find(x => x !== s.tc), rt = s.ta.find(x => x !== s.uc);
+    ours = ours.filter(x => x !== s.ud && x !== s.tc); theirs = theirs.filter(x => x !== s.td && x !== s.uc);
+    if (st.final) { games.push({ o: ru, t: rt, k: 'R' }); ours = ours.filter(x => x !== ru); theirs = theirs.filter(x => x !== rt); }
+  }
+  if (ours.length === 1 && theirs.length === 1) { games.push({ o: ours[0], t: theirs[0], k: 'L' }); ours = []; theirs = []; }
+  return { out, games, ours, theirs, done: !ours.length };
+}
+const second = (arr, dir) => { const s = arr.slice().sort((a, b) => dir * (a - b)); return s.length > 1 ? s[1] : s[0]; };
+function pairAssist(e, lineup, opp, rd, val) {
+  const size = e.size; const steps = ((rd.draft || {}).steps || []).map(s => Object.assign({ ua: [], ta: [] }, s));
+  const run = draftRun(size, steps);
+  let last = run.out[run.out.length - 1];
+  if ((!last || last.complete) && !run.done) { const ns = { ua: [], ta: [] }; steps.push(ns); const r2 = draftRun(size, steps); last = r2.out[r2.out.length - 1]; run.out = r2.out; }
+  const on = n => esc(slotName(lineup[n], n)), tn = j => esc(oppName(opp[j], j));
+  const vv = (o, j) => fmtN(val(o, j));
+  const stepHtml = (st, k) => {
+    const s = st.s; const cur = !st.complete;
+    if (!cur) { const ru = s.ua.find(x => x !== s.tc), rt = s.ta.find(x => x !== s.uc);
+      return `<li class="pa-done"><b>${esc(L('Schritt', 'Step'))} ${k + 1}</b> · ${esc(L('Defender', 'Defender'))} ${on(s.ud)} ${esc(t('te_vs'))} ${tn(s.uc)} · ${on(s.tc)} ${esc(t('te_vs'))} ${tn(s.td)} (${esc(L('Defender', 'defender'))})${st.final ? ` · ${on(ru)} ${esc(t('te_vs'))} ${tn(rt)} (${esc(L('abgelehnt', 'refused'))})` : ` · ${esc(L('abgelehnt zurück', 'refused back'))}: ${on(ru)}, ${tn(rt)}`}</li>`; }
+    // tips: our defender = best worst case (they send their two best attackers, we take the better one = 2nd lowest)
+    const dScore = d => second(st.theirs.map(j => val(d, j)), 1);
+    const tipD = st.ours.slice().sort((a, b) => dScore(b) - dScore(a))[0];
+    const likelyTD = st.theirs.slice().sort((a, b) => second(st.ours.map(o => val(o, a)), -1) - second(st.ours.map(o => val(o, b)), -1))[0];
+    const restOurs = st.ours.filter(x => x !== s.ud), restTheirs = st.theirs.filter(x => x !== s.td);
+    const tipA = s.td != null ? restOurs.slice().sort((a, b) => val(b, s.td) - val(a, s.td)).slice(0, 2) : [];
+    const tipC = (s.ta || []).length === 2 && s.ud != null ? s.ta.slice().sort((a, b) => val(s.ud, b) - val(s.ud, a))[0] : null;
+    const sel2 = (f, list, v, fmt, blank) => `<select data-pa="${k}|${f}">${opts(list.map(x => [x, fmt(x)]), v ?? '', blank)}</select>`;
+    const tip = txt => txt ? `<small class="pa-tip">💡 ${txt}</small>` : '';
+    const uaOpts = i => restOurs.filter(x => x !== (s.ua || [])[1 - i]);
+    const taOpts = i => restTheirs.filter(x => x !== (s.ta || [])[1 - i]);
+    return `<li class="pa-cur"><b>${esc(L('Schritt', 'Step'))} ${k + 1}${st.final ? ' · ' + esc(L('letzter', 'last')) : ''}</b> <span class="mute small">${st.ours.length} ${esc(L('je Team übrig', 'left per team'))}</span>
+      <div class="pa-grid">
+        <label>${esc(L('Unser Defender', 'Our defender'))}${sel2('ud', st.ours, s.ud, x => slotName(lineup[x], x), '–')}${tip(tipD != null ? `${on(tipD)} (${esc(L('mind.', 'at least'))} ≈${fmtN(dScore(tipD))})` : '')}</label>
+        <label>${esc(L('Ihr Defender', 'Their defender'))}${sel2('td', st.theirs, s.td, x => oppName(opp[x], x), '–')}${tip(likelyTD != null && s.td == null ? `${esc(L('wahrscheinlich', 'likely'))} ${tn(likelyTD)}` : '')}</label>
+        <label>${esc(L('Unsere Attacker', 'Our attackers'))}<span class="pa-two">${sel2('ua0', uaOpts(0), (s.ua || [])[0], x => slotName(lineup[x], x), '–')}${sel2('ua1', uaOpts(1), (s.ua || [])[1], x => slotName(lineup[x], x), '–')}</span>${tip(tipA.length ? `${tipA.map(on).join(' + ')} (${tipA.map(o => '≈' + vv(o, s.td)).join(', ')})` : s.td == null ? esc(L('erst ihren Defender wählen', 'choose their defender first')) : '')}</label>
+        <label>${esc(L('Ihre Attacker', 'Their attackers'))}<span class="pa-two">${sel2('ta0', taOpts(0), (s.ta || [])[0], x => oppName(opp[x], x), '–')}${sel2('ta1', taOpts(1), (s.ta || [])[1], x => oppName(opp[x], x), '–')}</span></label>
+        <label>${esc(L('Unser Defender spielt gegen', 'Our defender plays'))}${sel2('uc', s.ta || [], s.uc, x => `${oppName(opp[x], x)}${s.ud != null ? ' · ≈' + vv(s.ud, x) : ''}`, '–')}${tip(tipC != null && s.uc == null ? `${tn(tipC)} (≈${vv(s.ud, tipC)})` : '')}</label>
+        <label>${esc(L('Ihr Defender wählt', 'Their defender picks'))}${sel2('tc', s.ua || [], s.tc, x => `${slotName(lineup[x], x)}${s.td != null ? ' · ≈' + vv(x, s.td) : ''}`, '–')}</label>
+      </div></li>`;
+  };
+  const fixed = run.games; const fixSum = fixed.reduce((a, g) => a + val(g.o, g.t), 0);
+  const rest = run.done ? { total: 0 } : bestAssign(run.ours, run.theirs, val);
+  const kind = { D: L('Defender', 'Defender'), A: L('Attacker', 'Attacker'), R: L('Abgelehnt', 'Refused'), L: L('Letztes Spiel', 'Last game') };
+  return `<details class="card pa"${(rd.pairings || []).length === size ? '' : ' open'}><summary><h2>${esc(L('Pairing-Prozess', 'Pairing process'))}</h2><span class="mute small">${esc(L('Defender · Attacker · Wahl', 'defender · attackers · choice'))}</span></summary>
+    <p class="mute small">${esc(L('Schritt für Schritt eintragen, was beide Teams legen. Die Tipps (💡) kommen aus der Vorhersage-Matrix unten: Defender mit dem besten schlechtesten Fall, die zwei stärksten Attacker gegen ihren Defender, die bessere Wahl.', 'Enter step by step what both teams put down. The tips (💡) come from the prediction matrix below: the defender with the best worst case, the two strongest attackers against their defender, the better choice.'))}</p>
+    <ol class="pa-steps">${run.out.map(stepHtml).join('')}</ol>
+    ${fixed.length ? `<div class="pa-fixed"><b>${esc(L('Feste Paarungen', 'Fixed pairings'))}</b><ul>${fixed.map(g => `<li><span>${on(g.o)} ${esc(t('te_vs'))} ${tn(g.t)} <small class="mute">${esc(kind[g.k])}</small></span><span class="num ${heat(val(g.o, g.t))}">≈${vv(g.o, g.t)}</span></li>`).join('')}</ul>
+      <p class="small">${esc(L('Erwartet', 'Expected'))}: <b>≈ ${fmtN(fixSum + rest.total)} GP</b>${run.done ? '' : ` <span class="mute">(${esc(L('fest', 'fixed'))} ${fmtN(fixSum)} + ${esc(L('bestmöglicher Rest', 'best possible rest'))} ${fmtN(rest.total)})`}</span></p></div>` : ''}
+    <div class="form-actions">${run.done ? `<button type="button" class="btn primary sm" data-paapply>${esc(L('Als Pairings übernehmen', 'Use as pairings'))}</button>` : ''}${steps.some(s => s.ud != null || s.td != null) ? `<button type="button" class="btn ghost sm" data-pareset>${esc(L('Neu starten', 'Start over'))}</button>` : ''}</div></details>`;
+}
+function paChange(rd, key, value, size) {
+  const [k, f] = key.split('|'); const steps = JSON.parse(JSON.stringify(((rd.draft || {}).steps) || [])).slice(0, +k + 1);
+  while (steps.length <= +k) steps.push({ ua: [], ta: [] });
+  const s = Object.assign({ ua: [], ta: [] }, steps[+k]); const v = value === '' ? null : +value;
+  if (f === 'ud') { s.ud = v; s.ua = []; s.tc = null; s.uc = null; }
+  if (f === 'td') { s.td = v; s.ta = []; s.uc = null; s.tc = null; }
+  if (f === 'ua0' || f === 'ua1') { const a = s.ua.slice(); a[f === 'ua0' ? 0 : 1] = v; s.ua = a.filter(x => x != null); s.tc = null; }
+  if (f === 'ta0' || f === 'ta1') { const a = s.ta.slice(); a[f === 'ta0' ? 0 : 1] = v; s.ta = a.filter(x => x != null); s.uc = null; }
+  if (f === 'uc') s.uc = v; if (f === 'tc') s.tc = v;
+  // last step with 3 left: after the defender the other two are the attackers
+  const run = draftRun(size, steps.slice(0, +k)); const pool = run.ours.length;
+  if (pool === 3) { if (s.ud != null && s.ua.length < 2) s.ua = run.ours.filter(x => x !== s.ud); if (s.td != null && s.ta.length < 2) s.ta = run.theirs.filter(x => x !== s.td); }
+  steps[+k] = s; patchRound(rd, { draft: { steps } });
+}
+
+function roundView(e, lineup, rd) {
+  setTimeout(() => liveRound(e, lineup, rd), 0);
+  const size = e.size;
+  const opp = [...Array(size)].map((_, i) => Object.assign({ faction: '', disposition: '', name: '' }, (rd.opp || [])[i] || {}));
+  const pred = rd.predictions || {}; const pairs = rd.pairings || [];
+  const pairOf = o => pairs.find(p => p.o === o);
+  const used = new Set(pairs.filter(p => p.t != null && p.t !== '').map(p => +p.t));
+  const linked = (e.opponents || []).find(o => o.id === rd.opp_team);
+  const oppPl = j => linked ? linked.players[j] : null;
+  let predTot = 0, predN = 0, ourTot = 0, theirTot = 0, done = 0;
+  const rows = lineup.map((l, o) => {
+    const p = pairOf(o) || {}; const tIdx = p.t === '' || p.t == null ? null : +p.t;
+    const pv = tIdx != null ? pred[`${o}-${tIdx}`] : null;
+    const g = tIdx != null ? gp(p.us, p.them) : null;
+    if (pv != null && tIdx != null) { predTot += +pv; predN++; }
+    if (g) { ourTot += g[0]; theirTot += g[1]; done++; }
+    const delta = g && pv != null ? g[0] - pv : null;
+    const x = tIdx != null ? opp[tIdx] : null; const pm = x ? primaryOf(l.disposition, x.disposition) : '';
+    const op = tIdx != null ? oppPl(tIdx) : null; const mine = l.player_id && +l.player_id === +myPlayer();
+    const links = [l.list ? `<button type="button" class="te-mini" data-lview="${o}">📋 ${esc(L('Liste', 'List'))}</button>` : '', op && op.list ? `<button type="button" class="te-mini" data-oplview="${tIdx}">📋 ${esc(L('Gegner', 'Opponent'))}</button>` : '',
+      pm ? `<button type="button" class="te-mini" data-lay="${o}">🗺 ${esc(L('Layouts', 'Layouts'))}</button>` : '', mine && l.list && can('app:deploy') ? `<button type="button" class="te-mini" data-deploy="${o}">⤢ ${esc(L('Aufstellen', 'Deploy'))}</button>` : ''].filter(Boolean).join('');
+    return `<tr data-o="${o}"><th>${esc(slotName(l, o))}<br><small class="mute">${esc(l.faction || '–')}</small></th>
+      <td><select data-pair="${o}" aria-label="${esc(t('te_vs'))}">${opts(opp.map((y, j) => [j, `${LET(j)} · ${y.name ? y.name + ' · ' : ''}${y.faction || t('te_slot') + ' ' + (j + 1)}`]).filter(([j]) => j === tIdx || !used.has(j)), tIdx, t('unpaired'))}</select>
+        ${pm ? `<small class="te-pm">Primary: ${esc(pm)}</small>` : ''}${links ? `<span class="te-links">${links}</span>` : ''}</td>
+      <td class="num ${heat(pv)}">${pv != null ? esc(pv) : '–'}</td>
+      <td class="nowrap"><input class="sc" data-us="${o}" type="number" inputmode="numeric" min="0" max="200" value="${esc(p.us ?? '')}" aria-label="${esc(t('our_score'))}" ${tIdx == null ? 'disabled' : ''}> : <input class="sc" data-them="${o}" type="number" inputmode="numeric" min="0" max="200" value="${esc(p.them ?? '')}" aria-label="${esc(t('opp_score'))}" ${tIdx == null ? 'disabled' : ''}></td>
+      <td class="nowrap" data-res="${o}">${resCell(g)}</td>
+      <td class="num ${deltaCls(delta)}" data-delta="${o}">${deltaTxt(delta)}</td></tr>`;
+  }).join('');
+  const allDone = done === size && size > 0;
+  // values for best pairing and pairing tips: the predictions, else the matrix / match log, else 10
+  const val = (o, j) => { const v = pred[`${o}-${j}`]; if (v != null) return +v; const sg = predictFor(e, lineup[o], opp[j].faction); return sg ? sg.v : 10; };
+  const ready = opp.every(x => x.faction) && lineup.every(l => l.faction);
+  const bp = ready ? bestPairing(size, val) : null;
+  return `<section class="card"><div class="grid2"><label>${esc(t('rd_opp_team'))}<select data-opplink>${opts((e.opponents || []).map(o => [o.id, o.name || t('opp_unnamed')]), rd.opp_team || '', t('rd_manual'))}</select></label>
+      <label>${esc(t('opp_team_name'))}<input data-oppname value="${esc(rd.opp_name || '')}" maxlength="60"${linked ? ' readonly' : ''}></label></div>
+      ${linked ? `<div class="chips opp-chips">${opp.map((x, j) => `<span class="chip"><b>${LET(j)}</b> ${esc(x.faction || '–')}${x.disposition ? ` · <small>${esc(x.disposition)}</small>` : ''}${x.name ? ` · <small>${esc(x.name)}</small>` : ''}${oppPl(j) && oppPl(j).list ? ` <button type="button" class="te-mini" data-oplview="${j}" aria-label="${esc(L('Armeeliste', 'Army list'))}">📋</button>` : ''}</span>`).join('')}</div><p class="mute small">${esc(t('rd_linked_hint'))}</p>` : `<h3 class="sub">${esc(t('te_opp_lineup'))}</h3>
+      <div class="lineup">${opp.map((x, j) => `<div class="lu" data-oslot="${j}"><span class="lu-n">${LET(j)}</span>
+        <select data-of="faction" aria-label="${esc(t('opp_faction'))} ${j + 1}">${opts(FACTIONS, x.faction, t('opp_faction'))}</select>
+        <select data-of="disposition" aria-label="${esc(t('opp_disp'))} ${j + 1}">${opts(DISPOSITIONS, x.disposition, t('opp_disp'))}</select>
+        <input data-of="name" value="${esc(x.name || '')}" maxlength="40" placeholder="${esc(t('opp_name'))}" aria-label="${esc(t('opp_name'))} ${j + 1}"></div>`).join('')}</div>`}</section>
+    <section class="card"><div class="block-head"><h2>${esc(t('te_matrix'))}</h2><button class="btn ghost sm" data-apply>${esc(t('te_apply'))}</button></div>
+      <div class="scroll matrix-wrap"><table class="matrix heat"><thead><tr><th class="corner"></th>${opp.map((x, j) => `<th><span class="oh">${LET(j)}</span>${esc(short(x.faction) || '–')}${x.name ? `<br><small class="mute">${esc(x.name)}</small>` : ''}</th>`).join('')}<th>Ø</th></tr></thead><tbody>
+      ${lineup.map((l, o) => { const vals = [];
+        const cells = opp.map((x, j) => { const v = pred[`${o}-${j}`]; const sg = predictFor(e, l, x.faction); if (v != null) vals.push(+v);
+          const paired = (pairOf(o) || {}).t; const isPair = paired !== '' && paired != null && +paired === j; const pm = primaryOf(l.disposition, x.disposition);
+          return `<td class="${heat(v ?? null)}${isPair ? ' paired' : ''}"${pm ? ` title="Primary: ${esc(pm)}"` : ''}><select data-pred="${o}-${j}" aria-label="${esc(pname(l.player_id))} vs ${esc(x.faction || '')}">${opts(PRED_VALUES.map(n => [n, String(n)]), v ?? '', '·')}</select>
+            ${sg ? `<small class="sg" title="${esc(sg.src === 'x' ? t('st_matrix') + ' ' + sg.r : sg.src === 'm' ? 'Master Matrix' : sg.src === 'p' ? t('player') : 'Team')}">≈${esc(fmtN(sg.v))}${sg.n ? ` (${sg.n})` : ''}</small>` : ''}</td>`; }).join('');
+        return `<tr><th>${esc(slotName(l, o))}<br><small class="mute">${esc(short(l.faction) || '–')}</small></th>${cells}<td class="num ${heat(vals.length ? avg(vals) : null)}">${vals.length ? fmt1(avg(vals)) : ''}</td></tr>`; }).join('')}
+      </tbody></table></div><p class="mute small">${esc(t('te_suggest_note2'))}</p></section>
+    ${ready ? pairAssist(e, lineup, opp, rd, val) : ''}
+    <section class="card"><h2>${esc(t('te_pairings'))}</h2>
+      ${bp ? `<div class="pair-sug"><div><b>${esc(t('ps_title'))}</b> <span class="mute">≈ ${fmtN(bp.total)} GP</span><br><small>${bp.map.map((j, o) => `${esc(slotName(lineup[o], o))} → ${LET(j)} ${esc(short(opp[j].faction))}`).join(' · ')}</small></div>
+        <button type="button" class="btn ghost sm" data-usepair="${bp.map.join(',')}">${esc(t('ps_use'))}</button></div>` : `<p class="mute small">${esc(t('ps_need'))}</p>`}
+      <div class="scroll"><table class="pairs"><thead><tr><th>${esc(t('player'))}</th><th>${esc(t('te_vs'))}</th><th>${esc(t('te_pred'))}</th><th>${esc(t('te_scores'))}</th><th>${esc(t('te_actual'))}</th><th>${esc(t('te_delta'))}</th></tr></thead><tbody>${rows}</tbody>
+      <tfoot><tr><th colspan="2">${esc(t('te_total'))}</th><td class="num" data-tot="pred">${predN ? fmtN(predTot) : '–'}</td><td></td><td><b class="num" data-tot="act">${done ? `${ourTot}–${theirTot}` : '–'}</b></td><td class="num" data-tot="delta"></td></tr></tfoot></table></div>
+      <div class="form-actions">${rd.logged ? `<span class="tag">✓ ${esc(t('te_logged'))}</span>` : can('captain') ? `<button class="btn primary sm" data-tolog ${allDone ? '' : 'disabled'}>${esc(t('te_to_log'))}</button>` : `<small class="mute">${esc(t('te_log_captain'))}</small>`}</div></section>
+    <section class="card live-round" data-liveround="${rd.id}"><div class="block-head"><h2><span class="wt-dot"></span>Live</h2><span class="row-actions"><a class="btn ghost sm" href="#/watch">${esc(t('lr_all'))}</a>${rd.logged ? '' : `<button type="button" class="btn ghost sm" data-mkgames>${esc(t('lr_make'))}</button>`}</span></div>
+      <div data-livebox><p class="mute small">${esc(t('loading'))}</p></div></section>
+    <section class="card"><h2>${esc(t('rd_notes'))}</h2><textarea class="notes" data-rdnotes rows="4" maxlength="8000" placeholder="${esc(t('rd_notes_ph'))}">${esc(rd.notes || '')}</textarea></section>`;
+}
+async function showLayouts(l, x) {
+  const pm = primaryOf(l.disposition, x.disposition);
+  let tx = null; try { tx = await db.rpc('mission_texts', { p_token: null }); if (Array.isArray(tx)) tx = tx[0] || null; } catch (_) {}
+  const ls = layouts(dispId(l.disposition), dispId(x.disposition), tx && tx.layouts);
+  modal(`${l.disposition} vs ${x.disposition}`, `<p>${esc(L('Unsere Primary Mission', 'Our primary mission'))}: <b>${esc(pm || '–')}</b></p>
+    ${ls.length ? `<div class="te-lays">${ls.map(y => `<figure class="te-lay${y.portrait ? ' portrait' : ''}"><div><img src="${esc(y.img)}" alt="Layout ${esc(y.n)}" loading="lazy">${y.ov && y.labels ? `<img class="ov" src="${esc(y.labels)}" alt="" loading="lazy">` : ''}</div><figcaption>Layout ${esc(y.n)}</figcaption></figure>`).join('')}</div>
+      <p class="mute small">${esc(L('Quelle', 'Source'))}: gdmissions.app</p>` : `<p class="mute">${esc(L('Keine Layouts gefunden.', 'No layouts found.'))}</p>`}`, { submit: t('close'), wide: true, single: true });
 }
 
 // pairing set → a tracker game for each paired player (debounced, quiet unless new games were created); live scores polled while the round is open
@@ -282,66 +581,11 @@ function liveRound(e, lineup, rd) {
       let cell = `<span class="mute">${esc(x ? t('lr_nogame') : t('unpaired'))}</span>`, gpc = '';
       if (g) { const sc = liveScore(g.state); if (sc.started || g.done) { const v = gp(sc.a, sc.b); us += v[0]; them += v[1]; n++; gpc = `<span class="tag ${v[0] > 10 ? 'win' : v[0] < 10 ? 'loss' : ''}">${v[0]}–${v[1]}</span>`; }
         cell = `<a href="#/watch/${g.id}" class="lr-sc"><b class="num">${sc.a} : ${sc.b}</b> <small class="mute">${esc(g.done ? t('lr_done') : sc.started ? `${t('round')} ${sc.round}` : t('lr_notstarted'))}</small></a>`; }
-      return `<tr><th>${esc(l.player_id ? pname(l.player_id) : t('te_slot') + ' ' + (o + 1))}<br><small class="mute">${esc(l.faction || '–')}</small></th><td>${x ? `${esc(x.name || '')}<br><small class="mute">${esc(x.faction || '–')}</small>` : '–'}</td><td>${cell}</td><td>${gpc}</td></tr>`; }).join('');
+      return `<tr><th>${esc(slotName(l, o))}<br><small class="mute">${esc(l.faction || '–')}</small></th><td>${x ? `${esc(x.name || '')}<br><small class="mute">${esc(x.faction || '–')}</small>` : '–'}</td><td>${cell}</td><td>${gpc}</td></tr>`; }).join('');
     box.innerHTML = `<div class="scroll"><table class="pairs"><thead><tr><th>${esc(t('player'))}</th><th>${esc(t('te_vs'))}</th><th>${esc(t('lr_score'))}</th><th>${esc(t('te_actual'))}</th></tr></thead><tbody>${tr}</tbody>
       <tfoot><tr><th colspan="3">${esc(t('lr_team'))} <small class="mute">(${n}/${lineup.length})</small></th><td><b class="num">${n ? `${us}–${them}` : '–'}</b></td></tr></tfoot></table></div><p class="mute small">${esc(t('lr_hint'))}</p>`;
   };
   fill(); liveT = setInterval(() => { if (document.visibilityState === 'visible') fill(); }, 8000);
-}
-
-function roundView(e, lineup, rd) {
-  setTimeout(() => liveRound(e, lineup, rd), 0);
-  const size = e.size;
-  const opp = [...Array(size)].map((_, i) => Object.assign({ faction: '', disposition: '', name: '' }, (rd.opp || [])[i] || {}));
-  const pred = rd.predictions || {}; const pairs = rd.pairings || [];
-  const pairOf = o => pairs.find(p => p.o === o);
-  const used = new Set(pairs.filter(p => p.t != null && p.t !== '').map(p => +p.t));
-  let predTot = 0, predN = 0, ourTot = 0, theirTot = 0, done = 0;
-  const rows = lineup.map((l, o) => {
-    const p = pairOf(o) || {}; const tIdx = p.t === '' || p.t == null ? null : +p.t;
-    const pv = tIdx != null ? pred[`${o}-${tIdx}`] : null;
-    const g = tIdx != null ? gp(p.us, p.them) : null;
-    if (pv != null && tIdx != null) { predTot += +pv; predN++; }
-    if (g) { ourTot += g[0]; theirTot += g[1]; done++; }
-    const delta = g && pv != null ? g[0] - pv : null;
-    return `<tr data-o="${o}"><th>${esc(pname(l.player_id) === '?' ? `${t('te_slot')} ${o + 1}` : pname(l.player_id))}<br><small class="mute">${esc(l.faction || '–')}</small></th>
-      <td><select data-pair="${o}" aria-label="${esc(t('te_vs'))}">${opts(opp.map((x, j) => [j, `${x.name ? x.name + ' · ' : ''}${x.faction || t('te_slot') + ' ' + (j + 1)}`]).filter(([j]) => j === tIdx || !used.has(j)), tIdx, t('unpaired'))}</select></td>
-      <td class="num ${heat(pv)}">${pv != null ? esc(pv) : '–'}</td>
-      <td class="nowrap"><input class="sc" data-us="${o}" type="number" inputmode="numeric" min="0" max="200" value="${esc(p.us ?? '')}" aria-label="${esc(t('our_score'))}" ${tIdx == null ? 'disabled' : ''}> : <input class="sc" data-them="${o}" type="number" inputmode="numeric" min="0" max="200" value="${esc(p.them ?? '')}" aria-label="${esc(t('opp_score'))}" ${tIdx == null ? 'disabled' : ''}></td>
-      <td class="nowrap" data-res="${o}">${resCell(g)}</td>
-      <td class="num ${deltaCls(delta)}" data-delta="${o}">${deltaTxt(delta)}</td></tr>`;
-  }).join('');
-  const allDone = done === size && size > 0;
-  const linked = (e.opponents || []).find(o => o.id === rd.opp_team);
-  // Best pairing from the predictions (or the matrix where nothing was entered)
-  const val = (o, j) => { const v = pred[`${o}-${j}`]; if (v != null) return +v; const sg = predictFor(e, lineup[o], opp[j].faction); return sg ? sg.v : 10; };
-  const ready = opp.every(x => x.faction) && lineup.every(l => l.faction);
-  const bp = ready ? bestPairing(size, val) : null;
-  return `<section class="card"><div class="grid2"><label>${esc(t('rd_opp_team'))}<select data-opplink>${opts((e.opponents || []).map(o => [o.id, o.name || t('opp_unnamed')]), rd.opp_team || '', t('rd_manual'))}</select></label>
-      <label>${esc(t('opp_team_name'))}<input data-oppname value="${esc(rd.opp_name || '')}" maxlength="60"${linked ? ' readonly' : ''}></label></div>
-      ${linked ? `<div class="chips opp-chips">${opp.map((x, j) => `<span class="chip"><b>${String.fromCharCode(65 + j)}</b> ${esc(x.faction || '–')}${x.disposition ? ` · <small>${esc(x.disposition)}</small>` : ''}${x.name ? ` · <small>${esc(x.name)}</small>` : ''}</span>`).join('')}</div><p class="mute small">${esc(t('rd_linked_hint'))}</p>` : `<h3 class="sub">${esc(t('te_opp_lineup'))}</h3>
-      <div class="lineup">${opp.map((x, j) => `<div class="lu" data-oslot="${j}"><span class="lu-n">${String.fromCharCode(65 + j)}</span>
-        <select data-of="faction" aria-label="${esc(t('opp_faction'))} ${j + 1}">${opts(FACTIONS, x.faction, t('opp_faction'))}</select>
-        <select data-of="disposition" aria-label="${esc(t('opp_disp'))} ${j + 1}">${opts(DISPOSITIONS, x.disposition, t('opp_disp'))}</select>
-        <input data-of="name" value="${esc(x.name || '')}" maxlength="40" placeholder="${esc(t('opp_name'))}" aria-label="${esc(t('opp_name'))} ${j + 1}"></div>`).join('')}</div>`}</section>
-    <section class="card"><div class="block-head"><h2>${esc(t('te_matrix'))}</h2><button class="btn ghost sm" data-apply>${esc(t('te_apply'))}</button></div>
-      <div class="scroll matrix-wrap"><table class="matrix heat"><thead><tr><th class="corner"></th>${opp.map((x, j) => `<th><span class="oh">${String.fromCharCode(65 + j)}</span>${esc(short(x.faction) || '–')}${x.name ? `<br><small class="mute">${esc(x.name)}</small>` : ''}</th>`).join('')}<th>Ø</th></tr></thead><tbody>
-      ${lineup.map((l, o) => { const vals = [];
-        const cells = opp.map((x, j) => { const v = pred[`${o}-${j}`]; const sg = predictFor(e, l, x.faction); if (v != null) vals.push(+v);
-          const paired = (pairOf(o) || {}).t; const isPair = paired !== '' && paired != null && +paired === j;
-          return `<td class="${heat(v ?? null)}${isPair ? ' paired' : ''}"><select data-pred="${o}-${j}" aria-label="${esc(pname(l.player_id))} vs ${esc(x.faction || '')}">${opts(PRED_VALUES.map(n => [n, String(n)]), v ?? '', '·')}</select>
-            ${sg ? `<small class="sg" title="${esc(sg.src === 'x' ? t('st_matrix') + ' ' + sg.r : sg.src === 'm' ? 'Master Matrix' : sg.src === 'p' ? t('player') : 'Team')}">≈${esc(fmt1(sg.v).replace('.0', ''))}${sg.n ? ` (${sg.n})` : ''}</small>` : ''}</td>`; }).join('');
-        return `<tr><th>${esc(l.player_id ? pname(l.player_id) : t('te_slot') + ' ' + (o + 1))}<br><small class="mute">${esc(short(l.faction) || '–')}</small></th>${cells}<td class="num ${heat(vals.length ? avg(vals) : null)}">${vals.length ? fmt1(avg(vals)) : ''}</td></tr>`; }).join('')}
-      </tbody></table></div><p class="mute small">${esc(t('te_suggest_note2'))}</p></section>
-    <section class="card"><h2>${esc(t('te_pairings'))}</h2>
-      ${bp ? `<div class="pair-sug"><div><b>${esc(t('ps_title'))}</b> <span class="mute">≈ ${fmt1(bp.total).replace('.0', '')} GP</span><br><small>${bp.map.map((j, o) => `${esc(lineup[o].player_id ? pname(lineup[o].player_id) : t('te_slot') + ' ' + (o + 1))} → ${String.fromCharCode(65 + j)} ${esc(short(opp[j].faction))}`).join(' · ')}</small></div>
-        <button type="button" class="btn ghost sm" data-usepair="${bp.map.join(',')}">${esc(t('ps_use'))}</button></div>` : `<p class="mute small">${esc(t('ps_need'))}</p>`}
-      <div class="scroll"><table class="pairs"><thead><tr><th>${esc(t('player'))}</th><th>${esc(t('te_vs'))}</th><th>${esc(t('te_pred'))}</th><th>${esc(t('te_scores'))}</th><th>${esc(t('te_actual'))}</th><th>${esc(t('te_delta'))}</th></tr></thead><tbody>${rows}</tbody>
-      <tfoot><tr><th colspan="2">${esc(t('te_total'))}</th><td class="num" data-tot="pred">${predN ? fmt1(predTot).replace('.0', '') : '–'}</td><td></td><td><b class="num" data-tot="act">${done ? `${ourTot}–${theirTot}` : '–'}</b></td><td class="num" data-tot="delta"></td></tr></tfoot></table></div>
-      <div class="form-actions">${rd.logged ? `<span class="tag">✓ ${esc(t('te_logged'))}</span>` : can('captain') ? `<button class="btn primary sm" data-tolog ${allDone ? '' : 'disabled'}>${esc(t('te_to_log'))}</button>` : `<small class="mute">${esc(t('te_log_captain'))}</small>`}</div></section>
-    <section class="card live-round" data-liveround="${rd.id}"><div class="block-head"><h2><span class="wt-dot"></span>Live</h2><span class="row-actions"><a class="btn ghost sm" href="#/watch">${esc(t('lr_all'))}</a>${rd.logged ? '' : `<button type="button" class="btn ghost sm" data-mkgames>${esc(t('lr_make'))}</button>`}</span></div>
-      <div data-livebox><p class="mute small">${esc(t('loading'))}</p></div></section>
-    <section class="card"><h2>${esc(t('rd_notes'))}</h2><textarea class="notes" data-rdnotes rows="4" maxlength="8000" placeholder="${esc(t('rd_notes_ph'))}">${esc(rd.notes || '')}</textarea></section>`;
 }
 
 // Opponent teams are kept on the event; rounds linked to a team follow its changes until they are logged.
@@ -362,35 +606,50 @@ async function roundForOpp(e, lineup, oid) {
   const rs = rounds(e.id);
   const existing = rs.find(r => r.opp_team === oid);
   if (existing) { roundSel = existing.round_no; step = 'rounds'; return state.render(); }
-  const empty = rs.find(r => !r.logged && !r.opp_team && !(r.opp || []).some(x => x.faction) && !(r.pairings || []).length);
+  const blank = rs.find(r => !r.logged && !r.opp_team && !(r.opp || []).some(x => x.faction) && !(r.pairings || []).length);
   const patch = { opp_team: o.id, opp_name: o.name, opp: o.players.map(p => ({ faction: p.faction, disposition: p.disposition, name: p.name })), predictions: fillPred(e, lineup, o.players, {}) };
-  if (empty) { patchRound(empty, patch); roundSel = empty.round_no; step = 'rounds'; return state.render(); }
+  if (blank) { patchRound(blank, patch); roundSel = blank.round_no; step = 'rounds'; return state.render(); }
   const n = Math.max(0, ...rs.map(r => r.round_no)) + 1;
   await act(async () => { await db.insert('tevent_rounds', Object.assign({ tevent_id: e.id, round_no: n, pairings: [] }, patch)); roundSel = n; step = 'rounds'; }, ['tevent_rounds'], false);
 }
+function setBench(e, fn) { const b = JSON.parse(JSON.stringify(e.bench || [])); fn(b); patchEvent({ bench: b }); }
 function bind(el, e, lineup, rd, ro) {
   el.onclick = async ev => {
+    const back = ev.target.closest('[data-back]'); if (back) { ev.preventDefault(); sel = null; return state.render(); }
     const b = ev.target.closest('button'); if (!b) return;
-    if (b.dataset.back !== undefined) { sel = null; return state.render(); }
-    if (b.dataset.step) { step = b.dataset.step; return state.render(); }
-    if (ro && !b.dataset.round && b.dataset.back === undefined) return;
+    if (b.dataset.step) { const was = step; step = b.dataset.step; slide = STEPS.indexOf(step) > STEPS.indexOf(was) ? 'l' : STEPS.indexOf(step) < STEPS.indexOf(was) ? 'r' : ''; state.render(); if (b.closest('.te-check, .block-head')) $('.te-tabs', el)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (b.dataset.round) { roundSel = +b.dataset.round; return state.render(); }
+    // viewing works for everyone
+    if (b.dataset.lview != null) { const l = lineup[+b.dataset.lview]; return viewList(l && l.list, l && l.player_id ? pname(l.player_id) : ''); }
+    if (b.dataset.oplview != null && rd) { const o = (e.opponents || []).find(x => x.id === rd.opp_team); return showOppList(o && o.players[+b.dataset.oplview], +b.dataset.oplview); }
+    if (b.dataset.lay != null && rd) { const o = +b.dataset.lay; const p = (rd.pairings || []).find(x => x.o === o); if (p) showLayouts(lineup[o], (rd.opp || [])[+p.t] || {}); return; }
+    if (b.dataset.oplist != null && ro) { const oc = b.closest('[data-opp]'); return oppList(e, oc.dataset.opp, +b.dataset.oplist, true); }
+    if (b.dataset.deploy != null) { const l = lineup[+b.dataset.deploy]; if (l && l.list) { try { sessionStorage.setItem('monolith.deploy.lb', String(l.list.id)); } catch (_) {} location.hash = '#/deploy'; } return; }
+    if (ro) return;
     if (b.dataset.tedel !== undefined && can('captain')) {
       if (!await confirmBox(t('te_delete_q', { title: e.title }))) return;
       const id = e.id; sel = null; return act(() => db.remove('tevents', { id }), ['tevents', 'tevent_rounds'], t('te_deleted')); }
     if (b.dataset.rddel && can('captain')) {
       if (!await confirmBox(t('rd_delete_q', { n: rd.round_no }))) return;
       roundSel = 1; return act(() => db.remove('tevent_rounds', { id: +b.dataset.rddel }), ['tevent_rounds']); }
+    if (b.dataset.lpick != null) return pickList(e, +b.dataset.lpick);
+    if (b.dataset.benchadd !== undefined && can('captain')) { setBench(e, x => x.push({ player_id: null, faction: '' })); return state.render(); }
+    if (b.dataset.benchdel != null && can('captain')) { setBench(e, x => x.splice(+b.dataset.benchdel, 1)); return state.render(); }
+    if (b.dataset.oplist != null) { const oc = b.closest('[data-opp]'); return oppList(e, oc.dataset.opp, +b.dataset.oplist, false); }
     if (b.dataset.mxfill !== undefined) { const add = liveRatings([...new Set([...lineup.map(l => l.faction).filter(Boolean), ...teamArmies()])], e.matrix || {});
       patchEvent({ matrix: Object.assign({}, e.matrix, add) }); toast(t('mx_filled', { n: Object.keys(add).length })); return state.render(); }
-    if (b.dataset.mxreset !== undefined) { if (!await confirmBox(t('mx_reset_q'))) return; patchEvent({ matrix: liveRatings([...new Set([...lineup.map(l => l.faction).filter(Boolean), ...teamArmies()])]) }); return state.render(); }
+    if (b.dataset.mxreset !== undefined) { if (!await confirmBox(t('mx_reset_q'), { title: t('mx_reset'), submit: t('mx_reset') })) return; patchEvent({ matrix: liveRatings([...new Set([...lineup.map(l => l.faction).filter(Boolean), ...teamArmies()])]) }); return state.render(); }
     if (b.dataset.oppadd !== undefined) { const o = newOpp(e.size); oppOpen = o.id; patchOpps(e, [...(e.opponents || []), o]); return state.render(); }
     if (b.dataset.oppdel) { const o = (e.opponents || []).find(x => x.id === b.dataset.oppdel); if (o && await confirmBox(o.name || t('opp_unnamed'))) { patchOpps(e, e.opponents.filter(x => x.id !== o.id)); state.render(); } return; }
     if (b.dataset.oppround) return roundForOpp(e, lineup, b.dataset.oppround);
     if (b.dataset.usepair && rd) { const map = b.dataset.usepair.split(',').map(Number); const old = rd.pairings || [];
       const pairs = map.map((j, o) => { const p = old.find(x => x.o === o && +x.t === j) || {}; return { o, t: j, us: p.us ?? '', them: p.them ?? '' }; });
       patchRound(rd, { pairings: pairs }); autoGames(e, rd); return state.render(); }
+    if (b.dataset.paapply !== undefined && rd) { const run = draftRun(e.size, ((rd.draft || {}).steps) || []); if (!run.done) return; const old = rd.pairings || [];
+      const pairs = run.games.map(g => { const p = old.find(x => x.o === g.o && +x.t === g.t) || {}; return { o: g.o, t: g.t, us: p.us ?? '', them: p.them ?? '' }; }).sort((a, b) => a.o - b.o);
+      patchRound(rd, { pairings: pairs }); autoGames(e, rd); toast(L('Pairings übernommen', 'Pairings applied')); return state.render(); }
+    if (b.dataset.pareset !== undefined && rd) { if (!await confirmBox(L('Den Pairing-Prozess dieser Runde neu beginnen?', 'Start the pairing process of this round over?'), { title: L('Neu starten', 'Start over'), submit: L('Neu starten', 'Start over') })) return; patchRound(rd, { draft: {} }); return state.render(); }
     if (b.dataset.mkgames !== undefined && rd) { roundGames(e, rd); return; }
-    if (b.dataset.round) { roundSel = +b.dataset.round; return state.render(); }
     if (b.dataset.settings !== undefined) return editEvent(e);
     if (b.dataset.share !== undefined) return share(e);
     if (b.dataset.addround !== undefined) {
@@ -414,9 +673,12 @@ function bind(el, e, lineup, rd, ro) {
     const s = ev.target;
     if (s.dataset.allcols !== undefined) { allCols = s.checked; return state.render(); }
     if (ro) return;
-    if (s.closest('[data-slot]') && !can('captain')) return;
+    if ((s.closest('[data-slot]') || s.closest('[data-bench]')) && !can('captain')) return;
     if (s.dataset.mx) { const m = Object.assign({}, e.matrix); if (s.value === '') delete m[s.dataset.mx]; else m[s.dataset.mx] = +s.value; patchEvent({ matrix: m }); return state.render(); }
-    if (s.dataset.allcols !== undefined) { allCols = s.checked; return state.render(); }
+    if (s.dataset.pa && rd) { paChange(rd, s.dataset.pa, s.value, e.size); return state.render(); }
+    const bn = s.closest('[data-bench]');
+    if (bn && s.dataset.bf) { const i = +bn.dataset.bench; setBench(e, x => { x[i][s.dataset.bf] = s.dataset.bf === 'player_id' ? (s.value ? +s.value : null) : s.value;
+      if (s.dataset.bf === 'player_id' && s.value && !x[i].faction) { const a = (playerById(s.value)?.armies || []).find(y => y.army); if (a) x[i].faction = a.army; } }); return state.render(); }
     const oc = s.closest('[data-opp]'); const orow = s.closest('[data-op]');
     if (oc && orow && s.tagName === 'SELECT') { oppOpen = oc.dataset.opp; editOpp(e, oc.dataset.opp, o => { o.players[+orow.dataset.op][s.dataset.k] = s.value; }); return state.render(); }
     if (s.dataset.opplink !== undefined && rd) { const o = (e.opponents || []).find(x => x.id === s.value);
@@ -426,7 +688,9 @@ function bind(el, e, lineup, rd, ro) {
     const lu = s.closest('[data-slot]');
     if (lu && s.dataset.f) {
       const i = +lu.dataset.slot; const next = lineup.map(x => Object.assign({}, x));
+      const was = next[i].player_id;
       next[i][s.dataset.f] = s.dataset.f === 'player_id' ? (s.value ? +s.value : null) : s.value;
+      if (s.dataset.f === 'player_id' && next[i].player_id !== was) delete next[i].list; // a list belongs to its player
       if (s.dataset.f === 'player_id' && s.value) { const a = (playerById(s.value)?.armies || []).find(x => x.army); if (a && !next[i].faction) { next[i].faction = a.army; next[i].disposition = next[i].disposition || a.d1 || ''; } }
       if (s.dataset.f === 'faction') { const a = (playerById(next[i].player_id)?.armies || []).find(x => x.army === s.value); if (a && a.d1 && !next[i].disposition) next[i].disposition = a.d1; }
       const missing = liveRatings(next.map(x => x.faction).filter(Boolean), e.matrix || {});
@@ -458,7 +722,7 @@ function bind(el, e, lineup, rd, ro) {
 }
 const resCell = g => g ? `<b class="num">${scoreStr(g)}</b> ${resultBadge(resultOf(g))}` : '';
 const deltaCls = d => d == null ? '' : d > 0 ? 'up' : d < 0 ? 'down' : '';
-const deltaTxt = d => d == null ? '' : (d > 0 ? '+' : '') + fmt1(d).replace('.0', '');
+const deltaTxt = d => d == null ? '' : (d > 0 ? '+' : '') + fmtN(d);
 function scoreInput(s, rd) {
   const o = +(s.dataset.us ?? s.dataset.them); const pairs = (rd.pairings || []).map(p => Object.assign({}, p)); const p = pairs.find(x => x.o === o); if (!p) return;
   if (s.dataset.us !== undefined) p.us = s.value === '' ? '' : +s.value; else p.them = s.value === '' ? '' : +s.value;
@@ -483,11 +747,11 @@ function updateTotals(rd) {
 async function share(e) {
   const hasPw = await db.rpc('tevent_has_password', { p_id: e.id }).catch(() => false);
   const link = e.share_code ? `${location.origin}${location.pathname}#/live/${e.share_code}` : '';
-  const r = await modal(t('te_share'), `<p class="mute">${esc(t('te_share_intro'))}</p>
+  const r = await modal(t('te_share'), `<p class="mute">${esc(t('te_share_intro'))} ${esc(L('Armeelisten und Notizen sind im Link nicht enthalten.', 'Army lists and notes are not part of the link.'))}</p>
     ${link ? `<div class="share-link"><input readonly value="${esc(link)}" aria-label="Link"><button type="button" class="btn ghost sm" data-copy>${esc(t('copy_link'))}</button></div>
       <label>${esc(t('te_pw'))}<input name="pw" type="text" autocomplete="off" placeholder="${hasPw ? esc(t('te_pw_set')) + ' ••••' : ''}"></label>
       <div class="form-actions"><button type="button" class="btn ghost sm" data-pwsave>${esc(t('te_pw_save'))}</button>${hasPw ? `<button type="button" class="btn ghost sm" data-pwclear>${esc(t('te_pw_clear'))}</button>` : ''}<button type="button" class="btn ghost sm" data-kill>${esc(t('te_kill_link'))}</button></div>`
-      : `<button type="button" class="btn primary" data-make>${esc(t('te_make_link'))}</button>`}`, { submit: t('close'), onOpen: f => {
+      : `<button type="button" class="btn primary" data-make>${esc(t('te_make_link'))}</button>`}`, { submit: t('close'), single: true, onOpen: f => {
     f.addEventListener('click', async ev => {
       const b = ev.target.closest('button'); if (!b) return;
       if (b.dataset.copy !== undefined) { try { await navigator.clipboard.writeText(link); toast(t('copied')); } catch (_) { $('.share-link input', f).select(); } }
@@ -501,7 +765,7 @@ async function share(e) {
   return r;
 }
 
-// ---------------------------------------------------------------- public view-only page (#/live/<code>)
+// ---------------------------------------------------------------- view-only page for a share link (#/live/<code>)
 let liveTimer = null;
 export async function live(el, code) {
   clearInterval(liveTimer);
@@ -516,15 +780,17 @@ export async function live(el, code) {
     $('#lpw').addEventListener('submit', ev => { ev.preventDefault(); try { sessionStorage.setItem(pwKey, ev.target.pw.value); } catch (_) {} live(el, code); });
     return;
   }
-  const size = data.size;
-  el.innerHTML = pageHead(data.title, `${size}er Team · ${t('live_refresh')}`, `<span class="live-dot">● ${esc(t('te_live'))}</span>`) +
-    `<section class="card"><h2>${esc(t('te_lineup'))}</h2><ol class="live-lu">${(data.lineup || []).map(l => `<li><b>${esc(l.player || '–')}</b> <span class="mute">${esc(l.faction || '')}${l.disposition ? ' · ' + esc(l.disposition) : ''}</span></li>`).join('')}</ol></section>` +
-    (data.rounds || []).map(r => {
-      const pairs = r.pairings || []; let us = 0, them = 0, n = 0;
-      const lines = pairs.filter(p => p.t !== '' && p.t != null).map(p => { const l = (data.lineup || [])[p.o] || {}, x = (r.opp || [])[+p.t] || {}; const g = gp(p.us, p.them); if (g) { us += g[0]; them += g[1]; n++; }
-        const pv = (r.predictions || {})[`${p.o}-${p.t}`];
-        return `<li><span><b>${esc(l.player || '')}</b> <span class="mute">${esc(l.faction || '')}</span> ${esc(t('te_vs'))} <span class="mute">${esc(x.faction || '')}${x.name ? ' (' + esc(x.name) + ')' : ''}</span></span><span>${pv != null ? `<span class="tag ${heat(pv)}">${esc(t('te_pred'))} ${esc(pv)}</span> ` : ''}${g ? `<b class="num">${scoreStr(g)}</b> ${resultBadge(resultOf(g))}` : ''}</span></li>`; }).join('');
-      return `<section class="card"><div class="block-head"><h2>${esc(t('round'))} ${r.round_no}${r.opp_name ? ' · ' + esc(r.opp_name) : ''}</h2>${n ? `<b class="num live-score">${us}–${them}</b>` : ''}</div>${lines ? `<ul class="list live-pairs">${lines}</ul>` : `<p class="mute">${esc(t('unpaired'))}</p>`}</section>`;
-    }).join('');
+  const size = data.size; let tu = 0, tt = 0;
+  const rhtml = (data.rounds || []).map(r => {
+    const pairs = r.pairings || []; let us = 0, them = 0, n = 0;
+    const lines = pairs.filter(p => p.t !== '' && p.t != null).map(p => { const l = (data.lineup || [])[p.o] || {}, x = (r.opp || [])[+p.t] || {}; const g = gp(p.us, p.them); if (g) { us += g[0]; them += g[1]; n++; }
+      const pm = primaryOf(l.disposition, x.disposition);
+      return `<li><span><b>${esc(l.player || '')}</b> <span class="mute">${esc(l.faction || '')}</span> ${esc(t('te_vs'))} <span class="mute">${esc(x.faction || '')}${x.name ? ' (' + esc(x.name) + ')' : ''}</span>${pm ? `<br><small class="mute">Primary: ${esc(pm)}</small>` : ''}</span><span>${g ? `<b class="num">${scoreStr(g)}</b> ${resultBadge(resultOf(g))}` : ''}</span></li>`; }).join('');
+    if (n) { tu += us; tt += them; }
+    return `<section class="card"><div class="block-head"><h2>${esc(t('round'))} ${r.round_no}${r.opp_name ? ' · ' + esc(r.opp_name) : ''}</h2>${n ? `<b class="num live-score ${us > them ? 'win' : us < them ? 'loss' : ''}">${us}–${them}</b>` : ''}</div>${lines ? `<ul class="list live-pairs">${lines}</ul>` : `<p class="mute">${esc(t('unpaired'))}</p>`}</section>`;
+  }).reverse().join('');
+  el.innerHTML = pageHead(data.title, `${t('te_size_n', { n: size })} · ${t('live_refresh')}`, `<span class="live-dot">● ${esc(t('te_live'))}</span>`) +
+    (tu || tt ? `<section class="card te-sum"><div class="tiles"><div class="tile main"><div class="tile-l">${esc(t('te_sum_gp'))}</div><div class="tile-big num">${tu}:${tt}</div></div></div></section>` : '') + rhtml +
+    `<section class="card"><h2>${esc(t('te_lineup'))}</h2><ol class="live-lu">${(data.lineup || []).map(l => `<li><b>${esc(l.player || '–')}</b> <span class="mute">${esc(l.faction || '')}${l.disposition ? ' · ' + esc(l.disposition) : ''}</span></li>`).join('')}</ol></section>`;
   liveTimer = setInterval(() => { if (location.hash === '#/live/' + code) live(el, code); else clearInterval(liveTimer); }, 30000);
 }

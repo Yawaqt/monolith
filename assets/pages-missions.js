@@ -1,14 +1,14 @@
 // Mission tracker (admins, in test): score tracker + chess clock with the 11th edition mission deck –
 // Primary Mission from both Force Dispositions, Tactical Secondary cards drawn at random per round (or Fixed),
 // and every scoring condition as a button, so VP and the caps (15 per round, 45 each) are counted automatically.
-import { db, DEMO } from './db.js?v=202612171057';
-import { t, getLang } from './i18n.js?v=202612171057';
-import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612171057';
-import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612171057';
-import { swipe } from './ui.js?v=202612171057';
-import { loadList, parts as lvParts, myLists } from './lb-view.js?v=202612171057';
-import qrcode from './qr.js?v=202612171057';
-import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612171057';
+import { db, DEMO } from './db.js?v=202612181101';
+import { t, getLang } from './i18n.js?v=202612181101';
+import { state, esc, opts, toast, modal, can, myPlayer, players, pname, fmtDate, loadData } from './core.js?v=202612181101';
+import { FACTIONS, DISPOSITIONS as TEAM_DISP } from './data.js?v=202612181101';
+import { swipe } from './ui.js?v=202612181101';
+import { loadList, parts as lvParts, myLists } from './lb-view.js?v=202612181101';
+import qrcode from './qr.js?v=202612181101';
+import { layouts, LAYOUT_SRC, DISPOSITIONS, MATRIX, PRIMARY, SECONDARIES, secById, allowed, P_ROUND, P_MAX, S_ROUND, S_MAX, FIXED_MAX } from './missions-data.js?v=202612181101';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const lab = o => o[1]; // mission and card texts always in English, like the printed cards
@@ -775,6 +775,7 @@ export async function roundGames(ev, rd, quiet) {
     const st = { ...fresh(90), started: false };
     st.a.name = pname(l.player_id); st.a.army = l.faction || ''; st.a.disp = dispId(l.disposition);
     st.b.name = x.name || L('Gegner', 'Opponent'); st.b.army = x.faction || ''; st.b.disp = dispId(x.disposition);
+    if (l.list && l.list.data) st.a.lst = { id: l.list.id, name: l.list.name, faction: l.list.faction, data: l.list.data, at: l.list.at }; // list submitted in the team event
     games.push({ player_id: l.player_id, state: st, meta: { kind: 'Team Tournament', tevent_id: ev.id, tround_id: rd.id, title: ev.title, round: rd.round_no, opp_team: rd.opp_name || '', slot: p.o } });
   }
   if (!games.length) return null;
