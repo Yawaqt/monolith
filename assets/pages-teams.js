@@ -503,7 +503,7 @@ function paChange(rd, key, value, size) {
 
 // ---------- BCP: teams, players, factions and list links of a team event (the list texts need a BCP login, so they are linked)
 const bcpListUrl = id => 'https://www.bestcoastpairings.com/list/' + encodeURIComponent(id);
-const bcpFac = p => { if (p.sub && CHAPTERS.includes(p.sub)) return p.sub; const f = FACTIONS.find(x => nrm(x) === nrm(p.faction)); if (f) return f; return FACTIONS.find(x => p.sub && nrm(x) === nrm(p.sub)) || ''; };
+const bcpFac = p => { if (p.sub && CHAPTERS.includes(p.sub)) return p.sub; const n = nrm(p.faction); const f = n && (FACTIONS.find(x => nrm(x) === n) || FACTIONS.find(x => nrm(x).startsWith(n) || n.startsWith(nrm(x)))); if (f) return f; return FACTIONS.find(x => p.sub && nrm(x) === nrm(p.sub)) || ''; };
 async function bcpImport(e) {
   const ev = evOf(e); const url0 = e.bcp_url || (ev && ev.bcp_url) || '';
   const v = await modal(L('Teams aus BCP importieren', 'Import teams from BCP'), `<p class="mute small">${esc(L('Link zum Event auf Best Coast Pairings. Übernommen werden alle Teams mit Spielern, Fraktionen und dem Link zu jeder Liste. Erneut importieren aktualisiert die Teams – Notizen, Dispositionen und eingefügte Listen bleiben.', 'Link to the event on Best Coast Pairings. All teams are taken over with players, factions and the link to each list. Importing again updates the teams – notes, dispositions and pasted lists stay.'))}</p>
