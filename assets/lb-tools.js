@@ -221,6 +221,7 @@ export function toYellowscribe(rows, { armyRule = '', enh = [] } = {}) {
     } else {
       const prof = (statFor(ds) || [])[0]; push(prof || c.name, u.size || 1, (ds.w || []).map(w => [w[0], 1]), prof || null);
     }
+    const used = new Set(Object.values(models).flatMap(m => m.weapons.map(w => w.name))); for (const k of Object.keys(weapons)) if (!used.has(k)) delete weapons[k]; // only what the models carry
     out.order.push(uuid);
     out.units[uuid] = { name: c.name, factionKeywords: [...(ds.fk || [])], keywords: [...(ds.kw || [])], abilities, models: { models, totalNumberOfModels: total }, modelProfiles, weapons, isSingleModel: total === 1, uuid, rules: [], unassignedWeapons: [] };
   }
