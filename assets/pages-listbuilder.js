@@ -2,14 +2,14 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612200229';
-import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612200229';
-import { guessFaction } from './dp-import.js?v=202612200229';
-import { crumbs, appHead, abar } from './ui.js?v=202612200229';
-import { db, DEMO } from './db.js?v=202612200229';
-import { getLang } from './i18n.js?v=202612200229';
-import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612200229';
-import { wargearAbs, loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612200229';
+import { loadList, listHtml } from './lb-view.js?v=202612202213';
+import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612202213';
+import { guessFaction } from './dp-import.js?v=202612202213';
+import { crumbs, appHead, abar } from './ui.js?v=202612202213';
+import { db, DEMO } from './db.js?v=202612202213';
+import { getLang } from './i18n.js?v=202612202213';
+import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612202213';
+import { wargearAbs, loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612202213';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -176,7 +176,7 @@ function render(el) {
         return [[L('Detachments', 'Detachments'), `${v.dp}/${S.dp} DP`, v.dp > S.dp], [L('Einheiten', 'Units'), String(v.rows.length)], ['Enhancements', String(nEnh)], ['Disposition', list.fd || '–', !list.fd], ['Warlord', wl && wl.c ? wl.c.name : '–', !wl], [L('Frei', 'Left'), `${S.pts - v.pts}`, v.pts > S.pts]]
           .map(([k, val, bad]) => `<span class="lb-chip${bad ? ' bad' : ''}"><small>${esc(k)}</small><b>${esc(val)}</b></span>`).join('') + (chosen.length ? '' : ''); })()}</div></header>
     <div class="lb-grid"><main class="lb-main">${army(v, S)}${rulesCard(v)}${units(v, S)}${check(v)}${analysis(v)}${gamesCard()}
-      <section class="lb-card lb-acts" id="lb-acts"><a class="btn primary" href="#/listbuilder/${ED.row.id}/pdf">${esc(L('PDF mit Datenblättern', 'PDF with datasheets'))}</a>${can('app:deploy') ? `<button type="button" class="btn ghost" data-deploy>${esc(L('Im Deployment-Planer aufstellen', 'Deploy in the planner'))}</button>` : ''}${can('app:matchup') ? `<button type="button" class="btn ghost" data-matchup>${esc(L('Im Matchup testen', 'Test in Matchup'))}</button>` : ''}<button type="button" class="btn ghost" data-export>${esc(L('Liste exportieren', 'Export list'))}</button><button type="button" class="btn ghost" data-copy>${esc(L('Kopieren', 'Copy'))}</button><button type="button" class="btn ghost" data-dup>${esc(L('Duplizieren', 'Duplicate'))}</button><button type="button" class="btn ghost" data-vsave>${esc(L('Version sichern', 'Save version'))}</button><button type="button" class="btn ghost danger-text" data-del>${esc(L('Liste löschen', 'Delete list'))}</button>
+      <section class="lb-card lb-acts" id="lb-acts"><a class="btn primary" href="#/listbuilder/${ED.row.id}/pdf">${esc(L('PDF mit Datenblättern', 'PDF with datasheets'))}</a>${can('app:deploy') ? `<button type="button" class="btn ghost" data-deploy>${esc(L('Im Deployment-Planer aufstellen', 'Deploy in the planner'))}</button>` : ''}${can('app:matchup') ? `<button type="button" class="btn ghost" data-matchup>${esc(L('Im Matchup testen', 'Test in Matchup'))}</button>` : ''}<button type="button" class="btn ghost" data-export>${esc(L('Liste exportieren', 'Export list'))}</button><button type="button" class="btn ghost" data-ys title="${esc(L('Code für Tabletop Simulator', 'Code for Tabletop Simulator'))}">Yellowscribe (TTS)</button><button type="button" class="btn ghost" data-copy>${esc(L('Kopieren', 'Copy'))}</button><button type="button" class="btn ghost" data-dup>${esc(L('Duplizieren', 'Duplicate'))}</button><button type="button" class="btn ghost" data-vsave>${esc(L('Version sichern', 'Save version'))}</button><button type="button" class="btn ghost danger-text" data-del>${esc(L('Liste löschen', 'Delete list'))}</button>
         ${(ED.list.vers || []).length ? `<details class="lb-vers"><summary>${esc(L('Gesicherte Versionen', 'Saved versions'))} <small class="mute">${ED.list.vers.length}</small></summary>${ED.list.vers.map((x, i) => `<div class="lb-ver"><span><b>${esc(x.label || L('Version', 'Version'))}</b> <small class="mute">${esc(fmtDate(String(x.at).slice(0, 10)))} · ${x.pts} ${esc(L('Pkt', 'pts'))}</small></span><a class="btn ghost sm" href="#/listbuilder/cmp/${ED.row.id}v${i}/${ED.row.id}">${esc(L('Vergleichen', 'Compare'))}</a><button type="button" class="btn ghost sm" data-vrest="${i}">${esc(L('Wiederherstellen', 'Restore'))}</button><button type="button" class="icon xs" data-vdel="${i}" aria-label="${esc(L('Löschen', 'Delete'))}">✕</button></div>`).join('')}</details>` : ''}</section></main>
       <aside class="lb-pick">${picker(v, S)}</aside></div>
     <button type="button" class="lb-fab" data-pick>+ ${esc(L('Einheit', 'Unit'))}</button></div>` + (ED.pick ? abar('') : abar(`<button type="button" class="pri" data-pick>+ ${esc(L('Einheit', 'Unit'))}</button><button type="button" class="${errs.length ? 'bad' : 'ok'}" data-goto="check">${errs.length ? `${errs.length} ${esc(L('Probleme', 'issues'))}` : '✓ ' + esc(L('Gültig', 'Legal'))}</button><a href="#/listbuilder/${ED.row.id}/pdf">PDF</a><button type="button" data-goto="acts">${esc(L('Mehr', 'More'))}</button>`));
@@ -490,9 +490,24 @@ function bind(el) {
     if (q('[data-export]')) { const txt = exportText(ED.list, ED.fac, ED.cat, ED.dets);
       return modal(L('Liste exportieren', 'Export list'), `<textarea class="lb-exp" rows="16" readonly>${esc(txt)}</textarea>`, { submit: L('Kopieren', 'Copy'), wide: true }).then(ok => { if (ok) copy(txt); }); }
     if (q('[data-copy]')) return copy(exportText(ED.list, ED.fac, ED.cat, ED.dets));
+    if (q('[data-ys]')) return yellowscribe();
     if (q('[data-dup]')) { const { name, ...data } = ED.list; try { const r = await db.insert('lb_lists', { name: (name + L(' (Kopie)', ' (copy)')).slice(0, 80), faction: ED.row.faction, points: validate(ED.list, ED.cat, ED.dets).pts, data }); toast(L('Kopie angelegt', 'Copy created')); location.hash = '#/listbuilder/' + r.id; } catch (err) { toast(err.message, true); } return; }
     if (q('[data-del]')) { if (!(await confirmBox(L(`„${ED.list.name}“ löschen?`, `Delete “${ED.list.name}”?`)))) return; clearTimeout(saveT); try { await db.remove('lb_lists', { id: ED.row.id }); location.hash = '#/listbuilder'; } catch (err) { toast(err.message, true); } }
   };
+}
+// Yellowscribe: the list goes to Yellowscribe (through our function) and comes back as a code for its Tabletop Simulator mod
+async function yellowscribe() {
+  const v = validate(ED.list, ED.cat, ED.dets); if (!v.rows.length) return toast(L('Die Liste ist leer.', 'The list is empty.'), true);
+  const { toYellowscribe } = await import('./lb-tools.js?v=202612200229');
+  const enh = ED.dets.filter(d => ED.list.dets.includes(d.n)).flatMap(d => d.e);
+  const army = toYellowscribe(v.rows, { armyRule: (ED.rules || []).map(r => r[0]).join(', '), enh });
+  toast(L('Erstelle Yellowscribe-Code …', 'Creating Yellowscribe code …'));
+  let r; try { r = await db.fn('yellowscribe', { army }); } catch (err) { return toast(L('Yellowscribe nicht erreichbar: ', 'Yellowscribe not reachable: ') + err.message, true); }
+  if (!r || !r.code) return toast(L('Yellowscribe hat keinen Code geliefert – bitte später nochmal.', 'Yellowscribe returned no code – please try again later.'), true);
+  const ok = await modal('Yellowscribe', `<p class="ys-code num">${esc(r.code)}</p>
+    <ol class="small ys-steps"><li>${esc(L('In Tabletop Simulator den Mod „Yellowscribe“ (Steam Workshop) laden.', 'Load the “Yellowscribe” mod (Steam Workshop) in Tabletop Simulator.'))}</li><li>${esc(L('Den Code in die Yellow Machine eingeben – sie legt alle Einheiten mit Werten, Waffen und Fähigkeiten an.', 'Enter the code in the Yellow Machine – it creates every unit with stats, weapons and abilities.'))}</li><li>${esc(L('Modelle selbst platzieren und die Yellowscribe-Daten draufziehen.', 'Place the models yourself and drag the Yellowscribe data onto them.'))}</li></ol>
+    <p class="mute small">${esc(L('Der Code gilt bei Yellowscribe nur rund 10 Minuten – danach einfach neu erstellen.', 'The code is only valid for about 10 minutes at Yellowscribe – just create a new one afterwards.'))}</p>`, { submit: L('Code kopieren', 'Copy code') });
+  if (ok) { try { await navigator.clipboard.writeText(r.code); toast(L('Code kopiert', 'Code copied')); } catch (_) {} }
 }
 async function copy(txt) {
   try { await navigator.clipboard.writeText(txt); toast(L('Liste in die Zwischenablage kopiert', 'List copied to the clipboard')); }

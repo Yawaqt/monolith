@@ -1,7 +1,7 @@
 // List builder extras (no DOM state): list analysis, comparison, import of GW app / NewRecruit / ListForge texts,
 // hand-over to MathHammer and the collection, games played with a list.
-import { fromJson } from './dp-import.js?v=202612200229';
-import { wargearAbs, norm, loState, loDefault, loOpt, loPicks, weaponCounts, tierFor, enhList, DISPOSITIONS, SIZES, prepEnh, enhAllowed, defOf, loSlot } from './lb-core.js?v=202612200229';
+import { fromJson } from './dp-import.js?v=202612202213';
+import { wargearAbs, norm, loState, loDefault, loOpt, loPicks, weaponCounts, tierFor, enhList, DISPOSITIONS, SIZES, prepEnh, enhAllowed, defOf, loSlot } from './lb-core.js?v=202612202213';
 
 const nk = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’'`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const avg = x => { const t = String(x || '').toUpperCase().replace(/\s/g, ''); const m = t.match(/^(\d*)D(3|6)([+-]\d+)?$/); if (m) return (+m[1] || 1) * (m[2] === '3' ? 2 : 3.5) + (+m[3] || 0); const n = parseFloat(t); return isFinite(n) ? n : 0; };
@@ -174,3 +174,55 @@ export function ownedOf(items, fac, cat) {
 export function gamesOf(games, id) { return (games || []).filter(g => g.meta && g.meta.list && +g.meta.list.id === +id); }
 export function record(gs) { let w = 0, l = 0, d = 0; for (const g of gs) { if (g.my_score == null || g.opp_score == null) continue; if (g.my_score > g.opp_score) w++; else if (g.my_score < g.opp_score) l++; else d++; } return { w, l, d, n: w + l + d, pct: w + l + d ? Math.round((w + d / 2) / (w + l + d) * 100) : null }; }
 export { SIZES };
+
+// ---------- Yellowscribe (Tabletop Simulator): the list in Yellowscribe's own data model (edition "11e", as its /getArmyCode
+// endpoint expects it). Each model type becomes a stack; wargear options split stacks ("Guardian Defender w/ Bright Lance").
+export function toYellowscribe(rows, { armyRule = '', enh = [] } = {}) {
+  const clean = s => String(s || '').replace(/^➤\s*/, '').trim();
+  const out = { edition: '11e', order: [], units: {} }; let n = 0;
+  const id = (len = 8) => Array.from({ length: len }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+  for (const r of rows) {
+    const c = r.c, u = r.u; if (!c || !c.ds) continue; const ds = c.ds; const uuid = id(8) + (n++).toString(16);
+    // weapons of the datasheet, by their clean name
+    const weapons = {};
+    for (const w of ds.w || []) { const nm = clean(w[0]); if (weapons[nm]) continue;
+      weapons[nm] = { name: nm, range: w[2] === 'Melee' ? 'Melee' : w[1], a: String(w[3]), bsws: String(w[4]), s: String(w[5]), ap: String(w[6]), d: String(w[7]), number: 1, abilities: w[8] ? String(w[8]) : '-', shortAbilities: w[8] ? String(w[8]) : '-' }; }
+    // abilities: datasheet ones, wargear, enhancement; core abilities and the army rule as one line each (like Yellowscribe does)
+    const abilities = {}; const core = [];
+    for (const a of ds.ab || []) { if (String(a[1]).toLowerCase() === 'core') core.push(a[0]); else abilities[a[0]] = { name: a[0], desc: String(a[2] || '') }; }
+    for (const [wn, wt] of wargearAbs(c, u)) abilities[wn] = { name: wn, desc: wt };
+    if (u.enh) { const e = enh.find(x => x.n === u.enh); abilities[u.enh] = { name: u.enh, desc: `Enhancement${e && e.tx ? ': ' + e.tx : ''}` }; }
+    if (u.warlord) abilities.Warlord = { name: 'Warlord', desc: 'This model is your WARLORD.' };
+    if (armyRule) abilities.Faction = { name: 'Faction', desc: armyRule };
+    if (core.length) abilities.Core = { name: 'Core', desc: core.join(', ') };
+    const abNames = Object.keys(abilities);
+    // model profiles (stat lines)
+    const modelProfiles = {}; const inv = (() => { const wa = wargearAbs(c, u).map(x => x[1]).join(' ').match(/(\d)\+ invulnerable save/i); return wa ? wa[1] + '+' : null; })();
+    for (const m of ds.m || []) modelProfiles[m[0]] = { name: m[0], m: m[1], t: m[2], sv: m[3], w: m[5], ld: m[6], oc: m[7], insv: inv || (m[4] && m[4] !== '-' ? m[4] : '-') };
+    // models: one stack per model type, split by the wargear options taken
+    const models = {}; let total = 0;
+    const push = (name, count, wl, profile) => { if (count <= 0) return; const ws = new Map(); for (const [w, k] of wl) { const nm = clean(w); if (!weapons[nm]) continue; ws.set(nm, (ws.get(nm) || 0) + k); }
+      models[id(16)] = { name, abilities: abNames, weapons: [...ws].map(([name, number]) => ({ name, number })), number: count, ...(profile ? { profileID: profile } : {}) }; total += count; };
+    if (ds.cm) {
+      const lo = loState(ds.cm, u); const picks = loPicks(ds.cm, lo);
+      for (const s of ds.cm.slots) { const cnt = lo.c[s.id] || 0; if (!cnt) continue; const prof = (statFor(ds, s.n) || [])[0];
+        let stacks = [{ n: cnt, opts: [] }];
+        for (const g of s.grp || []) { const mine = picks.filter(p => p.s === s && p.gr === g && p.n > 0).sort((a, b) => a.n - b.n);
+          for (const p of mine) { let need = p.n; // groups with several picks per model: later passes add to models that already have one
+            for (let pass = 0; pass < 4 && need > 0; pass++) { const next = [];
+              for (const st of stacks) { const per = st.opts.filter(o => o.g === g).length; if (need <= 0 || per > pass || st.opts.some(o => o.o === p.o)) { next.push(st); continue; } const take = Math.min(need, st.n); need -= take;
+                next.push({ n: take, opts: [...st.opts, { g, o: p.o }] }); if (st.n > take) next.push({ n: st.n - take, opts: st.opts }); }
+              stacks = next; } } }
+        const big = stacks.reduce((a, b) => (b.n > a.n ? b : a), stacks[0]);
+        for (const st of stacks) { const wl = [...(s.dw || []).map(([w, k]) => [w, k])]; for (const { o } of st.opts) for (const w of o.w || []) wl.push([w, 1]);
+          const extra = st === big ? [] : st.opts.filter(x => !big.opts.includes(x)).map(x => x.o.n);
+          push(extra.length ? `${s.n} w/ ${extra.join(', ')}` : s.n, st.n, wl, prof && modelProfiles[prof] ? prof : null); }
+      }
+    } else {
+      const prof = (statFor(ds) || [])[0]; push(prof || c.name, u.size || 1, (ds.w || []).map(w => [w[0], 1]), prof || null);
+    }
+    out.order.push(uuid);
+    out.units[uuid] = { name: c.name, factionKeywords: [...(ds.fk || [])], keywords: [...(ds.kw || [])], abilities, models: { models, totalNumberOfModels: total }, modelProfiles, weapons, isSingleModel: total === 1, uuid, rules: [], unassignedWeapons: [] };
+  }
+  return out;
+}
