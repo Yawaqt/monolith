@@ -1604,3 +1604,16 @@ button.ord-st{cursor:pointer}button.ord-st::after{content:"⇄";margin-left:6px;
 .ml-it:hover{border-color:var(--ink)}.ml-it b{grid-column:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ml-it small{grid-column:1;color:var(--mute)}.ml-it .num{grid-column:2;grid-row:1/3;align-self:center;font-weight:700}
 .subnav .sub-tool{margin-left:auto}
 @media(max-width:640px){.subnav .sub-tool{margin-left:0}}
+/* list builder: rules always readable, stats in the roster, datasheet preview */
+.lb-rules>details>summary{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;cursor:pointer;list-style:none}.lb-rules>details>summary::-webkit-details-marker{display:none}
+.lb-rules>details>summary h2{margin:0}.lb-rules>details>summary::after{content:'▾';margin-left:auto;color:var(--mute)}.lb-rules>details:not([open])>summary::after{content:'▸'}
+.lb-rd{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.lb-rd h3{margin:0 0 6px;font-size:16px}
+.lb-rl{margin:0 0 8px}.lb-rl b{display:block;font-size:14px}.lb-rl p{margin:2px 0 0;font-size:14px;line-height:1.5;color:var(--ink2)}
+.lb-u-st{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
+.lb-u-st i{font-style:normal;font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--soft);color:var(--ink)}.lb-u-st i small{font-weight:500;color:var(--mute);margin-right:3px;font-size:10.5px}
+.lb-pi-w{display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid var(--line)}
+.lb-pi-w .lb-pi{border-bottom:none}.lb-pi-w .lb-pi-t{grid-column:1/-1}
+.lb-pi-i{width:30px;height:30px;margin-left:4px;border-radius:50%;border:1px solid var(--line2);background:#fff;font:700 13px Georgia,serif;font-style:italic;color:var(--ink2);cursor:pointer}
+.lb-pi-i:hover{border-color:var(--ink);color:var(--ink)}
+.lb-dsv .lb-t{font-size:13.5px}
+body:has(.lbx.picking) .modal{z-index:120}
