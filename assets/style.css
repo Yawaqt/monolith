@@ -1617,3 +1617,7 @@ button.ord-st{cursor:pointer}button.ord-st::after{content:"⇄";margin-left:6px;
 .lb-pi-i:hover{border-color:var(--ink);color:var(--ink)}
 .lb-dsv .lb-t{font-size:13.5px}
 body:has(.lbx.picking) .modal{z-index:120}
+.lb-parts{list-style:none;margin:6px 0 10px;padding:0;display:grid;gap:8px}
+.lb-parts li{border:1px solid var(--line);border-radius:10px;padding:8px 12px}.lb-parts b{font-size:14px}.lb-parts p{margin:2px 0 0;font-size:13.5px;line-height:1.45;color:var(--ink2)}
+.lb-parts .lb-use{color:var(--green-ink);font-weight:600;font-size:13px;margin-top:6px}.lb-parts .lb-use.none{color:var(--mute);font-weight:500}
+.lb-parts .lb-spec{font-size:13px;margin-top:6px;color:var(--ink)}

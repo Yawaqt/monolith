@@ -71,7 +71,8 @@ for (const [name, F] of Object.entries(D.factions)) {
   const u = {}; for (const x of units) u[norm(x.name)] = unit(x);
   const d = {}; for (const [k, v] of Object.entries(dd)) if (!k.startsWith('_') && v) d[norm(k)] = { n: k, dp: v.dp ?? null, rn: v.ruleName || '', r: tx(v.rule), s: (v.stratagems || []).map(s => [s.name, s.type || '', s.cp ?? '', tx(s.when), tx(s.target), tx(s.effect)]) };
   const e = {}; for (const x of (F.data && F.data.enhancements) || []) e[norm(x.detachment) + '|' + norm(x.name)] = { n: x.name, d: x.detachment, c: x.pts, tx: tx(x.desc) };
-  const ar = dd._armyRule ? [dd._armyRule.name || '', tx(dd._armyRule.rule)] : null;
+  const arParts = r => ((r && r.parts) || []).filter(p => p.name && p.desc).map(p => [p.name, tx(p.desc)]); // e.g. the Agile Manoeuvres of Battle Focus
+  const ar = dd._armyRule ? [dd._armyRule.name || '', [tx(dd._armyRule.rule), ...arParts(dd._armyRule).map(([n, d]) => `${n}: ${d}`)].join('\n\n')] : null;
   const file = slug(name) + '.json';
   writeFileSync(new URL(file, OUT), JSON.stringify({ n: name, ar, u, d, e }));
   index.factions.push({ n: name, k: norm(name), file, units: units.length, dets: Object.keys(d).length });
@@ -154,7 +155,7 @@ for (const n of use) {
       const ch = known != null ? known : hit.length === 1 ? hit[0] : prev; req = ch ? [ch] : []; prev = ch || (known === '' ? null : prev); }
     return { i: slug(k), n: k, dp: v.dp ?? 1, fd: String(v.fd || '').split(/\s*[,/]\s*/).filter(Boolean), tags: [], req, rule: v.rule ? [[v.ruleName || k, tx(v.rule)]] : [], st: (v.stratagems || []).map(s => [s.name, s.type || '', s.cp ?? '', tx(s.when), tx(s.target), tx(s.effect)]), ...(v.chapterAllies ? { ca: { ch: v.chapterAllies.chapter, lim: v.chapterAllies.limits || {}, ef: v.chapterAllies.enhFrom || k } } : {}) }; });
   const enh = ((F.data && F.data.enhancements) || []).filter(e => detNames.includes(e.detachment)).map(e => ({ n: e.name, d: slug(e.detachment), c: e.pts, up: !!e.upgrade, nc: false, eh: false, cnt: true, tx: tx(e.desc), only: null, pv: false }));
-  const ar = dd._armyRule ? [[dd._armyRule.name || '', tx(dd._armyRule.rule)]] : [];
+  const ar = dd._armyRule ? [[dd._armyRule.name || '', tx(dd._armyRule.rule), ((dd._armyRule.parts) || []).filter(p => p.name && p.desc).map(p => [p.name, tx(p.desc)])]] : [];
   writeFileSync(new URL(id + '.json', LB), JSON.stringify({ id, name: n.replace(/\s*\(Codex\)$/, ''), parent: null, dataslate: D.rulesRevision, rules: ar, ds, det, enh }));
   lbIndex.factions.push({ id, name: n.replace(/\s*\(Codex\)$/, ''), parent: null, units: ds.length, dets: det.length });
   for (const c of chapters) { writeFileSync(new URL(slug(c) + '.json', LB), JSON.stringify({ id: slug(c), name: c, parent: id, dataslate: D.rulesRevision, rules: [], ds: [], det: [], enh: [] }));

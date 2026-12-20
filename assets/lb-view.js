@@ -2,10 +2,10 @@
 // detachment rules, enhancements, and at the very end all stratagems of the chosen detachments. Used by the list
 // builder's PDF export (phone-sized pages, printed with the browser) and by the mission tracker during a game.
 // Data: the list builder's IRONBUILT documents (assets/data/ib/lb, CC BY-SA 4.0).
-import { db } from './db.js?v=202612200222';
-import { getLang } from './i18n.js?v=202612200222';
-import { esc } from './core.js?v=202612200222';
-import { wargearAbs, weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612200222';
+import { db } from './db.js?v=202612200229';
+import { getLang } from './i18n.js?v=202612200229';
+import { esc } from './core.js?v=202612200229';
+import { wargearAbs, weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612200229';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -61,7 +61,7 @@ function teamCard(rs, rows) {
 }
 function rulesHtml(ctx) {
   const { list, dets, rules } = ctx; const chosen = dets.filter(d => (list.dets || []).includes(d.n));
-  return rules.map(([n, t]) => `<section class="lv-r"><h3>${esc(n)}</h3><p>${para(t)}</p></section>`).join('') +
+  return rules.map(([n, t, parts]) => `<section class="lv-r"><h3>${esc(n)}</h3><p>${para(t)}</p>${(parts || []).map(([pn, pd]) => `<p class="lv-ab"><b>${esc(pn)}</b> – ${para(pd)}</p>`).join('')}</section>`).join('') +
     chosen.map(d => `<section class="lv-r"><h3>${esc(d.name)} <small>${d.dp} DP · ${esc(d.fd.map(dispoName).join(', '))}</small></h3>${(d.rule || []).map(([n, t]) => `<p><b>${esc(n)}</b><br>${para(t)}</p>`).join('')}
       ${d.e.length ? `<h4>Enhancements</h4>${d.e.map(e => `<p class="lv-ab"><b>${esc(e.n)} (${e.pts})</b>${e.tx ? ' – ' + para(e.tx) : ''}</p>`).join('')}` : ''}</section>`).join('');
 }

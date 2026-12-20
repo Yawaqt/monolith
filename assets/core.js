@@ -1,6 +1,6 @@
 // Shared state and UI helpers.
-import { db, TABLES } from './db.js?v=202612200222';
-import { t } from './i18n.js?v=202612200222';
+import { db, TABLES } from './db.js?v=202612200229';
+import { t } from './i18n.js?v=202612200229';
 
 export const state = { session: null, me: null, data: {}, loadedAt: 0, render: () => {} };
 const RANK = { anon: 0, guest: 1, team: 2, honorary: 2, reserve: 2, captain: 3, admin: 4 };

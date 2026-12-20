@@ -2,14 +2,14 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612200222';
-import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612200222';
-import { guessFaction } from './dp-import.js?v=202612200222';
-import { crumbs, appHead, abar } from './ui.js?v=202612200222';
-import { db, DEMO } from './db.js?v=202612200222';
-import { getLang } from './i18n.js?v=202612200222';
-import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612200222';
-import { wargearAbs, loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612200222';
+import { loadList, listHtml } from './lb-view.js?v=202612200229';
+import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612200229';
+import { guessFaction } from './dp-import.js?v=202612200229';
+import { crumbs, appHead, abar } from './ui.js?v=202612200229';
+import { db, DEMO } from './db.js?v=202612200229';
+import { getLang } from './i18n.js?v=202612200229';
+import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612200229';
+import { wargearAbs, loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612200229';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -175,7 +175,7 @@ function render(el) {
       <div class="lb-sum">${(() => { const chosen = ED.dets.filter(d => list.dets.includes(d.n)); const nEnh = v.rows.filter(r => r.enh).length; const wl = v.rows.find(r => r.u.warlord);
         return [[L('Detachments', 'Detachments'), `${v.dp}/${S.dp} DP`, v.dp > S.dp], [L('Einheiten', 'Units'), String(v.rows.length)], ['Enhancements', String(nEnh)], ['Disposition', list.fd || '–', !list.fd], ['Warlord', wl && wl.c ? wl.c.name : '–', !wl], [L('Frei', 'Left'), `${S.pts - v.pts}`, v.pts > S.pts]]
           .map(([k, val, bad]) => `<span class="lb-chip${bad ? ' bad' : ''}"><small>${esc(k)}</small><b>${esc(val)}</b></span>`).join('') + (chosen.length ? '' : ''); })()}</div></header>
-    <div class="lb-grid"><main class="lb-main">${army(v, S)}${rulesCard()}${units(v, S)}${check(v)}${analysis(v)}${gamesCard()}
+    <div class="lb-grid"><main class="lb-main">${army(v, S)}${rulesCard(v)}${units(v, S)}${check(v)}${analysis(v)}${gamesCard()}
       <section class="lb-card lb-acts" id="lb-acts"><a class="btn primary" href="#/listbuilder/${ED.row.id}/pdf">${esc(L('PDF mit Datenblättern', 'PDF with datasheets'))}</a>${can('app:deploy') ? `<button type="button" class="btn ghost" data-deploy>${esc(L('Im Deployment-Planer aufstellen', 'Deploy in the planner'))}</button>` : ''}${can('app:matchup') ? `<button type="button" class="btn ghost" data-matchup>${esc(L('Im Matchup testen', 'Test in Matchup'))}</button>` : ''}<button type="button" class="btn ghost" data-export>${esc(L('Liste exportieren', 'Export list'))}</button><button type="button" class="btn ghost" data-copy>${esc(L('Kopieren', 'Copy'))}</button><button type="button" class="btn ghost" data-dup>${esc(L('Duplizieren', 'Duplicate'))}</button><button type="button" class="btn ghost" data-vsave>${esc(L('Version sichern', 'Save version'))}</button><button type="button" class="btn ghost danger-text" data-del>${esc(L('Liste löschen', 'Delete list'))}</button>
         ${(ED.list.vers || []).length ? `<details class="lb-vers"><summary>${esc(L('Gesicherte Versionen', 'Saved versions'))} <small class="mute">${ED.list.vers.length}</small></summary>${ED.list.vers.map((x, i) => `<div class="lb-ver"><span><b>${esc(x.label || L('Version', 'Version'))}</b> <small class="mute">${esc(fmtDate(String(x.at).slice(0, 10)))} · ${x.pts} ${esc(L('Pkt', 'pts'))}</small></span><a class="btn ghost sm" href="#/listbuilder/cmp/${ED.row.id}v${i}/${ED.row.id}">${esc(L('Vergleichen', 'Compare'))}</a><button type="button" class="btn ghost sm" data-vrest="${i}">${esc(L('Wiederherstellen', 'Restore'))}</button><button type="button" class="icon xs" data-vdel="${i}" aria-label="${esc(L('Löschen', 'Delete'))}">✕</button></div>`).join('')}</details>` : ''}</section></main>
       <aside class="lb-pick">${picker(v, S)}</aside></div>
@@ -199,16 +199,39 @@ function army(v, S) {
 }
 
 // ---------- rules, always readable: army rule, rules of the chosen detachments (open), their stratagems and enhancements
-function rulesCard() {
+function rulesCard(v) {
   const chosen = ED.dets.filter(d => ED.list.dets.includes(d.n));
   const para = tx => esc(tx || '').replace(/\n+/g, '<br>');
-  const ar = (ED.rules || []).map(([n, tx]) => `<div class="lb-rl"><b>${esc(n)}</b><p>${para(tx)}</p></div>`).join('');
+  const ar = (ED.rules || []).map(([n, tx, parts]) => { const who = armyRuleUnits(v, n, tx);
+    return `<div class="lb-rl"><b>${esc(n)}</b><p>${para(tx)}</p></div>${(parts || []).length ? `<ul class="lb-parts">${parts.map(([pn, pd]) => { const trig = /^trigger:/i.test(pd); const ok = trig ? partUnits(who, pd) : null;
+      const spec = partSpecials(v, pn);
+      return `<li><b>${esc(pn)}</b><p>${para(pd)}</p>${spec.length ? `<p class="lb-spec">★ ${spec.map(([u, a]) => `${esc(u)} <small>(${esc(a)})</small>`).join(', ')}</p>` : ''}${ok ? `<p class="lb-use${ok.length ? '' : ' none'}">${ok.length ? `${esc(L('Nutzbar mit', 'Usable by'))}: ${esc(ok.join(', '))}` : esc(L('Keine Einheit in der Liste kann das nutzen.', 'No unit in the list can use this.'))}</p>` : ''}</li>`; }).join('')}</ul>` : ''}`; }).join('');
   const det = chosen.map(d => `<div class="lb-rd"><h3>${esc(d.name)} <small class="mute">Detachment</small></h3>${(d.rule || []).map(([n, tx]) => `<div class="lb-rl"><b>${esc(n)}</b>${tx ? `<p>${para(tx)}</p>` : ''}</div>`).join('')}
     ${(d.st || []).length ? `<details class="lb-ds"><summary>Stratagems <small class="mute">${d.st.length}</small></summary><ul class="lb-ab">${d.st.map(x => `<li><b>${esc(x[0])}</b> · ${esc(x[2])} CP · <small class="mute">${esc(x[1])}</small><br><small><b>${esc(L('Wann', 'When'))}:</b> ${esc(x[3])}<br><b>${esc(L('Ziel', 'Target'))}:</b> ${esc(x[4])}<br><b>${esc(L('Effekt', 'Effect'))}:</b> ${esc(x[5])}</small></li>`).join('')}</ul></details>` : ''}
     ${d.e.length ? `<details class="lb-ds"><summary>Enhancements <small class="mute">${d.e.length}</small></summary><ul class="lb-ab">${d.e.map(e => `<li><b>${esc(e.n)}</b> · ${e.pts} ${esc(L('Pkt', 'pts'))}${e.tx ? ' – ' + esc(e.tx) : ''}</li>`).join('')}</ul></details>` : ''}</div>`).join('');
   if (!ar && !det) return '';
   return `<section class="lb-card lb-rules" id="lb-rules"><details${ED.rulesShut ? '' : ' open'} data-rulesopen><summary><h2>${esc(L('Regeln', 'Rules'))}</h2><small class="mute">${esc([(ED.rules || []).length ? 'Army Rule' : '', chosen.length ? chosen.map(d => d.name).join(', ') : L('kein Detachment gewählt', 'no detachment chosen')].filter(Boolean).join(' · '))}</small></summary>
     ${ar ? `<div class="lb-rd"><h3>${esc(ED.fac.name)} <small class="mute">Army Rule</small></h3>${ar}</div>` : ''}${det}</details></section>`;
+}
+// units of the list that have the army rule as an ability (e.g. "Battle Focus"), and which of them a part allows
+function armyRuleUnits(v, name, text) {
+  const n = String(name || '').toLowerCase(); const seen = new Map();
+  // the datasheets often do not list the faction ability, so units with the faction the rule names ("If your Army Faction is ASURYANI") count too
+  const fk = (String(text || '').match(/[Aa]rmy [Ff]action is ([A-Z][A-Z' -]+[A-Z])\b/) || [])[1];
+  const hasIt = c => (c.ds.ab || []).some(a => String(a[0]).toLowerCase() === n) || (fk && (c.ds.fk || []).some(f => f.toLowerCase() === fk.toLowerCase()));
+  for (const r of v.rows) { const c = r.c; if (!c || !c.ds || !hasIt(c)) continue; if (!seen.has(c.key)) seen.set(c.key, { c, k: 0 }); seen.get(c.key).k++; }
+  return [...seen.values()];
+}
+// unit abilities that change a part ("Fleet of Foot: … Fade Back without spending a token")
+function partSpecials(v, part) {
+  const out = new Map(); const re = new RegExp('\\b' + String(part).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+  for (const r of v.rows) { const c = r.c; if (!c || !c.ds) continue; for (const a of c.ds.ab || []) if (a[2] && re.test(a[2]) && !out.has(c.name)) out.set(c.name, a[0]); }
+  return [...out];
+}
+function partUnits(who, text) {
+  const only = String(text).match(/eligible ([A-Z][A-Z -]+[A-Z]) unit/); const excl = String(text).match(/\(excluding ([A-Z][A-Z -]+[A-Z]) units?\)/);
+  const has = (c, kw) => (c.ds.kw || []).some(k => k.toLowerCase() === kw.toLowerCase());
+  return who.filter(({ c }) => (!only || has(c, only[1])) && (!excl || !has(c, excl[1]))).map(({ c, k }) => k > 1 ? `${c.name} ×${k}` : c.name);
 }
 // datasheet without adding the unit (picker "i")
 function dsPreview(key) {
