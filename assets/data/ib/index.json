@@ -2,10 +2,10 @@
  "source": "IRONBUILT community datasets",
  "url": "https://github.com/IRONBUILT-LLC/ironbuilt-data",
  "license": "CC BY-SA 4.0 – IRONBUILT community",
- "version": "2026.12.16-reviewed-sisters-rules",
+ "version": "2026.12.19-stable-reviewed-unit-fixes",
  "rules": "2026-12-09",
  "title": "December 9 Quarterly Balance Update",
- "built_at": "2026-12-17T04:24:34.143Z",
+ "built_at": "2026-12-20T01:20:39.621Z",
  "factions": [
   {
    "n": "Chaos Space Marines",

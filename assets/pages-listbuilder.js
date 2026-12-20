@@ -2,14 +2,14 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612200200';
-import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612200200';
-import { guessFaction } from './dp-import.js?v=202612200200';
-import { crumbs, appHead, abar } from './ui.js?v=202612200200';
-import { db, DEMO } from './db.js?v=202612200200';
-import { getLang } from './i18n.js?v=202612200200';
-import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612200200';
-import { loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612200200';
+import { loadList, listHtml } from './lb-view.js?v=202612200222';
+import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612200222';
+import { guessFaction } from './dp-import.js?v=202612200222';
+import { crumbs, appHead, abar } from './ui.js?v=202612200222';
+import { db, DEMO } from './db.js?v=202612200222';
+import { getLang } from './i18n.js?v=202612200222';
+import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612200222';
+import { wargearAbs, loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612200222';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -318,7 +318,8 @@ function sheet(ds, c, u) {
   const m = ds.m.length ? `<div class="scroll"><table class="lb-t"><thead><tr><th></th><th>M</th><th>T</th><th>Sv</th><th>W</th><th>Ld</th><th>OC</th></tr></thead><tbody>${ds.m.map(x => `<tr><td>${esc(x[0])}${x[4] && x[4] !== '-' ? ` <small>${esc(x[4])}++</small>` : ''}</td><td>${esc(x[1])}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td><td>${esc(x[5])}</td><td>${esc(x[6])}</td><td>${esc(x[7])}</td></tr>`).join('')}</tbody></table></div>` : '';
   const w = ds.w.length ? `<div class="scroll"><table class="lb-t"><thead><tr><th>${esc(L('Waffe', 'Weapon'))}</th><th>${esc(L('R', 'Range'))}</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th>${u ? '<th></th>' : ''}</tr></thead><tbody>${ds.w.map((x, i) => { const n = cnt ? cnt.get(x) || 0 : 0; return `<tr${cnt && !n ? ' class="mute"' : ''}><td>${n > 1 ? `<b>${n}×</b> ` : ''}${esc(x[0])}${x[8] ? `<small class="lb-wk">${esc(x[8])}</small>` : ''}</td><td>${esc(x[2] === 'Melee' ? 'Melee' : x[1])}</td><td>${esc(x[3])}</td><td>${esc(x[4])}</td><td>${esc(x[5])}</td><td>${esc(x[6])}</td><td>${esc(x[7])}</td>${u ? `<td><button type="button" class="lb-mh" data-mh="${u.uid}|${i}" title="${esc(L('In MathHammer durchrechnen', 'Run in MathHammer'))}">MH</button></td>` : ''}</tr>`; }).join('')}</tbody></table></div>` : '';
   const ab = ds.ab.length ? `<ul class="lb-ab">${ds.ab.map(a => `<li><b>${esc(a[0])}${a[3] ? ' ' + esc(a[3]) : ''}</b>${a[2] ? ` – ${esc(a[2])}` : ` <small class="mute">${esc(a[1])}</small>`}</li>`).join('')}</ul>` : '';
-  return m + w + ab + (ds.uc.length ? `<p class="lb-tx">${ds.uc.map(esc).join('<br>')}</p>` : '') + (ds.kw.length ? `<p class="mute small">${esc(ds.kw.join(', '))}</p>` : '') + (ds.lk ? `<p class="small"><a href="${esc(ds.lk)}" target="_blank" rel="noopener">Wahapedia ↗</a></p>` : '');
+  const wa = c ? wargearAbs(c, u) : []; const wab = wa.length ? `<p class="lb-l">${esc(L('Ausrüstung mit Fähigkeiten', 'Wargear abilities'))}</p><ul class="lb-ab lb-wab">${wa.map(([n, tx]) => `<li><b>${esc(n)}</b> – ${esc(tx)}</li>`).join('')}</ul>` : '';
+  return m + w + ab + wab + (ds.uc.length ? `<p class="lb-tx">${ds.uc.map(esc).join('<br>')}</p>` : '') + (ds.kw.length ? `<p class="mute small">${esc(ds.kw.join(', '))}</p>` : '') + (ds.lk ? `<p class="small"><a href="${esc(ds.lk)}" target="_blank" rel="noopener">Wahapedia ↗</a></p>` : '');
 }
 // ---------- analysis: key numbers of the army, points by role, collection
 const ROLE_DE = { Character: 'Characters', Battleline: 'Battleline', Infantry: 'Infantry', Mounted: 'Mounted', Vehicle: 'Vehicles', Monster: 'Monsters', Transport: 'Dedicated Transports' }; // official keywords, also in German

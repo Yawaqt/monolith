@@ -1,11 +1,11 @@
 // Community apps: paint recipes (everyone), score tracker + chess clock and MathHammer (signed-in guests and up), pairing trainer (admins while in test).
-import { db, DEMO } from './db.js?v=202612200200';
-import { t, getLang } from './i18n.js?v=202612200200';
-import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202612200200';
-import { appHead } from './ui.js?v=202612200200';
-import { FACTIONS } from './data.js?v=202612200200';
-import { lightbox } from './pages-news.js?v=202612200200';
-import { MH0, simulate } from './mh-core.js?v=202612200200';
+import { db, DEMO } from './db.js?v=202612200222';
+import { t, getLang } from './i18n.js?v=202612200222';
+import { state, can, esc, $, $$, opts, toast, modal, confirmBox, empty, resizeImage, safeImg, fmtDate } from './core.js?v=202612200222';
+import { appHead } from './ui.js?v=202612200222';
+import { FACTIONS } from './data.js?v=202612200222';
+import { lightbox } from './pages-news.js?v=202612200222';
+import { MH0, simulate } from './mh-core.js?v=202612200222';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const head = (title, intro, actions = '') => appHead({ title, intro, actions });

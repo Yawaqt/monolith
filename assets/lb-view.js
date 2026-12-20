@@ -2,10 +2,10 @@
 // detachment rules, enhancements, and at the very end all stratagems of the chosen detachments. Used by the list
 // builder's PDF export (phone-sized pages, printed with the browser) and by the mission tracker during a game.
 // Data: the list builder's IRONBUILT documents (assets/data/ib/lb, CC BY-SA 4.0).
-import { db } from './db.js?v=202612200200';
-import { getLang } from './i18n.js?v=202612200200';
-import { esc } from './core.js?v=202612200200';
-import { weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612200200';
+import { db } from './db.js?v=202612200222';
+import { getLang } from './i18n.js?v=202612200222';
+import { esc } from './core.js?v=202612200222';
+import { wargearAbs, weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612200222';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -52,6 +52,7 @@ function teamCard(rs, rows) {
     return `${ok.length > 1 ? `<h4 class="lv-sub">${esc(r.c.name)}${r.pts ? ` <span>${r.pts}</span>` : ''}</h4>` : ''}
       ${lo.length || ds.lo ? `<p class="lv-lo"><b>${esc(L('Ausrüstung', 'Wargear'))}:</b> ${esc(lo.length ? lo.join(', ') : ds.lo)}</p>` : ''}
       ${r.enh ? `<div class="lv-enh"><b>Enhancement: ${esc(r.enh.n)}</b>${r.enh.tx ? `<p>${para(r.enh.tx)}</p>` : ''}</div>` : ''}
+      ${wargearAbs(r.c, r.u).map(([n, tx]) => `<p class="lv-ab"><b>${esc(n)}</b> – ${para(tx)}</p>`).join('')}
       ${core.length ? `<p class="lv-core"><b>Core:</b> ${esc(core.join(', '))}</p>` : ''}
       ${ab.map(a => `<p class="lv-ab"><b>${esc(a[0])}</b>${a[2] ? ' – ' + para(a[2]) : ''}</p>`).join('')}`; }).join('');
   return `<section class="lv-u${ok.length > 1 ? ' lv-team' : ''}" data-g="${esc(main.c.group)}"><header><h3>${esc(name)}</h3><span class="lv-p">${pts}</span></header>

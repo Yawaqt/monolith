@@ -1,8 +1,8 @@
 // Matchup engine (no DOM): which army / detachment / stratagem / enhancement / aura / datasheet rules apply when one unit attacks
 // another, and the MathHammer option sets for every weapon of the attacking unit with those rules applied.
 // Rule effects: IRONBUILT's machine-readable buffs (assets/data/ib/buffs/<army>.json, CC BY-SA 4.0).
-import { norm } from './lb-core.js?v=202612200200';
-import { mhAttacker, mhTarget, weaponsOf, modelsOf, statFor } from './lb-tools.js?v=202612200200';
+import { norm } from './lb-core.js?v=202612200222';
+import { mhAttacker, mhTarget, weaponsOf, modelsOf, statFor } from './lb-tools.js?v=202612200222';
 
 const N = s => norm(s);
 const has = (set, k) => set.has(N(k));
@@ -147,7 +147,7 @@ export function buildPin(A, arow, B, brow, pin) {
   for (const r of members(A, arow)) for (const [w, n] of weaponsOf(r.c, r.u)) {
     if ((w[2] === 'Melee') !== !ranged) continue; const key = r.u.uid + '|' + w[0]; if (pin.ws && pin.ws[key] === false) continue;
     const o = weaponBase(w, n, tk, sit); if (!o) continue;
-    Object.assign(o, { t: +T0.t, sv: +T0.sv, inv: +T0.inv, fnp: +T0.fnp, w: 1, tmodels: pool.length, cover: ranged && !!sit.cover, saveMod: false, apMod: false, dmgRed: '0', fnpPsy: 0, fnpMw: 0, wMinus: false, wPlus: false });
+    Object.assign(o, { t: +T0.t, sv: +T0.sv, inv: +T0.inv, fnp: +T0.fnp, w: 1, tmodels: pool.length, cover: ranged && !!sit.cover, saveMod: false, apMod: false, dmgRed: T0.dmgRed || '0', fnpPsy: 0, fnpMw: 0, wMinus: false, wPlus: false });
     const ctx = { ranged, tk, half: sit.half, still: sit.still, heavy: /\bheavy\b/i.test(w[8] || '') && sit.still, fix: usedFix, fixS: usedFixS };
     for (const x of offOn) { if (x.sel && !x.sel.includes(r.u.uid)) continue; if (!selOk(x.b.appliesToWeapon, new Set(String(w[8] || '').split(/,\s*/).map(N)), w[0])) continue; offApply(o, pickEff(x.b, false, phase, tk, (pin.tier || {})[x.id]), ctx); }
     for (const x of defOn) { if (x.b.vsKeyword && !String(w[8] || '').toLowerCase().includes(String(x.b.vsKeyword).toLowerCase())) continue; defApply(o, pickEff(x.b, true, phase, tk, (pin.tier || {})[x.id]), ctx); }

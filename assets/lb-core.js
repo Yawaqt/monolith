@@ -153,6 +153,13 @@ export function optMax(text, size) {
   m = t.match(/^(\d+) model[’']?s?\b/i); if (m && +m[1] > 1) return +m[1];
   return 1;
 }
+// abilities that come with wargear (shields, icons, banners …): [[option name, text]]; without a unit: every option that has one
+export function wargearAbs(c, u) {
+  const cm = c && c.ds && c.ds.cm; if (!cm) return []; const out = new Map();
+  if (u) { for (const p of loPicks(cm, loState(cm, u))) if (p.n > 0 && p.o.ab && !out.has(p.o.n)) out.set(p.o.n, p.o.ab); }
+  else for (const s of cm.slots) for (const g of s.grp) for (const o of g.o) if (o.ab && !out.has(o.n)) out.set(o.n, o.ab);
+  return [...out];
+}
 export function loadoutLines(c, u) {
   const out = [];
   if (!c || !c.ds) return out;

@@ -1,7 +1,7 @@
 // List builder extras (no DOM state): list analysis, comparison, import of GW app / NewRecruit / ListForge texts,
 // hand-over to MathHammer and the collection, games played with a list.
-import { fromJson } from './dp-import.js?v=202612200200';
-import { norm, loState, loDefault, loOpt, loPicks, weaponCounts, tierFor, enhList, DISPOSITIONS, SIZES, prepEnh, enhAllowed, defOf, loSlot } from './lb-core.js?v=202612200200';
+import { fromJson } from './dp-import.js?v=202612200222';
+import { wargearAbs, norm, loState, loDefault, loOpt, loPicks, weaponCounts, tierFor, enhList, DISPOSITIONS, SIZES, prepEnh, enhAllowed, defOf, loSlot } from './lb-core.js?v=202612200222';
 
 const nk = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’'`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const avg = x => { const t = String(x || '').toUpperCase().replace(/\s/g, ''); const m = t.match(/^(\d*)D(3|6)([+-]\d+)?$/); if (m) return (+m[1] || 1) * (m[2] === '3' ? 2 : 3.5) + (+m[3] || 0); const n = parseFloat(t); return isFinite(n) ? n : 0; };
@@ -69,7 +69,10 @@ export function mhAttacker(w, n) {
 export function mhTarget(c, u) {
   const ds = c.ds; const ms = modelsOf(c, u); const m = (ms[0] || [])[0] || statFor(ds); if (!m) return null;
   const fnp = (ds.ab || []).map(a => String(a[0]).match(/feel no pain (\d)\+/i)).find(Boolean);
-  return { t: String(num(m[2]) || 4), sv: String(num(m[3]) || 7), inv: m[4] && m[4] !== '-' ? String(num(m[4])) : '0', w: String(num(m[5]) || 1), tmodels: String(ms.reduce((a, x) => a + x[1], 0) || u.size || 1), fnp: fnp ? fnp[1] : '0' };
+  // wargear abilities: "has a 4+ invulnerable save", "subtract 1 from the Damage characteristic" (e.g. Scattershield)
+  const wa = wargearAbs(c, u).map(x => x[1]).join(' '); const wInv = wa.match(/(\d)\+ invulnerable save/i); const base = m[4] && m[4] !== '-' ? num(m[4]) : 0;
+  const inv = wInv ? (base ? Math.min(base, +wInv[1]) : +wInv[1]) : base;
+  return { t: String(num(m[2]) || 4), sv: String(num(m[3]) || 7), inv: inv ? String(inv) : '0', w: String(num(m[5]) || 1), tmodels: String(ms.reduce((a, x) => a + x[1], 0) || u.size || 1), fnp: fnp ? fnp[1] : '0', ...(/subtract 1 from the damage/i.test(wa) ? { dmgRed: '1' } : {}) };
 }
 export function toMathhammer(vals) {
   const K = 'monolith.mathhammer.v1'; let cur = {}; try { cur = JSON.parse(localStorage.getItem(K) || '{}') || {}; } catch (_) {}
