@@ -248,6 +248,9 @@ body.selecting .bulk{display:flex}body.selecting main{padding-bottom:150px}body.
 <script src="aos-points.js?v=202612082130"></script>
 <script src="export.js?v=202612011020"></script>
 <script>
+// a backdrop click only counts when the press also started on the backdrop (selecting text and letting go outside keeps sheets open)
+document.addEventListener('pointerdown', e => { window._pdT = e.target; }, true);
+
 // Shared by the page (runtime update) and the build step (baseline points.json).
 // Turns the 40kdc RAW_DATA into a compact points table grouped by faction.
 function compactPoints(RAW) {
@@ -593,7 +596,7 @@ function openExport(group, fname, pick){
     catch (err) { msg.textContent = /secur|taint/i.test(String(err && (err.name + err.message))) ? L('x_cors') : (err.message || 'Error'); return null; }
   };
   d.onclick = async e => {
-    if (e.target === d || e.target.closest('[data-sx]')) return close();
+    if ((e.target === d && window._pdT === d) || e.target.closest('[data-sx]')) return close();
     if (e.target.closest('[data-xreset]')) { o.crop[o.photo + '|' + o.size] = {fx: 0.5, fy: 0.4, zoom: 1}; drawCrop(); draw(); return; }
     const mv = e.target.closest('[data-xmv]'); if (mv) { const [i, dir] = mv.dataset.xmv.split('|').map(Number); const j = i + dir; if (j < 0 || j >= parts.length) return;
       [parts[i], parts[j]] = [parts[j], parts[i]]; drawParts(); draw(); saveOrder(); return; }
@@ -618,7 +621,7 @@ function openScheme(r, fname, group){
   d.classList.add('on'); const f = d.querySelector('form'); const box = $('sdSteps'); (group && !r ? f.part : f.title).focus();
   const close = () => { d.classList.remove('on'); d.innerHTML = ''; };
   d.onclick = async e => {
-    if (e.target === d || e.target.closest('[data-sx]')) return close();
+    if ((e.target === d && window._pdT === d) || e.target.closest('[data-sx]')) return close();
     if (e.target.closest('[data-sadd]')) { box.insertAdjacentHTML('beforeend', stepRow()); box.lastElementChild.querySelector('input').focus(); }
     const rm = e.target.closest('[data-srm]'); if (rm) { rm.closest('.stp').remove(); if (!box.children.length) box.insertAdjacentHTML('beforeend', stepRow()); }
     const up = e.target.closest('[data-sup]'); if (up) { const row = up.closest('.stp'); if (row.previousElementSibling) box.insertBefore(row, row.previousElementSibling); }
@@ -938,7 +941,7 @@ function openImport(){
       ui.f = fid; ui.mode = 'roll'; close(); commit(); toast(L('imp_added', {n}), L('undo')); };
   };
   const close = () => { d.classList.remove('on'); d.innerHTML = ''; };
-  d.onclick = e => { if (e.target === d || e.target.closest('[data-sx]')) return close(); if (e.target.closest('[data-iback]')) { res = null; draw(); } };
+  d.onclick = e => { if ((e.target === d && window._pdT === d) || e.target.closest('[data-sx]')) return close(); if (e.target.closest('[data-iback]')) { res = null; draw(); } };
   d.onchange = null;
   draw();
 }

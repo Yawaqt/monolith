@@ -1,6 +1,6 @@
 // Shared state and UI helpers.
-import { db, TABLES } from './db.js?v=202612181602';
-import { t } from './i18n.js?v=202612181602';
+import { db, TABLES } from './db.js?v=202612200149';
+import { t } from './i18n.js?v=202612200149';
 
 export const state = { session: null, me: null, data: {}, loadedAt: 0, render: () => {} };
 const RANK = { anon: 0, guest: 1, team: 2, honorary: 2, reserve: 2, captain: 3, admin: 4 };
@@ -80,7 +80,9 @@ export function modal(title, body, { submit = t('save'), danger = false, wide = 
     const close = v => { wrap.classList.remove('on'); wrap.innerHTML = ''; if (prev) prev.focus(); resolve(v); };
     form.addEventListener('submit', e => { e.preventDefault(); if (!form.reportValidity()) return; const o = {}; for (const el of form.elements) if (el.name) { if (el.type === 'checkbox') o[el.name] = el.checked; else if (el.type === 'radio') { if (el.checked) o[el.name] = el.value; } else o[el.name] = el.value; } close(o); });
     $$('[data-x]', wrap).forEach(b => b.addEventListener('click', () => close(null)));
-    wrap.onclick = e => { if (e.target === wrap) close(null); };
+    // close on a click on the backdrop only if the press also started there (selecting text and letting go outside keeps it open)
+    let downOut = false; wrap.onpointerdown = e => { downOut = e.target === wrap; };
+    wrap.onclick = e => { if (e.target === wrap && downOut) close(null); downOut = false; };
     form.addEventListener('keydown', e => { if (e.key === 'Escape') close(null); });
     if (onOpen) onOpen(form);
     const first = $('input,select,textarea', form); (first || $('button.primary,button.danger', form)).focus();
