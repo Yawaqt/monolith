@@ -154,7 +154,8 @@ for (const n of use) {
       const known = kChap.get(norm(k)) || (kReq.has(norm(k)) ? (kReq.get(norm(k))[0] || '') : null); // '' = all chapters
       const ch = known != null ? known : hit.length === 1 ? hit[0] : prev; req = ch ? [ch] : []; prev = ch || (known === '' ? null : prev); }
     return { i: slug(k), n: k, dp: v.dp ?? 1, fd: String(v.fd || '').split(/\s*[,/]\s*/).filter(Boolean), tags: [], req, rule: v.rule ? [[v.ruleName || k, tx(v.rule)]] : [], st: (v.stratagems || []).map(s => [s.name, s.type || '', s.cp ?? '', tx(s.when), tx(s.target), tx(s.effect)]), ...(v.chapterAllies ? { ca: { ch: v.chapterAllies.chapter, lim: v.chapterAllies.limits || {}, ef: v.chapterAllies.enhFrom || k } } : {}) }; });
-  const enh = ((F.data && F.data.enhancements) || []).filter(e => detNames.includes(e.detachment)).map(e => ({ n: e.name, d: slug(e.detachment), c: e.pts, up: !!e.upgrade, nc: false, eh: false, cnt: true, tx: tx(e.desc), only: null, pv: false }));
+  const enh = ((F.data && F.data.enhancements) || []).filter(e => detNames.includes(e.detachment)).map(e => ({ n: e.name, d: slug(e.detachment), c: e.pts, up: !!e.upgrade, nc: false, eh: !!e.corsairEnh, cnt: !e.corsairEnh, tx: tx(e.desc), only: null, pv: false, ...(e.unitEnh ? { un: true } : {}) }));
+  // unitEnh: for any unit the text names (not only CHARACTERS); corsairEnh (Eldritch Raiders): one per ANHRATHE unit, not counted as one of the army's Enhancements
   const ar = dd._armyRule ? [[dd._armyRule.name || '', tx(dd._armyRule.rule), ((dd._armyRule.parts) || []).filter(p => p.name && p.desc).map(p => [p.name, tx(p.desc)])]] : [];
   writeFileSync(new URL(id + '.json', LB), JSON.stringify({ id, name: n.replace(/\s*\(Codex\)$/, ''), parent: null, dataslate: D.rulesRevision, rules: ar, ds, det, enh }));
   lbIndex.factions.push({ id, name: n.replace(/\s*\(Codex\)$/, ''), parent: null, units: ds.length, dets: det.length });

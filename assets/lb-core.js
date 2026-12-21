@@ -109,7 +109,7 @@ export function detachments(wh, mfm, mfmParent) {
   if (wh && (wh.kdc || (wh.det && wh.det[0] && wh.det[0].tags))) {
     const seen = new Set();
     return wh.det.filter(d => !seen.has(d.i) && seen.add(d.i)).map(d => ({ n: d.n, name: d.n, dp: d.dp, fd: d.fd, u: d.tags && d.tags.length ? d.tags : null, wi: null, rule: d.rule || [], st: d.st || [], ca: d.ca || null, al: allyGrants(d.rule),
-      e: wh.enh.filter(e => e.d === d.i).map(e => ({ n: e.n, pts: e.c, up: e.up, nc: e.nc, eh: e.eh, cnt: e.cnt !== false, pv: e.pv, only: e.only ? e.only.map(norm) : null, req: enhReq(e.tx), tx: e.tx })) }));
+      e: wh.enh.filter(e => e.d === d.i).map(e => ({ n: e.n, pts: e.c, up: e.up, nc: e.nc, eh: e.eh, un: !!e.un, cnt: e.cnt !== false, pv: e.pv, only: e.only ? e.only.map(norm) : null, req: enhReq(e.tx), tx: e.tx })) }));
   }
   const whDet = (wh && wh.det) || [], whEnh = (wh && wh.enh) || [];
   const text = name => { const e = whEnh.find(x => norm(x.n) === norm(name)); return e ? e.tx : ''; };
@@ -200,7 +200,7 @@ export function validate(list, cat, dets) {
     if ((!e.up || n === 1) && e.cnt !== false) nEnh++;
     if (!e.up && n > 1) err(`Enhancement „${e.n}“ ist mehrfach vergeben.`);
     if (e.up && n > 3) err(`Upgrade „${e.n}“ höchstens 3× (jetzt ${n}×).`);
-    if (r.c && !e.up && !e.nc && !e.ncOk && !r.c.isChar) err(`${r.c.name}: nur CHARACTER-Einheiten bekommen Enhancements.`);
+    if (r.c && !e.up && !e.nc && !e.ncOk && !e.un && !r.c.isChar) err(`${r.c.name}: nur CHARACTER-Einheiten bekommen Enhancements.`);
     if (r.c && r.c.isEpic && !e.eh) err(`${r.c.name}: Epic Heroes bekommen keine Enhancements.`);
     if (r.c && e.only && !enhAllowed(e, r.c)) err(`${r.c.name}: „${e.n}“ ist nur für ${e.only.map(x => titleCase(x)).join(', ')}.`);
     else if (r.c && e.rq && !reqOk(e.rq, r.c)) err(`${r.c.name}: „${e.n}“ ist nur für ${titleCase(reqText(e.rq))}.`);

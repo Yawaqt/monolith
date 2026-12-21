@@ -2,14 +2,14 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612202214';
-import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612202214';
-import { guessFaction } from './dp-import.js?v=202612202214';
-import { crumbs, appHead, abar } from './ui.js?v=202612202214';
-import { db, DEMO } from './db.js?v=202612202214';
-import { getLang } from './i18n.js?v=202612202214';
-import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612202214';
-import { wargearAbs, loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612202214';
+import { loadList, listHtml } from './lb-view.js?v=202612211106';
+import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612211106';
+import { guessFaction } from './dp-import.js?v=202612211106';
+import { crumbs, appHead, abar } from './ui.js?v=202612211106';
+import { db, DEMO } from './db.js?v=202612211106';
+import { getLang } from './i18n.js?v=202612211106';
+import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612211106';
+import { wargearAbs, loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612211106';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -293,7 +293,7 @@ function unitBody(r, v, S) {
   if (c.sizes.length > 1) parts.push(`<div class="lb-f"><span>${esc(L('Größe', 'Size'))}</span><div class="seg lb-sz">${c.sizes.map(n => { const z = tierFor(c.tiers, r.k).z.find(x => x[0] === n); return `<button type="button" data-usize="${u.uid}|${n}" aria-pressed="${u.size === n}">${n}${z ? ` <small>${z[1]}</small>` : ''}</button>`; }).join('')}</div></div>`);
   if (c.tiers.length > 1) parts.push(`<p class="lb-hint">${esc(L(`${r.k}. Einheit dieser Art – Kosten: ${tierLabel(tierFor(c.tiers, r.k))}`, `${ordinal(r.k)} unit of this kind – cost tier: ${tierLabel(tierFor(c.tiers, r.k))}`))}</p>`);
   if (c.isChar) parts.push(`<label class="lb-chk"><input type="checkbox" data-wl="${u.uid}"${u.warlord ? ' checked' : ''}><span>Warlord</span></label>`);
-  prepEnh(ED.dets, ED.cat); const enh = enhList(ED.list, ED.dets).filter(e => (e.up || e.nc || (e.ncOk && !c.isChar) || (c.isChar && (!c.isEpic || e.eh))) && enhAllowed(e, c));
+  prepEnh(ED.dets, ED.cat); const enh = enhList(ED.list, ED.dets).filter(e => (e.up || e.nc || (e.un && (!c.isEpic || e.eh)) || (e.ncOk && !c.isChar) || (c.isChar && (!c.isEpic || e.eh))) && enhAllowed(e, c));
   if (enh.length) parts.push(`<label class="lb-f"><span>Enhancement</span><select data-enh="${u.uid}"><option value="">–</option>${enh.map(e => `<option value="${esc(e.n)}"${u.enh === e.n ? ' selected' : ''}>${esc(e.n)}${e.up ? ' (Upgrade)' : ''} · ${e.pts} ${esc(L('Pkt', 'pts'))}</option>`).join('')}</select></label>${r.enh && r.enh.tx ? `<p class="lb-tx">${esc(r.enh.tx)}</p>` : ''}`);
   if (isLeader(c)) { const cand = v.rows.filter(x => x.u.uid !== u.uid && x.c && canLead(c, x.c));
     parts.push(`<label class="lb-f"><span>${esc(c.support ? L('Support für', 'Support for') : L('Anschließen an', 'Attach to'))}</span><select data-lead="${u.uid}"><option value="">${esc(c.support ? L('– muss angeschlossen werden –', '– must be attached –') : L('– allein –', '– on its own –'))}</option>${cand.map(x => { const others = v.rows.filter(y => y.u.lead === x.u.uid && y.u.uid !== u.uid).map(y => y.c ? y.c.name : '?');
