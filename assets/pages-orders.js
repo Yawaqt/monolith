@@ -1,9 +1,11 @@
 // Group orders (team jerseys …): every member with a player entry signs up with size, quantity and the name to print.
 // Visible only to team members linked to a player (RLS: order_member()). The buyer of an order and admins see the
 // full list, can export it, edit entries and close the order.
-import { db } from './db.js?v=202612211159';
-import { getLang } from './i18n.js?v=202612211159';
-import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612211159';
+import { db } from './db.js?v=202612211520';
+import { getLang } from './i18n.js?v=202612211520';
+// price per piece: cents, or more digits when it is not a whole cent amount (e.g. 0,9514 € for a shared bulk price)
+const unitPrice = v => { const n = +v; return Math.abs(n * 100 - Math.round(n * 100)) < 1e-9 ? money(n) : n.toLocaleString('de-AT', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + ' €'; };
+import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612211520';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -27,7 +29,7 @@ function payRows(o) { const m = new Map(); for (const i of itemsOf(o)) m.set(i.p
 function payHtml(o, buyer) {
   const rs = payRows(o); if (!rs.length) return '';
   const tot = rs.reduce((a, r) => a + (r.sum || 0), 0), got = rs.filter(r => r.paid).reduce((a, r) => a + (r.sum || 0), 0);
-  return `<h3>${esc(L('Bezahlung', 'Payment'))} <small class="mute">${o.price != null ? `${esc(money(o.price))} ${esc(L('pro Stück', 'per piece'))}` : esc(L('Preis noch offen', 'price not set yet'))}</small></h3>
+  return `<h3>${esc(L('Bezahlung', 'Payment'))} <small class="mute">${o.price != null ? `${esc(unitPrice(o.price))} ${esc(L('pro Stück', 'per piece'))}` : esc(L('Preis noch offen', 'price not set yet'))}</small></h3>
     <div class="scroll"><table class="ord-t ord-pay"><thead><tr><th>${esc(L('Spieler', 'Player'))}</th><th class="num">${esc(L('Stück', 'Pcs'))}</th><th class="num">${esc(L('Gesamtpreis', 'Total'))}</th><th>Status</th></tr></thead><tbody>
     ${rs.map(r => `<tr class="${r.paid ? 'paid' : ''}"><td>${esc(pname(r.pid))}</td><td class="num">${r.n}</td><td class="num">${r.sum != null ? esc(money(r.sum)) : '–'}</td>
       <td>${buyer ? `<button type="button" class="ord-st${r.paid ? ' on' : ''}" data-opaid="${o.id}|${r.pid}">${esc(r.paid ? L('Bezahlt', 'Paid') : L('Unbezahlt', 'Unpaid'))}</button>` : `<span class="ord-st${r.paid ? ' on' : ''}">${esc(r.paid ? L('Bezahlt', 'Paid') : L('Unbezahlt', 'Unpaid'))}</span>`}</td></tr>`).join('')}</tbody>
@@ -72,7 +74,7 @@ function card(o) {
     ${payHtml(o, buyer)}
     ${o.pay_info && (my.length || buyer) ? `<div class="ord-bank"><b>${esc(L('Überweisen an', 'Transfer to'))}</b><pre>${esc(o.pay_info)}</pre>${my.length && o.price != null ? `<small>${esc(L(`Dein Betrag: ${money(total(my) * +o.price)} · Verwendungszweck: ${o.title} ${pname(myPlayer())}`, `Your amount: ${money(total(my) * +o.price)} · reference: ${o.title} ${pname(myPlayer())}`))}</small>` : ''}<button type="button" class="btn ghost sm" data-ocpy="${o.id}">${esc(L('Kopieren', 'Copy'))}</button></div>` : ''}
     ${buyer ? `<div class="ord-price"><label>${esc(L('Kontodaten für die Überweisung', 'Bank details for the transfer'))}<textarea rows="3" maxlength="300" data-opay="${o.id}" placeholder="${esc(L('Empfänger, IBAN, BIC', 'Recipient, IBAN, BIC'))}">${esc(o.pay_info || '')}</textarea></label></div>` : ''}
-    ${buyer ? `<div class="ord-price"><label>${esc(L('Preis pro Stück (€)', 'Price per piece (€)'))}<input type="number" inputmode="decimal" min="0" step="0.5" data-oprice="${o.id}" value="${o.price != null ? esc(o.price) : ''}" placeholder="z. B. 35"></label></div>` : ''}
+    ${buyer ? `<div class="ord-price"><label>${esc(L('Preis pro Stück (€)', 'Price per piece (€)'))}<input type="number" inputmode="decimal" min="0" step="any" data-oprice="${o.id}" value="${o.price != null ? esc(o.price) : ''}" placeholder="z. B. 35"></label></div>` : ''}
     ${buyer ? `<div class="row-actions"><button type="button" class="btn ghost sm" data-ocopy="${o.id}">${esc(L('Liste kopieren', 'Copy list'))}</button><button type="button" class="btn ghost sm" data-ocsv="${o.id}">CSV</button>
       <button type="button" class="btn ghost sm" data-oclose="${o.id}">${esc(o.closed ? L('Wieder öffnen', 'Reopen') : L('Bestellung schließen', 'Close order'))}</button>${o.published === false ? `<button type="button" class="btn primary sm" data-opub="${o.id}">${esc(L('Für alle freischalten', 'Publish'))}</button>` : ''}${can('admin') ? `<button type="button" class="btn ghost sm" data-oedit="${o.id}">${esc(L('Bearbeiten', 'Edit'))}</button><button type="button" class="btn ghost sm danger-text" data-orm="${o.id}">${esc(L('Löschen', 'Delete'))}</button>` : ''}</div>
       ${!all.length ? '' : (() => { const miss = players().filter(p => p.active !== false && (!p.reserve || o.reserve_ok) && !all.some(i => i.player_id === p.id)); return miss.length ? `<p class="mute small">${esc(L('Noch nicht eingetragen: ', 'Not signed up yet: '))}${esc(miss.map(p => p.name).join(', '))}</p>` : ''; })()}` : ''}
@@ -92,7 +94,7 @@ function bind(el) {
         const images = [...(o.images || []), url]; await db.update('orders', { id: o.id }, { images }); o.images = images; toast(L('Foto hinzugefügt', 'Photo added')); keep(el); } catch (err) { toast(err.message, true); } return; }
     if (t.dataset.opay) { const o = ORD.find(x => x.id === +t.dataset.opay); const v = t.value.trim().slice(0, 300) || null;
       try { await db.update('orders', { id: o.id }, { pay_info: v }); o.pay_info = v; toast(L('Kontodaten gespeichert', 'Bank details saved')); keep(el); } catch (err) { toast(err.message, true); } return; }
-    if (t.dataset.oprice) { const o = ORD.find(x => x.id === +t.dataset.oprice); const v = t.value === '' ? null : Math.max(0, Math.round(+String(t.value).replace(',', '.') * 100) / 100);
+    if (t.dataset.oprice) { const o = ORD.find(x => x.id === +t.dataset.oprice); const v = t.value === '' ? null : Math.max(0, Math.round(+String(t.value).replace(',', '.') * 1e11) / 1e11);
       try { await db.update('orders', { id: o.id }, { price: v }); o.price = v; toast(L('Preis gespeichert', 'Price saved')); keep(el); } catch (err) { toast(err.message, true); } return; } if (t.dataset.oi && t.dataset.k !== 'print_name') { if (t.dataset.k === 'qty') { const n = Math.max(1, Math.min(1000, Math.round(+t.value) || 1)); t.value = n; save(t.dataset.oi, 'qty', n); } else save(t.dataset.oi, t.dataset.k, t.value); setTimeout(() => keep(el), 50); } };
   el.onclick = async e => {
     const q = s => e.target.closest(s); let b;
@@ -120,7 +122,7 @@ function bind(el) {
       const f = await modal(o ? L('Bestellung bearbeiten', 'Edit order') : L('Neue Sammelbestellung', 'New group order'), `<label>${esc(L('Titel', 'Title'))}<input name="title" required maxlength="80" value="${esc(o ? o.title : L('Teamtrikots', 'Team jerseys'))}"></label>
         <label>${esc(L('Beschreibung', 'Description'))}<textarea name="descr" rows="3" maxlength="600">${esc(o ? o.descr || '' : '')}</textarea></label>
         <label>${esc(L('Größen (mit Komma getrennt)', 'Sizes (comma separated)'))}<input name="sizes" value="${esc((o ? o.sizes : ['S', 'M', 'L', 'XL']).join(', '))}"></label>
-        <label>${esc(L('Preis pro Stück (€, optional)', 'Price per piece (€, optional)'))}<input type="number" step="0.5" min="0" name="price" value="${esc(o && o.price != null ? o.price : '')}"></label>
+        <label>${esc(L('Preis pro Stück (€, optional)', 'Price per piece (€, optional)'))}<input type="number" step="any" min="0" name="price" value="${esc(o && o.price != null ? o.price : '')}"></label>
         <label>${esc(L('Eintragen bis', 'Sign up until'))}<input type="date" name="deadline" value="${esc(o && o.deadline || '')}"></label>
         <label class="chk"><input type="checkbox" name="ask_size"${!o || o.ask_size !== false ? ' checked' : ''}> ${esc(L('Größe abfragen', 'Ask for size'))}</label>
         <label class="chk"><input type="checkbox" name="ask_name"${!o || o.ask_name !== false ? ' checked' : ''}> ${esc(L('Namen zum Aufdrucken abfragen', 'Ask for a name to print'))}</label>
