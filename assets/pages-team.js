@@ -1,15 +1,15 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { liveTrackers } from './pages-bcplive.js?v=202612211520';
-import { CONFIG } from './config.js?v=202612211520';
-import { db, DEMO } from './db.js?v=202612211520';
-import { t, getLang } from './i18n.js?v=202612211520';
-import { notesFor } from './notify.js?v=202612211520';
-import { orderCard } from './pages-orders.js?v=202612211520';
-import { liveScore } from './pages-missions.js?v=202612211520';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612211520';
-import { resetHistory } from './pages-history.js?v=202612211520';
-import { showGameDetail } from './pages-missions.js?v=202612211520';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612211520';
+import { liveTrackers } from './pages-bcplive.js?v=202612211532';
+import { CONFIG } from './config.js?v=202612211532';
+import { db, DEMO } from './db.js?v=202612211532';
+import { t, getLang } from './i18n.js?v=202612211532';
+import { notesFor } from './notify.js?v=202612211532';
+import { orderCard } from './pages-orders.js?v=202612211532';
+import { liveScore } from './pages-missions.js?v=202612211532';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612211532';
+import { resetHistory } from './pages-history.js?v=202612211532';
+import { showGameDetail } from './pages-missions.js?v=202612211532';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612211532';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;

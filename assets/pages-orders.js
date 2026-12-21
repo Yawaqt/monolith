@@ -1,11 +1,13 @@
 // Group orders (team jerseys …): every member with a player entry signs up with size, quantity and the name to print.
 // Visible only to team members linked to a player (RLS: order_member()). The buyer of an order and admins see the
 // full list, can export it, edit entries and close the order.
-import { db } from './db.js?v=202612211520';
-import { getLang } from './i18n.js?v=202612211520';
+import { db } from './db.js?v=202612211532';
+import { getLang } from './i18n.js?v=202612211532';
 // price per piece: cents, or more digits when it is not a whole cent amount (e.g. 0,9514 € for a shared bulk price)
-const unitPrice = v => { const n = +v; return Math.abs(n * 100 - Math.round(n * 100)) < 1e-9 ? money(n) : n.toLocaleString('de-AT', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + ' €'; };
-import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612211520';
+// effective price per piece: total cost split across everything ordered, else the fixed price
+function pp(o) { if (o.total_cost != null) { const q = total(itemsOf(o)); return q ? +o.total_cost / q : null; } return o.price != null ? +o.price : null; }
+const unitPrice = v => { const n = +v; return Math.abs(n * 100 - Math.round(n * 100)) < 1e-9 ? money(n) : n.toLocaleString(document.documentElement.lang === 'en' ? 'en-GB' : 'de-AT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 4, maximumFractionDigits: 4 }); };
+import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612211532';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -25,15 +27,15 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 const defName = () => String(pname(myPlayer()) || '').toUpperCase().slice(0, 24);
 // per person: pieces, amount and whether the buyer has marked it paid
 function payRows(o) { const m = new Map(); for (const i of itemsOf(o)) m.set(i.player_id, (m.get(i.player_id) || 0) + (+i.qty || 0));
-  return [...m].map(([pid, n]) => ({ pid, n, sum: o.price != null ? n * +o.price : null, paid: !!(o.paid || {})[pid] })).sort((a, b) => pname(a.pid).localeCompare(pname(b.pid))); }
+  return [...m].map(([pid, n]) => ({ pid, n, sum: pp(o) != null ? n * pp(o) : null, paid: !!(o.paid || {})[pid] })).sort((a, b) => pname(a.pid).localeCompare(pname(b.pid))); }
 function payHtml(o, buyer) {
   const rs = payRows(o); if (!rs.length) return '';
   const tot = rs.reduce((a, r) => a + (r.sum || 0), 0), got = rs.filter(r => r.paid).reduce((a, r) => a + (r.sum || 0), 0);
-  return `<h3>${esc(L('Bezahlung', 'Payment'))} <small class="mute">${o.price != null ? `${esc(unitPrice(o.price))} ${esc(L('pro Stück', 'per piece'))}` : esc(L('Preis noch offen', 'price not set yet'))}</small></h3>
+  return `<h3>${esc(L('Bezahlung', 'Payment'))} <small class="mute">${pp(o) != null ? `${esc(unitPrice(pp(o)))} ${esc(L('pro Stück', 'per piece'))}` + (o.total_cost != null ? ` · ${esc(L(`${money(o.total_cost)} Gesamtkosten ÷ ${total(itemsOf(o))} Stück`, `${money(o.total_cost)} total cost ÷ ${total(itemsOf(o))} pieces`))}` : '') : esc(L('Preis noch offen', 'price not set yet'))}</small></h3>
     <div class="scroll"><table class="ord-t ord-pay"><thead><tr><th>${esc(L('Spieler', 'Player'))}</th><th class="num">${esc(L('Stück', 'Pcs'))}</th><th class="num">${esc(L('Gesamtpreis', 'Total'))}</th><th>Status</th></tr></thead><tbody>
     ${rs.map(r => `<tr class="${r.paid ? 'paid' : ''}"><td>${esc(pname(r.pid))}</td><td class="num">${r.n}</td><td class="num">${r.sum != null ? esc(money(r.sum)) : '–'}</td>
       <td>${buyer ? `<button type="button" class="ord-st${r.paid ? ' on' : ''}" data-opaid="${o.id}|${r.pid}">${esc(r.paid ? L('Bezahlt', 'Paid') : L('Unbezahlt', 'Unpaid'))}</button>` : `<span class="ord-st${r.paid ? ' on' : ''}">${esc(r.paid ? L('Bezahlt', 'Paid') : L('Unbezahlt', 'Unpaid'))}</span>`}</td></tr>`).join('')}</tbody>
-    ${o.price != null ? `<tfoot><tr><th>${esc(L('Gesamt', 'Total'))}</th><th class="num">${total(itemsOf(o))}</th><th class="num">${esc(money(tot))}</th><th>${esc(L(`${money(got)} bezahlt · ${money(tot - got)} offen`, `${money(got)} paid · ${money(tot - got)} open`))}</th></tr></tfoot>` : ''}</table></div>`;
+    ${pp(o) != null ? `<tfoot><tr><th>${esc(L('Gesamt', 'Total'))}</th><th class="num">${total(itemsOf(o))}</th><th class="num">${esc(money(tot))}</th><th>${esc(L(`${money(got)} bezahlt · ${money(tot - got)} offen`, `${money(got)} paid · ${money(tot - got)} open`))}</th></tr></tfoot>` : ''}</table></div>`;
 }
 function bySize(o) { const m = new Map(o.sizes.map(s => [s, 0])); for (const i of itemsOf(o)) m.set(i.size, (m.get(i.size) || 0) + (+i.qty || 0)); return m; }
 const statusChip = o => o.published === false ? `<span class="chip warn">${esc(L('Entwurf · nur für dich sichtbar', 'Draft · only you can see it'))}</span>` : o.closed ? `<span class="chip">${esc(L('geschlossen', 'closed'))}</span>` : o.deadline && o.deadline < today() ? `<span class="chip">${esc(L('Frist vorbei', 'deadline passed'))}</span>`
@@ -72,8 +74,9 @@ function card(o) {
     ${all.length ? `<div class="scroll"><table class="ord-t"><thead><tr><th>${esc(L('Spieler', 'Player'))}</th>${o.ask_size === false ? '' : `<th>${esc(L('Größe', 'Size'))}</th>`}<th>${esc(L('Anzahl', 'Qty'))}</th>${o.ask_name === false ? '' : '<th>Name</th>'}${buyer ? '<th></th>' : ''}</tr></thead><tbody>
       ${all.slice().sort((a, b) => pname(a.player_id).localeCompare(pname(b.player_id))).map(i => `<tr><td>${esc(pname(i.player_id))}</td>${o.ask_size === false ? '' : `<td>${buyer ? sizeSel(i) : esc(i.size)}</td>`}<td class="num">${buyer ? qtySel(i) : esc(i.qty)}</td>${o.ask_name === false ? '' : `<td>${buyer ? nameIn(i) : `<b>${esc(i.print_name || '–')}</b>`}</td>`}${buyer ? `<td><button type="button" class="icon xs" data-odel="${i.id}" aria-label="${esc(L('Entfernen', 'Remove'))}">✕</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}
     ${payHtml(o, buyer)}
-    ${o.pay_info && (my.length || buyer) ? `<div class="ord-bank"><b>${esc(L('Überweisen an', 'Transfer to'))}</b><pre>${esc(o.pay_info)}</pre>${my.length && o.price != null ? `<small>${esc(L(`Dein Betrag: ${money(total(my) * +o.price)} · Verwendungszweck: ${o.title} ${pname(myPlayer())}`, `Your amount: ${money(total(my) * +o.price)} · reference: ${o.title} ${pname(myPlayer())}`))}</small>` : ''}<button type="button" class="btn ghost sm" data-ocpy="${o.id}">${esc(L('Kopieren', 'Copy'))}</button></div>` : ''}
+    ${o.pay_info && (my.length || buyer) ? `<div class="ord-bank"><b>${esc(L('Überweisen an', 'Transfer to'))}</b><pre>${esc(o.pay_info)}</pre>${my.length && pp(o) != null ? `<small>${esc(L(`Dein Betrag: ${money(total(my) * pp(o))} · Verwendungszweck: ${o.title} ${pname(myPlayer())}`, `Your amount: ${money(total(my) * pp(o))} · reference: ${o.title} ${pname(myPlayer())}`))}</small>` : ''}<button type="button" class="btn ghost sm" data-ocpy="${o.id}">${esc(L('Kopieren', 'Copy'))}</button></div>` : ''}
     ${buyer ? `<div class="ord-price"><label>${esc(L('Kontodaten für die Überweisung', 'Bank details for the transfer'))}<textarea rows="3" maxlength="300" data-opay="${o.id}" placeholder="${esc(L('Empfänger, IBAN, BIC', 'Recipient, IBAN, BIC'))}">${esc(o.pay_info || '')}</textarea></label></div>` : ''}
+    ${buyer ? `<div class="ord-price"><label>${esc(L('Gesamtkosten (€) – werden auf alle bestellten Stück aufgeteilt', 'Total cost (€) – split across all ordered pieces'))}<input type="number" inputmode="decimal" min="0" step="any" data-ototal="${o.id}" value="${o.total_cost != null ? esc(o.total_cost) : ''}" placeholder="${esc(L('leer = fester Stückpreis', 'empty = fixed price per piece'))}"></label></div>` : ''}
     ${buyer ? `<div class="ord-price"><label>${esc(L('Preis pro Stück (€)', 'Price per piece (€)'))}<input type="number" inputmode="decimal" min="0" step="any" data-oprice="${o.id}" value="${o.price != null ? esc(o.price) : ''}" placeholder="z. B. 35"></label></div>` : ''}
     ${buyer ? `<div class="row-actions"><button type="button" class="btn ghost sm" data-ocopy="${o.id}">${esc(L('Liste kopieren', 'Copy list'))}</button><button type="button" class="btn ghost sm" data-ocsv="${o.id}">CSV</button>
       <button type="button" class="btn ghost sm" data-oclose="${o.id}">${esc(o.closed ? L('Wieder öffnen', 'Reopen') : L('Bestellung schließen', 'Close order'))}</button>${o.published === false ? `<button type="button" class="btn primary sm" data-opub="${o.id}">${esc(L('Für alle freischalten', 'Publish'))}</button>` : ''}${can('admin') ? `<button type="button" class="btn ghost sm" data-oedit="${o.id}">${esc(L('Bearbeiten', 'Edit'))}</button><button type="button" class="btn ghost sm danger-text" data-orm="${o.id}">${esc(L('Löschen', 'Delete'))}</button>` : ''}</div>
@@ -94,6 +97,8 @@ function bind(el) {
         const images = [...(o.images || []), url]; await db.update('orders', { id: o.id }, { images }); o.images = images; toast(L('Foto hinzugefügt', 'Photo added')); keep(el); } catch (err) { toast(err.message, true); } return; }
     if (t.dataset.opay) { const o = ORD.find(x => x.id === +t.dataset.opay); const v = t.value.trim().slice(0, 300) || null;
       try { await db.update('orders', { id: o.id }, { pay_info: v }); o.pay_info = v; toast(L('Kontodaten gespeichert', 'Bank details saved')); keep(el); } catch (err) { toast(err.message, true); } return; }
+    if (t.dataset.ototal) { const o = ORD.find(x => x.id === +t.dataset.ototal); const v = t.value === '' ? null : Math.max(0, Math.round(+String(t.value).replace(',', '.') * 100) / 100);
+      try { await db.update('orders', { id: o.id }, { total_cost: v }); o.total_cost = v; toast(L('Gesamtkosten gespeichert', 'Total cost saved')); keep(el); } catch (err) { toast(err.message, true); } return; }
     if (t.dataset.oprice) { const o = ORD.find(x => x.id === +t.dataset.oprice); const v = t.value === '' ? null : Math.max(0, Math.round(+String(t.value).replace(',', '.') * 1e11) / 1e11);
       try { await db.update('orders', { id: o.id }, { price: v }); o.price = v; toast(L('Preis gespeichert', 'Price saved')); keep(el); } catch (err) { toast(err.message, true); } return; } if (t.dataset.oi && t.dataset.k !== 'print_name') { if (t.dataset.k === 'qty') { const n = Math.max(1, Math.min(1000, Math.round(+t.value) || 1)); t.value = n; save(t.dataset.oi, 'qty', n); } else save(t.dataset.oi, t.dataset.k, t.value); setTimeout(() => keep(el), 50); } };
   el.onclick = async e => {
@@ -105,7 +110,7 @@ function bind(el) {
       try { await db.remove('order_items', { id }); IT = IT.filter(i => i.id !== id); keep(el); } catch (err) { toast(err.message, true); } return; }
     if ((b = q('[data-ocopy]'))) { const o = ORD.find(x => x.id === +b.dataset.ocopy); try { await navigator.clipboard.writeText(listText(o)); toast(L('Liste kopiert', 'List copied')); } catch (_) { modal(o.title, `<textarea rows="14" readonly>${esc(listText(o))}</textarea>`, { submit: 'OK', single: true }); } return; }
     if ((b = q('[data-ocsv]'))) { const o = ORD.find(x => x.id === +b.dataset.ocsv); const c = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const csv = '\ufeff' + [['Spieler', 'Größe', 'Anzahl', 'Name', 'Preis', 'Bezahlt'], ...itemsOf(o).map(i => [pname(i.player_id), i.size, i.qty, i.print_name, o.price != null ? String(+o.price * i.qty).replace('.', ',') : '', (o.paid || {})[i.player_id] ? 'ja' : 'nein'])].map(r => r.map(c).join(';')).join('\r\n');
+      const csv = '\ufeff' + [['Spieler', 'Größe', 'Anzahl', 'Name', 'Preis', 'Bezahlt'], ...itemsOf(o).map(i => [pname(i.player_id), i.size, i.qty, i.print_name, pp(o) != null ? String(pp(o) * i.qty).replace('.', ',') : '', (o.paid || {})[i.player_id] ? 'ja' : 'nein'])].map(r => r.map(c).join(';')).join('\r\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${o.title.replace(/[^\w-]+/g, '_')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
     if ((b = q('[data-oimgdel]'))) { const [oid, i] = b.dataset.oimgdel.split('|'); const o = ORD.find(x => x.id === +oid); if (!(await confirmBox(L('Foto entfernen?', 'Remove photo?')))) return;
       const images = (o.images || []).filter((_, k) => k !== +i); try { await db.update('orders', { id: o.id }, { images }); o.images = images; keep(el); } catch (err) { toast(err.message, true); } return; }
@@ -140,12 +145,12 @@ const keep = el => { const y = scrollY; const open = el.querySelector('.ord-old'
 export async function orderCard(box) {
   if (!box || !can('tracker')) return;
   try { await load(); } catch (_) { return; }
-  const open = ORD.filter(o => o.published !== false).filter(o => isOpen(o) || (mine(o).length && o.price != null && !(o.paid || {})[myPlayer()])); if (!open.length) return;
+  const open = ORD.filter(o => o.published !== false).filter(o => isOpen(o) || (mine(o).length && pp(o) != null && !(o.paid || {})[myPlayer()])); if (!open.length) return;
   box.innerHTML = open.map(o => { const my = mine(o); const n = total(itemsOf(o));
     return `<section class="card ord-home"><div class="ord-h"><h2>👕 ${esc(o.title)}</h2>${statusChip(o)}</div>${imgsHtml(o, true)}
       ${my.length ? `<p>${esc(L('Du hast bestellt: ', 'Your order: '))}<b>${esc(my.map(i => `${i.qty}×${i.size ? ' ' + i.size : ''}${i.print_name ? ` „${i.print_name}“` : ''}`).join(', '))}</b></p>`
         : `<p><b>${esc(L('Du hast dich noch nicht eingetragen.', 'You have not signed up yet.'))}</b>${o.buyer_player_id ? ` <span class="mute">${esc(L('Bestellt wird von ', 'Ordered by '))}${esc(pname(o.buyer_player_id))}.</span>` : ''}</p>`}
-      ${my.length && o.price != null ? (() => { const sum = total(my) * +o.price; const pd = !!(o.paid || {})[myPlayer()]; return `<p>${esc(L('Zu zahlen: ', 'To pay: '))}<b>${esc(money(sum))}</b> <span class="ord-st${pd ? ' on' : ''}">${esc(pd ? L('Bezahlt', 'Paid') : L('Unbezahlt', 'Unpaid'))}</span></p>${!pd && o.pay_info ? `<div class="ord-bank"><b>${esc(L('Überweisen an', 'Transfer to'))}</b><pre>${esc(o.pay_info)}</pre></div>` : ''}`; })() : ''}
+      ${my.length && pp(o) != null ? (() => { const sum = total(my) * pp(o); const pd = !!(o.paid || {})[myPlayer()]; return `<p>${esc(L('Zu zahlen: ', 'To pay: '))}<b>${esc(money(sum))}</b> <span class="ord-st${pd ? ' on' : ''}">${esc(pd ? L('Bezahlt', 'Paid') : L('Unbezahlt', 'Unpaid'))}</span></p>${!pd && o.pay_info ? `<div class="ord-bank"><b>${esc(L('Überweisen an', 'Transfer to'))}</b><pre>${esc(o.pay_info)}</pre></div>` : ''}`; })() : ''}
       <p class="mute small">${esc(L(`Bisher ${n} Stück im Team.`, `${n} pieces in the team so far.`))}</p>
       <a class="btn ${my.length ? 'ghost' : 'primary'} sm" href="#/orders">${esc(my.length ? L('Ändern', 'Change') : L('Jetzt eintragen', 'Sign up now'))}</a></section>`; }).join('');
 }
