@@ -1,10 +1,10 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202612211624';
+import { CONFIG } from './config.js?v=202612211629';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news', 'training_seats'];
 // Tables whose API columns are restricted (never select *)
-const COLS = { tevents: 'id,title,event_id,size,rules,lineup,share_code,created_by,created_at,updated_at,matrix,opponents,notes' };
+const COLS = { tevents: 'id,title,event_id,size,rules,lineup,bench,bcp_url,share_code,created_by,created_at,updated_at,matrix,opponents,notes' }; // never share_pw
 const cols = t => COLS[t] || '*';
 const KEYS = { agenda_votes: ['item_id', 'user_id'], agenda_members: ['list_id', 'user_id'], rsvps: ['event_id', 'player_id'], training_seats: ['event_id', 'table_no', 'seat'], ratings: ['player_id', 'faction'], settings: ['key'], collections: ['user_id'], profiles: ['id'], site_content: ['key'], app_settings: ['key'], app_grants: ['app_key', 'user_id'] };
 
