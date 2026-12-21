@@ -1,15 +1,15 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { liveTrackers } from './pages-bcplive.js?v=202612211532';
-import { CONFIG } from './config.js?v=202612211532';
-import { db, DEMO } from './db.js?v=202612211532';
-import { t, getLang } from './i18n.js?v=202612211532';
-import { notesFor } from './notify.js?v=202612211532';
-import { orderCard } from './pages-orders.js?v=202612211532';
-import { liveScore } from './pages-missions.js?v=202612211532';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612211532';
-import { resetHistory } from './pages-history.js?v=202612211532';
-import { showGameDetail } from './pages-missions.js?v=202612211532';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612211532';
+import { liveTrackers } from './pages-bcplive.js?v=202612211624';
+import { CONFIG } from './config.js?v=202612211624';
+import { db, DEMO } from './db.js?v=202612211624';
+import { t, getLang } from './i18n.js?v=202612211624';
+import { notesFor } from './notify.js?v=202612211624';
+import { orderCard } from './pages-orders.js?v=202612211624';
+import { liveScore } from './pages-missions.js?v=202612211624';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612211624';
+import { resetHistory } from './pages-history.js?v=202612211624';
+import { showGameDetail } from './pages-missions.js?v=202612211624';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612211624';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -78,6 +78,7 @@ export function toolsBar() {
     can('app:deploy') && ['#/deploy', '🗺', t('app_deploy'), LL('Aufstellung planen', 'Plan deployment')],
     ['#/teams', '👥', t('nav_teams'), LL('Pairings & Matrix', 'Pairings & matrix')],
     appOk('collection') && ['apps/collection/', '📦', t('nav_collection'), LL('Sammlung', 'Collection')],
+    can('admin') && ['#/sales', '🏷', LL('Verkauf', 'For sale'), LL('Modelle zu verkaufen', 'Models for sale')],
   ].filter(Boolean);
   return `<nav class="tools-bar" aria-label="${esc(LL('Werkzeuge', 'Tools'))}">${it.map(([h, i, l, sub]) => `<a href="${h}"><span class="tb-ico" aria-hidden="true">${i}</span><span><b>${esc(l)}</b><small>${esc(sub)}</small></span></a>`).join('')}<a href="#/apps" class="tb-all"><span class="tb-ico" aria-hidden="true">⋯</span><span><b>${esc(LL('Alle Apps', 'All apps'))}</b></span></a></nav>`;
 }

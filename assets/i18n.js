@@ -197,6 +197,7 @@ const S = {
   app_recipes: ['Farbschemata', 'Paint schemes'], recipes_desc: ['Bemalschemata Schritt für Schritt mit Fotos speichern – privat oder für alle geteilt.', 'Save painting schemes step by step with photos – private or shared.'],
   app_score: ['Score-Tracker & Schachuhr', 'Score tracker & chess clock'], score_desc: ['Punkte pro Runde, CP und Spielzeit am Tisch – direkt in die Match History übernehmen.', 'Points per round, CP and game time at the table – save straight to your match history.'],
   nav_orders: ['Bestellungen', 'Orders'],
+  nav_sales: ['Modelle zu verkaufen', 'Models for sale'],
   app_matchup: ['Matchup', 'Matchup'], matchup_desc: ['Zwei Armeen laden und Einheiten gegeneinander pinnen – erwarteter Schaden mit Armee- und Detachment-Regeln, Stratagems und Enhancements.', 'Load two armies and pin units against each other – expected damage with army and detachment rules, stratagems and enhancements.'],
   app_mathhammer: ['MathHammer', 'MathHammer'], mathhammer_desc: ['Erwarteten Schaden und Wahrscheinlichkeiten einer Waffe gegen ein Ziel berechnen.', 'Expected damage and probabilities of a weapon against a target.'],
   mg_new_btn: ['Neues Spiel', 'New game'], bplus_title: ['Was möchtest du starten?', 'What do you want to start?'],
