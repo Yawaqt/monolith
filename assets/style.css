@@ -1623,3 +1623,4 @@ body:has(.lbx.picking) .modal{z-index:120}
 .lb-parts .lb-spec{font-size:13px;margin-top:6px;color:var(--ink)}
 .ys-code{font:800 34px/1.1 Archivo,sans-serif;letter-spacing:.12em;text-align:center;background:var(--soft);border-radius:12px;padding:16px;margin:4px 0 12px;user-select:all}
 .ys-steps{padding-left:20px;line-height:1.5}
+.lv-lo ul{margin:2px 0 0;padding-left:16px}.lv-lo li{margin:1px 0}

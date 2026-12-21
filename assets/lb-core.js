@@ -310,6 +310,28 @@ export function exportText(list, fac, cat, dets) {
   return L.filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').trim() + '\n';
 }
 
+// the models of a unit split by what they carry: [{ s: slot, n: models, opts: [{ g, o }] }]. Each option of a group goes to
+// as many models as took it; models with a different loadout become their own stack ("4x Voidreaver", "1x Voidreaver w/ Blaster").
+export function modelStacks(cm, lo) {
+  const picks = loPicks(cm, lo); const out = [];
+  for (const s of cm.slots) { const cnt = lo.c[s.id] || 0; if (!cnt) continue; let stacks = [{ n: cnt, opts: [] }];
+    for (const g of s.grp || []) for (const p of picks.filter(p => p.s === s && p.gr === g && p.n > 0).sort((a, b) => a.n - b.n)) {
+      let need = p.n; // groups with several picks per model: later passes add to models that already have one from this group
+      for (let pass = 0; pass < 4 && need > 0; pass++) { const next = [];
+        for (const st of stacks) { const per = st.opts.filter(o => o.g === g).length; if (need <= 0 || per > pass || st.opts.some(o => o.o === p.o)) { next.push(st); continue; }
+          const take = Math.min(need, st.n); need -= take; next.push({ n: take, opts: [...st.opts, { g, o: p.o }] }); if (st.n > take) next.push({ n: st.n - take, opts: st.opts }); }
+        stacks = next; } }
+    for (const st of stacks) out.push({ s, n: st.n, opts: st.opts }); }
+  return out;
+}
+// what one model of a stack carries: weapon names (profiles of one weapon once) and wargear without weapons
+export function stackGear(st) {
+  const base = w => String(w).replace(/^➤\s*/, '').replace(/\s+[-–]\s+.*$/, '').trim(); const out = [];
+  const add = x => { if (x && !out.includes(x)) out.push(x); };
+  for (const { o } of st.opts) if (!(o.w || []).length) add(o.n); else for (const w of o.w) add(base(w));
+  for (const [w] of st.s.dw || []) add(base(w));
+  return out;
+}
 // GW app layout: "• 9x Wych" with "◦ 9x Splinter pistol" below; a single model lists its wargear directly
 function gwLines(cm, lo, size) {
   const picks = loPicks(cm, lo); const slots = cm.slots.filter(s => lo.c[s.id]); const single = slots.length === 1 && lo.c[slots[0].id] === 1 && size === 1; const out = [];

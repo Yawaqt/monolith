@@ -2,10 +2,10 @@
 // detachment rules, enhancements, and at the very end all stratagems of the chosen detachments. Used by the list
 // builder's PDF export (phone-sized pages, printed with the browser) and by the mission tracker during a game.
 // Data: the list builder's IRONBUILT documents (assets/data/ib/lb, CC BY-SA 4.0).
-import { db } from './db.js?v=202612211106';
-import { getLang } from './i18n.js?v=202612211106';
-import { esc } from './core.js?v=202612211106';
-import { wargearAbs, weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612211106';
+import { db } from './db.js?v=202612211159';
+import { getLang } from './i18n.js?v=202612211159';
+import { esc } from './core.js?v=202612211159';
+import { modelStacks, stackGear, loState, wargearAbs, weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612211159';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -23,6 +23,25 @@ export async function loadList(row) {
 }
 export async function myLists() { try { return await db.list('lb_lists', ['updated_at', 'desc']); } catch { return []; } }
 
+// stat lines of a unit: one per profile, plus separate lines for models whose wargear gives an invulnerable save (Mistshield)
+const nk = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const statOf = (ds, name) => { const m = ds.m || []; if (ds.ms && ds.ms[name] != null && m[ds.ms[name]]) return m[ds.ms[name]]; return m.find(x => nk(x[0]) === nk(name)) || m.find(x => nk(name).includes(nk(x[0])) || nk(x[0]).includes(nk(name))) || m[0]; };
+const invN = x => { const n = parseInt(String(x || ''), 10); return n >= 2 && n <= 6 ? n : 0; };
+function statRows(r) {
+  const ds = r.c.ds; if (!ds.cm) return ds.m.map(x => ({ label: x[0], m: x, inv: invN(x[4]) }));
+  const rows = new Map();
+  for (const st of modelStacks(ds.cm, loState(ds.cm, r.u))) { const m = statOf(ds, st.s.n); if (!m) continue;
+    const give = st.opts.map(o => [o.o.n, ((o.o.ab || '').match(/(\d)\+ invulnerable save/i) || [])[1]]).filter(x => x[1]);
+    const inv = give.length ? Math.min(...give.map(x => +x[1]), invN(m[4]) || 7) : invN(m[4]);
+    const label = give.length ? `${st.s.n} (${give.map(x => x[0]).join(', ')})` : ds.m.length > 1 ? m[0] : r.c.name;
+    const k = label + '|' + inv; if (!rows.has(k)) rows.set(k, { label, m, inv, n: 0 }); rows.get(k).n += st.n; }
+  return [...rows.values()];
+}
+// the models one by one: "4× Voidreaver with Shuriken rifle: Shuriken rifle, Close Combat Weapon"
+function compLines(r) {
+  const ds = r.c.ds; if (!ds.cm) return null; const st = modelStacks(ds.cm, loState(ds.cm, r.u)); if (!st.length) return null;
+  return st.map(x => `${x.n}× ${x.s.n}: ${stackGear(x).join(', ')}`);
+}
 const GROUP_DE = { 'Epic Hero': 'Epic Heroes', Character: 'Characters', Battleline: 'Battleline', 'Dedicated Transport': 'Dedicated Transports', Other: 'Other Datasheets' };
 const para = t => esc(t || '').replace(/\n/g, '<br>');
 function stats(ds) {
@@ -46,11 +65,11 @@ function teamCard(rs, rows) {
   const ok = rs.filter(r => r.c && r.c.ds); if (!ok.length) return `<section class="lv-u"><h3>${esc(rs.map(r => r.c ? r.c.name : '?').join(' + '))}</h3></section>`;
   const main = ok[0]; const pts = rs.reduce((a, r) => a + r.pts, 0); const name = rs.map(r => r.c ? r.c.name : '?').join(' + ');
   const members = ok.map(r => ({ ds: r.c.ds, u: r.u, name: r.c.name })); const wr = weaponRows(members);
-  const st = `<table class="lv-st"><thead><tr><th></th><th>M</th><th>T</th><th>SV</th><th>W</th><th>LD</th><th>OC</th></tr></thead><tbody>${ok.flatMap(r => r.c.ds.m.map(x => `<tr><td>${esc(x[0])}${x[4] && x[4] !== '-' ? ` <small>${esc(x[4])}++</small>` : ''}</td><td>${esc(x[1])}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td><td>${esc(x[5])}</td><td>${esc(x[6])}</td><td>${esc(x[7])}</td></tr>`)).join('')}</tbody></table>`;
+  const st = `<table class="lv-st"><thead><tr><th></th><th>M</th><th>T</th><th>SV</th><th>W</th><th>LD</th><th>OC</th></tr></thead><tbody>${ok.flatMap(r => statRows(r).map(({ label, m: x, inv, n }) => `<tr><td>${n && ok.length + statRows(r).length > 2 ? `<b class="lv-n">${n}×</b> ` : ''}${esc(label)}${inv ? ` <small>${inv}++</small>` : ''}</td><td>${esc(x[1])}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td><td>${esc(x[5])}</td><td>${esc(x[6])}</td><td>${esc(x[7])}</td></tr>`)).join('')}</tbody></table>`;
   const meta = [main.u.size > 1 ? `${main.u.size} ${L('Modelle', 'models')}` : '', ...ok.filter(r => r.u.warlord).map(r => `Warlord: ${r.c.name}`), GROUP_DE[main.c.group] || ''].filter(Boolean).join(' · ');
-  const rules = ok.map(r => { const ds = r.c.ds; const lo = loadoutLines(r.c, r.u); const core = ds.ab.filter(a => a[1] === 'Core').map(a => a[0]); const ab = ds.ab.filter(a => a[1] !== 'Core');
+  const rules = ok.map(r => { const ds = r.c.ds; const lo = compLines(r) || loadoutLines(r.c, r.u); const core = ds.ab.filter(a => a[1] === 'Core').map(a => a[0]); const ab = ds.ab.filter(a => a[1] !== 'Core');
     return `${ok.length > 1 ? `<h4 class="lv-sub">${esc(r.c.name)}${r.pts ? ` <span>${r.pts}</span>` : ''}</h4>` : ''}
-      ${lo.length || ds.lo ? `<p class="lv-lo"><b>${esc(L('Ausrüstung', 'Wargear'))}:</b> ${esc(lo.length ? lo.join(', ') : ds.lo)}</p>` : ''}
+      ${lo.length || ds.lo ? (compLines(r) ? `<div class="lv-lo"><b>${esc(L('Modelle', 'Models'))}:</b><ul>${lo.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : `<p class="lv-lo"><b>${esc(L('Ausrüstung', 'Wargear'))}:</b> ${esc(lo.length ? lo.join(', ') : ds.lo)}</p>`) : ''}
       ${r.enh ? `<div class="lv-enh"><b>Enhancement: ${esc(r.enh.n)}</b>${r.enh.tx ? `<p>${para(r.enh.tx)}</p>` : ''}</div>` : ''}
       ${wargearAbs(r.c, r.u).map(([n, tx]) => `<p class="lv-ab"><b>${esc(n)}</b> – ${para(tx)}</p>`).join('')}
       ${core.length ? `<p class="lv-core"><b>Core:</b> ${esc(core.join(', '))}</p>` : ''}
