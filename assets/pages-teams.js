@@ -1,13 +1,13 @@
 // Team events (3–8 players): overview with preparation checklist, line-up with rule checks, army lists from the list builder and a
 // bench, event matrix, scouted opponent teams (with pasted lists), and rounds with the defender/attacker pairing process,
 // predictions, primary missions and layouts per pairing, results, live scores and sharing.
-import { db } from './db.js?v=202612221341';
-import { t, getLang } from './i18n.js?v=202612221341';
-import { state, can, myPlayer, esc, $, $$, opts, players, playerById, pname, fmtDate, act, modal, confirmBox, empty, pageHead, toast, resultBadge, loadData, setting, evRange } from './core.js?v=202612221341';
-import { roundGames, liveScore } from './pages-missions.js?v=202612221341';
-import { FACTIONS, MATRIX_COLS, DISPOSITIONS, gp, resultOf, scoreStr, records, avg, fmt1, today } from './data.js?v=202612221341';
-import { MATRIX as PRIMARY_MX, DISPOSITIONS as MDISP, layouts } from './missions-data.js?v=202612221341';
-import { swipe } from './ui.js?v=202612221341';
+import { db } from './db.js?v=202612221348';
+import { t, getLang } from './i18n.js?v=202612221348';
+import { state, can, myPlayer, esc, $, $$, opts, players, playerById, pname, fmtDate, act, modal, confirmBox, empty, pageHead, toast, resultBadge, loadData, setting, evRange } from './core.js?v=202612221348';
+import { roundGames, liveScore } from './pages-missions.js?v=202612221348';
+import { FACTIONS, MATRIX_COLS, DISPOSITIONS, gp, resultOf, scoreStr, records, avg, fmt1, today } from './data.js?v=202612221348';
+import { MATRIX as PRIMARY_MX, DISPOSITIONS as MDISP, layouts } from './missions-data.js?v=202612221348';
+import { swipe } from './ui.js?v=202612221348';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const D = () => state.data;

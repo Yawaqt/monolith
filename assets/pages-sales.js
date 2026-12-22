@@ -2,15 +2,22 @@
 // sales status (available / reserved / sold), the Siren Games price and a price 20 % below it.
 // Only the owner sees his own rows (RLS: owner = auth.uid() and admin). Siren Games blocks automatic price queries
 // (bot check), so the price is looked up with one click on the shop's search and typed in.
-import { db } from './db.js?v=202612221341';
-import { getLang } from './i18n.js?v=202612221341';
-import { esc, toast, confirmBox, pageHead, money, opts } from './core.js?v=202612221341';
+import { db } from './db.js?v=202612221348';
+import { getLang } from './i18n.js?v=202612221348';
+import { esc, toast, confirmBox, pageHead, money, opts, modal, resizeImage, safeImg } from './core.js?v=202612221348';
+import { FACTIONS } from './data.js?v=202612221348';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const COND = () => [['nib', 'NiB'], ['built', L('Zusammengebaut', 'Built')], ['primed', L('Grundiert', 'Primed')], ['painted', L('Bemalt', 'Painted')]];
 const STAT = () => [['available', L('Verfügbar', 'Available')], ['reserved', L('Reserviert', 'Reserved')], ['sold', L('Verkauft', 'Sold')]];
 const DISC = 0.8; // our price: 20 % below Siren Games
 let ROWS = [], filter = 'open', q = '';
+// factions folded shut (kept in this browser) and the faction last used for a new model
+const NONE = '—';
+const shut = (() => { try { return new Set(JSON.parse(localStorage.getItem('monolith.sales.shut') || '[]')); } catch (_) { return new Set(); } })();
+const keepShut = () => { try { localStorage.setItem('monolith.sales.shut', JSON.stringify([...shut])); } catch (_) {} };
+let lastFac = (() => { try { return localStorage.getItem('monolith.sales.fac') || ''; } catch (_) { return ''; } })();
+const facOf = r => r.faction || NONE;
 const sirenSearch = name => 'https://www.sirengames.at/de/search?page=search&page_action=query&desc=on&sdesc=on&keywords=' + encodeURIComponent(String(name).replace(/^W40K:\s*/i, ''));
 const our = r => r.price != null ? Math.round(+r.price * DISC * 100) / 100 : null;
 const label = (list, k) => (list.find(x => x[0] === k) || [k, k])[1];
@@ -32,37 +39,65 @@ function render(el) {
       <div class="tile"><div class="tile-l">${esc(L('Verkauft', 'Sold'))}</div><div class="tile-big num">${money(sum(sold, our))}</div><div class="tile-s">${sold.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pieces'))}</div></div></div>
     <form class="card sale-add" data-sadd><div class="sale-add-g">
       <label>${esc(L('Modell', 'Model'))}<input name="name" required maxlength="200" placeholder="${esc(L('z. B. Battle Sisters Squad', 'e.g. Battle Sisters Squad'))}" autocomplete="off"></label>
+      <label>${esc(L('Fraktion', 'Faction'))}<select name="faction">${opts(FACTIONS, lastFac, '–')}</select></label>
       <label>${esc(L('Anzahl', 'Qty'))}<input name="qty" type="number" min="1" max="9999" value="1" inputmode="numeric"></label>
       <label>${esc(L('Zustand', 'Condition'))}<select name="condition">${opts(COND(), 'nib')}</select></label>
       <label>${esc(L('Siren-Preis (€)', 'Siren price (€)'))}<input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${esc(L('optional', 'optional'))}"></label>
       <button class="btn primary">${esc(L('Hinzufügen', 'Add'))}</button></div></form>
     <div class="sale-bar"><div class="chips">${[['open', L('Offen', 'Open')], ...STAT(), ['all', L('Alle', 'All')]].map(([k, l]) => `<button type="button" class="chip${filter === k ? ' on' : ''}" data-sf="${k}">${esc(l)} <small>${k === 'all' ? ROWS.length : k === 'open' ? ROWS.filter(r => r.status !== 'sold').length : ROWS.filter(r => r.status === k).length}</small></button>`).join('')}</div>
       <input type="search" data-sq value="${esc(q)}" placeholder="${esc(L('Suchen …', 'Search …'))}" aria-label="${esc(L('Suchen', 'Search'))}"></div>
-    ${shown.length ? `<div class="scroll"><table class="sale-t"><thead><tr><th>${esc(L('Modell', 'Model'))}</th><th>${esc(L('Anz.', 'Qty'))}</th><th>${esc(L('Zustand', 'Condition'))}</th><th>${esc(L('Status', 'Status'))}</th><th>Siren</th><th>−20 %</th><th>${esc(L('Summe', 'Total'))}</th><th></th></tr></thead><tbody>
-      ${shown.map(r => `<tr data-sr="${r.id}" class="st-${r.status}"><td><input data-k="name" value="${esc(r.name)}" maxlength="200" aria-label="${esc(L('Modell', 'Model'))}"><input data-k="note" class="sale-note" value="${esc(r.note || '')}" maxlength="500" placeholder="${esc(L('Notiz', 'Note'))}" aria-label="${esc(L('Notiz', 'Note'))}"></td>
-        <td><input data-k="qty" type="number" min="1" max="9999" value="${r.qty}" class="sale-n" aria-label="${esc(L('Anzahl', 'Qty'))}"></td>
-        <td><select data-k="condition" aria-label="${esc(L('Zustand', 'Condition'))}">${opts(COND(), r.condition)}</select></td>
-        <td><select data-k="status" aria-label="Status">${opts(STAT(), r.status)}</select></td>
-        <td class="nowrap"><input data-k="price" type="number" min="0" step="0.01" inputmode="decimal" value="${r.price != null ? esc(r.price) : ''}" class="sale-p" aria-label="Siren"> <a class="btn ghost sm" href="${esc(sirenSearch(r.name))}" target="_blank" rel="noopener" title="${esc(L('Bei Siren Games suchen', 'Search Siren Games'))}">🔎</a></td>
-        <td class="num"><b data-our="${r.id}">${our(r) != null ? money(our(r)) : '–'}</b></td>
-        <td class="num" data-tot="${r.id}">${our(r) != null ? money(our(r) * r.qty) : '–'}</td>
-        <td><button type="button" class="icon xs" data-sdel="${r.id}" aria-label="${esc(L('Löschen', 'Delete'))}">✕</button></td></tr>`).join('')}</tbody></table></div>`
+    ${shown.length ? `<div class="sale-gbar"><button type="button" class="btn ghost sm" data-sall="open">${esc(L('Alle aufklappen', 'Expand all'))}</button><button type="button" class="btn ghost sm" data-sall="shut">${esc(L('Alle zuklappen', 'Collapse all'))}</button></div>
+      ${groups(shown).map(([f, rs]) => `<details class="sale-g" data-sg="${esc(f)}"${shut.has(f) ? '' : ' open'}><summary><b>${esc(f === NONE ? L('Ohne Fraktion', 'No faction') : f)}</b><span class="mute">${rs.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pcs'))}</span><span class="num sale-gsum">${money(sum(rs.filter(r => r.status !== 'sold'), our))}</span></summary>
+      <div class="scroll"><table class="sale-t"><thead><tr><th>${esc(L('Modell', 'Model'))}</th><th>${esc(L('Anz.', 'Qty'))}</th><th>${esc(L('Zustand', 'Condition'))}</th><th>${esc(L('Status', 'Status'))}</th><th>Siren</th><th>−20 %</th><th>${esc(L('Summe', 'Total'))}</th><th></th></tr></thead><tbody>
+      ${rs.map(rowHtml).join('')}</tbody></table></div></details>`).join('')}`
       : `<p class="mute">${esc(ROWS.length ? L('Nichts in dieser Ansicht.', 'Nothing in this view.') : L('Noch keine Modelle – oben eintragen.', 'No models yet – add them above.'))}</p>`}`;
   bind(el);
 }
+function groups(rs) {
+  const m = new Map(); for (const r of rs) { const f = facOf(r); if (!m.has(f)) m.set(f, []); m.get(f).push(r); }
+  for (const l of m.values()) l.sort((a, b) => a.name.localeCompare(b.name));
+  return [...m].sort((a, b) => (a[0] === NONE) - (b[0] === NONE) || a[0].localeCompare(b[0]));
+}
+function rowHtml(r) {
+  const ph = (r.images || []).map(safeImg).filter(Boolean);
+  return `<tr data-sr="${r.id}" class="st-${r.status}"><td><input data-k="name" value="${esc(r.name)}" maxlength="200" aria-label="${esc(L('Modell', 'Model'))}">
+    <div class="sale-sub"><select data-k="faction" aria-label="${esc(L('Fraktion', 'Faction'))}">${opts(FACTIONS, r.faction || '', '–')}</select><input data-k="note" class="sale-note" value="${esc(r.note || '')}" maxlength="500" placeholder="${esc(L('Notiz', 'Note'))}" aria-label="${esc(L('Notiz', 'Note'))}"></div>
+    <div class="sale-ph">${ph.map((u, i) => `<span class="sale-phi"><button type="button" data-simg="${esc(u)}" aria-label="${esc(L('Foto vergrößern', 'Enlarge photo'))}"><img src="${esc(u)}" alt="${esc(r.name)} ${i + 1}" loading="lazy"></button><button type="button" class="icon xs" data-simgdel="${r.id}|${i}" aria-label="${esc(L('Foto entfernen', 'Remove photo'))}">✕</button></span>`).join('')}
+      ${ph.length < 12 ? `<label class="sale-phadd" title="${esc(L('Foto hinzufügen', 'Add photo'))}">📷<input type="file" accept="image/*" multiple data-sup="${r.id}" hidden></label>` : ''}</div></td>
+    <td><input data-k="qty" type="number" min="1" max="9999" value="${r.qty}" class="sale-n" aria-label="${esc(L('Anzahl', 'Qty'))}"></td>
+    <td><select data-k="condition" aria-label="${esc(L('Zustand', 'Condition'))}">${opts(COND(), r.condition)}</select></td>
+    <td><select data-k="status" aria-label="Status">${opts(STAT(), r.status)}</select></td>
+    <td class="nowrap"><input data-k="price" type="number" min="0" step="0.01" inputmode="decimal" value="${r.price != null ? esc(r.price) : ''}" class="sale-p" aria-label="Siren"> <a class="btn ghost sm" href="${esc(sirenSearch(r.name))}" target="_blank" rel="noopener" title="${esc(L('Bei Siren Games suchen', 'Search Siren Games'))}">🔎</a></td>
+    <td class="num"><b>${our(r) != null ? money(our(r)) : '–'}</b></td>
+    <td class="num">${our(r) != null ? money(our(r) * r.qty) : '–'}</td>
+    <td><button type="button" class="icon xs" data-sdel="${r.id}" aria-label="${esc(L('Löschen', 'Delete'))}">✕</button></td></tr>`;
+}
 function bind(el) {
+  // folding a faction is remembered (toggle does not bubble, so it is caught on the way down)
+  if (!el._saleT) { el._saleT = true; el.addEventListener('toggle', e => { const d = e.target; if (!d.matches || !d.matches('[data-sg]')) return; if (d.open) shut.delete(d.dataset.sg); else shut.add(d.dataset.sg); keepShut(); }, true); }
   el.onsubmit = async e => { const f = e.target.closest('[data-sadd]'); if (!f) return; e.preventDefault();
-    const row = { name: f.name.value.trim(), qty: Math.max(1, Math.min(9999, +f.qty.value || 1)), condition: f.condition.value, status: 'available', price: f.price.value === '' ? null : Math.max(0, +String(f.price.value).replace(',', '.')), sort: ROWS.length ? Math.max(...ROWS.map(r => r.sort || 0)) + 1 : 0 };
+    lastFac = f.faction.value; try { localStorage.setItem('monolith.sales.fac', lastFac); } catch (_) {}
+    const row = { name: f.name.value.trim(), faction: f.faction.value || null, qty: Math.max(1, Math.min(9999, +f.qty.value || 1)), condition: f.condition.value, status: 'available', price: f.price.value === '' ? null : Math.max(0, +String(f.price.value).replace(',', '.')), sort: ROWS.length ? Math.max(...ROWS.map(r => r.sort || 0)) + 1 : 0 };
     if (!row.name) return;
     try { const s = await db.insert('sale_items', row); ROWS.push(s); render(el); el.querySelector('[data-sadd] [name=name]')?.focus(); } catch (err) { toast(err.message, true); } };
   el.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sf) { filter = b.dataset.sf; return render(el); }
+    if (b.dataset.sall) { const all = [...new Set(ROWS.map(facOf))]; if (b.dataset.sall === 'shut') all.forEach(f => shut.add(f)); else shut.clear(); keepShut(); return render(el); }
+    if (b.dataset.simg) return modal(L('Foto', 'Photo'), `<img src="${esc(b.dataset.simg)}" alt="" class="sale-big">`, { submit: L('Schließen', 'Close'), wide: true, single: true });
+    if (b.dataset.simgdel) { const [id, i] = b.dataset.simgdel.split('|'); const r = ROWS.find(x => x.id === +id); if (!r || !await confirmBox(L('Foto entfernen?', 'Remove photo?'), { title: r.name, submit: L('Entfernen', 'Remove') })) return;
+      await save(r, { images: (r.images || []).filter((_, k) => k !== +i) }); return render(el); }
     if (b.dataset.sdel) { const r = ROWS.find(x => x.id === +b.dataset.sdel); if (!r || !await confirmBox(r.name)) return; try { await db.remove('sale_items', { id: r.id }); ROWS = ROWS.filter(x => x !== r); render(el); } catch (err) { toast(err.message, true); } return; }
-    if (b.dataset.scopy !== undefined) { const txt = ROWS.filter(r => r.status !== 'sold').map(r => `${r.qty}× ${r.name} (${label(COND(), r.condition)})${our(r) != null ? ` – ${money(our(r))}${r.qty > 1 ? ' ' + L('pro Stück', 'each') : ''}` : ''}${r.status === 'reserved' ? ' – ' + L('reserviert', 'reserved') : ''}`).join('\n');
+    if (b.dataset.scopy !== undefined) { const txt = groups(ROWS.filter(r => r.status !== 'sold')).map(([f, rs]) => `*${f === NONE ? L('Sonstiges', 'Other') : f}*\n` + rs.map(r => `${r.qty}× ${r.name} (${label(COND(), r.condition)})${our(r) != null ? ` – ${money(our(r))}${r.qty > 1 ? ' ' + L('pro Stück', 'each') : ''}` : ''}${r.status === 'reserved' ? ' – ' + L('reserviert', 'reserved') : ''}`).join('\n')).join('\n\n');
       try { await navigator.clipboard.writeText(txt); toast(L('Verkaufsliste kopiert', 'Sale list copied')); } catch (_) { toast(txt); } } };
-  el.onchange = e => { const t = e.target; const tr = t.closest('[data-sr]'); if (!tr || !t.dataset.k) return; const r = ROWS.find(x => x.id === +tr.dataset.sr); if (!r) return; const k = t.dataset.k;
+  el.onchange = async e => { const t = e.target;
+    if (t.dataset.sup && t.files && t.files.length) { const r = ROWS.find(x => x.id === +t.dataset.sup); if (!r) return; const imgs = [...(r.images || [])];
+      toast(L('Lade Foto hoch …', 'Uploading photo …'));
+      for (const file of [...t.files].slice(0, 12 - imgs.length)) { try { const blob = await resizeImage(file, 1600); const rnd = Math.random().toString(36).slice(2, 12);
+        imgs.push(await db.upload(`sales/${rnd}-${Date.now()}.jpg`, blob)); } catch (err) { toast(err.message, true); } }
+      await save(r, { images: imgs }); toast(L('Foto hinzugefügt', 'Photo added')); return render(el); }
+    const tr = t.closest('[data-sr]'); if (!tr || !t.dataset.k) return; const r = ROWS.find(x => x.id === +tr.dataset.sr); if (!r) return; const k = t.dataset.k;
     let v = t.value; if (k === 'qty') v = Math.max(1, Math.min(9999, Math.round(+v) || 1)); if (k === 'price') v = v === '' ? null : Math.max(0, Math.round(+String(v).replace(',', '.') * 100) / 100);
-    if (k === 'name') { v = v.trim(); if (!v) { t.value = r.name; return; } } if (k === 'note') v = v.trim() || null;
-    save(r, { [k]: v }).then(() => { if (k === 'status' || k === 'qty' || k === 'price') render(el); }); };
+    if (k === 'name') { v = v.trim(); if (!v) { t.value = r.name; return; } } if (k === 'note') v = v.trim() || null; if (k === 'faction') v = v || null;
+    save(r, { [k]: v }).then(() => { if (k === 'status' || k === 'qty' || k === 'price' || k === 'faction') render(el); }); };
   el.oninput = e => { const t = e.target; if (t.dataset.sq !== undefined) { q = t.value; const pos = t.selectionStart; render(el); const n = el.querySelector('[data-sq]'); n.focus(); n.setSelectionRange(pos, pos); } };
 }
