@@ -4,7 +4,7 @@ create table if not exists public.sale_items (
   owner uuid not null default auth.uid() references auth.users(id) on delete cascade,
   name text not null check (length(name) between 1 and 200),
   qty integer not null default 1 check (qty between 1 and 9999),
-  condition text not null default 'nib' check (condition in ('nib','built','painted')),
+  condition text not null default 'nib' check (condition in ('nib','built','primed','painted')),
   status text not null default 'available' check (status in ('available','reserved','sold')),
   price numeric check (price is null or (price >= 0 and price < 100000)),
   price_url text check (price_url is null or price_url ~* '^https://(www\.)?sirengames\.at/'),

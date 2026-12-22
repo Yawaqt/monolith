@@ -1,13 +1,13 @@
-// Models for sale – a private tool for the site owner: models with quantity, condition (NiB / built / painted) and
+// Models for sale – a private tool for the site owner: models with quantity, condition (NiB / built / primed / painted) and
 // sales status (available / reserved / sold), the Siren Games price and a price 20 % below it.
 // Only the owner sees his own rows (RLS: owner = auth.uid() and admin). Siren Games blocks automatic price queries
 // (bot check), so the price is looked up with one click on the shop's search and typed in.
-import { db } from './db.js?v=202612220925';
-import { getLang } from './i18n.js?v=202612220925';
-import { esc, toast, confirmBox, pageHead, money, opts } from './core.js?v=202612220925';
+import { db } from './db.js?v=202612221341';
+import { getLang } from './i18n.js?v=202612221341';
+import { esc, toast, confirmBox, pageHead, money, opts } from './core.js?v=202612221341';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
-const COND = () => [['nib', 'NiB'], ['built', L('Zusammengebaut', 'Built')], ['painted', L('Bemalt', 'Painted')]];
+const COND = () => [['nib', 'NiB'], ['built', L('Zusammengebaut', 'Built')], ['primed', L('Grundiert', 'Primed')], ['painted', L('Bemalt', 'Painted')]];
 const STAT = () => [['available', L('Verfügbar', 'Available')], ['reserved', L('Reserviert', 'Reserved')], ['sold', L('Verkauft', 'Sold')]];
 const DISC = 0.8; // our price: 20 % below Siren Games
 let ROWS = [], filter = 'open', q = '';
