@@ -1,15 +1,15 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { liveTrackers } from './pages-bcplive.js?v=202612220914';
-import { CONFIG } from './config.js?v=202612220914';
-import { db, DEMO } from './db.js?v=202612220914';
-import { t, getLang } from './i18n.js?v=202612220914';
-import { notesFor } from './notify.js?v=202612220914';
-import { orderCard } from './pages-orders.js?v=202612220914';
-import { liveScore } from './pages-missions.js?v=202612220914';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612220914';
-import { resetHistory } from './pages-history.js?v=202612220914';
-import { showGameDetail } from './pages-missions.js?v=202612220914';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612220914';
+import { liveTrackers } from './pages-bcplive.js?v=202612220917';
+import { CONFIG } from './config.js?v=202612220917';
+import { db, DEMO } from './db.js?v=202612220917';
+import { t, getLang } from './i18n.js?v=202612220917';
+import { notesFor } from './notify.js?v=202612220917';
+import { orderCard } from './pages-orders.js?v=202612220917';
+import { liveScore } from './pages-missions.js?v=202612220917';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612220917';
+import { resetHistory } from './pages-history.js?v=202612220917';
+import { showGameDetail } from './pages-missions.js?v=202612220917';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612220917';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -588,6 +588,7 @@ async function editEvent(ev, defKind = 'Singles') {
     <label data-f="tables"${vis('tables', e.kind)}>${esc(t('ev_tables'))}<select name="tables">${opts([3, 4, 5, 6, 7, 8, 10].map(n => [n, String(n)]), e.tables || 5)}</select></label>
     <label data-f="size"${vis('size', e.kind)}>${esc(t('team_size'))}<select name="team_size">${opts([3, 4, 5, 6, 8].map(n => [n, String(n)]), e.team_size || 5)}</select></label></div>
     <label>${esc(t('note'))}<input name="note" maxlength="200" value="${esc(e.note || '')}"></label>
+    ${ev && ev.series_id ? `<label class="check"><input type="checkbox" name="series"> ${esc(L2('Für alle folgenden Termine dieser Serie übernehmen (Name, Uhrzeit, Ort, Tische, Notiz)', 'Apply to all following dates of this series (name, time, place, tables, note)'))}</label>` : ''}
     <label data-f="bcp"${vis('bcp', e.kind)}>${esc(t('ev_bcp'))}<input name="bcp_url" type="url" inputmode="url" maxlength="300" placeholder="https://www.bestcoastpairings.com/event/…" value="${esc(e.bcp_url || '')}"><small class="mute">${esc(t('ev_bcp_hint'))}</small></label>`, { onOpen: f => {
       const apply = kind => { f.kind.value = kind; $$('[data-kind]', f).forEach(y => y.setAttribute('aria-pressed', y.dataset.kind === kind));
         for (const k of Object.keys(show)) { const n = $(`[data-f="${k}"]`, f); if (n) n.hidden = !show[k].includes(kind); }
@@ -612,6 +613,9 @@ async function editEvent(ev, defKind = 'Singles') {
   const row = { starts_on: r.starts_on, ends_on: ends, title: r.title.trim(), location: r.location.trim() || null, kind, note: r.note.trim() || null,
     team_size: kind === 'Team Tournament' || kind === 'Training Match' ? +r.team_size || 5 : null, tables: kind === 'Training' ? +r.tables || 5 : 5, bcp_url: bcp || null,
     start_time: training && r.start_time ? r.start_time : (training ? null : e.start_time || null), opp_team: kind === 'Training Match' ? (r.opp_team || '').trim() || null : null };
+  if (ev && r.series && ev.series_id) { const later = (D().events || []).filter(x => x.series_id === ev.series_id && x.id !== ev.id && x.starts_on > ev.starts_on);
+    const common = { title: row.title, start_time: row.start_time, location: row.location, tables: row.tables, note: row.note };
+    return act(async () => { await db.update('events', { id: ev.id }, row); for (const x of later) await db.update('events', { id: x.id }, common); }, ['events'], L2(`${later.length + 1} Termine geändert`, `${later.length + 1} dates changed`)); }
   if (ev) return act(() => db.update('events', { id: ev.id }, row), ['events']);
   // weekly series: one event per week up to the chosen date (max. 52)
   const dates = [r.starts_on];

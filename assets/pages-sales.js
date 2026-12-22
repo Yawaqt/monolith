@@ -2,9 +2,9 @@
 // sales status (available / reserved / sold), the Siren Games price and a price 20 % below it.
 // Only the owner sees his own rows (RLS: owner = auth.uid() and admin). Siren Games blocks automatic price queries
 // (bot check), so the price is looked up with one click on the shop's search and typed in.
-import { db } from './db.js?v=202612220914';
-import { getLang } from './i18n.js?v=202612220914';
-import { esc, toast, confirmBox, pageHead, money, opts } from './core.js?v=202612220914';
+import { db } from './db.js?v=202612220917';
+import { getLang } from './i18n.js?v=202612220917';
+import { esc, toast, confirmBox, pageHead, money, opts } from './core.js?v=202612220917';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const COND = () => [['nib', 'NiB'], ['built', L('Zusammengebaut', 'Built')], ['painted', L('Bemalt', 'Painted')]];
