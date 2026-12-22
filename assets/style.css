@@ -1664,3 +1664,12 @@ body:has(.lbx.picking) .modal{z-index:120}
 .sale-phadd:hover{border-color:var(--ink)}
 .sale-big{max-width:100%;max-height:75vh;display:block;margin:0 auto;border-radius:10px}
 .sale-phi .icon.xs{width:20px;height:20px;min-width:0;min-height:0;line-height:1}
+/* public sale page */
+.ps-g .ps-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;padding:0 12px 12px}
+.ps-card{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.ps-card.res{opacity:.7}
+.ps-ph{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;background:#f4f4f2}
+.ps-ph button{flex:0 0 100%;padding:0;border:0;background:none;scroll-snap-align:start;cursor:zoom-in}
+.ps-ph img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.ps-b{padding:10px 12px}.ps-b h3{margin:0 0 2px;font-size:16px}.ps-b p{margin:2px 0}
+.ps-pr b{font-size:18px}.ps-pr s{margin-left:6px;font-size:13px}.ps-rs{color:#b26a00}

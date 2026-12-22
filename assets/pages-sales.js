@@ -2,10 +2,10 @@
 // sales status (available / reserved / sold), the Siren Games price and a price 20 % below it.
 // Only the owner sees his own rows (RLS: owner = auth.uid() and admin). Siren Games blocks automatic price queries
 // (bot check), so the price is looked up with one click on the shop's search and typed in.
-import { db } from './db.js?v=202612221348';
-import { getLang } from './i18n.js?v=202612221348';
-import { esc, toast, confirmBox, pageHead, money, opts, modal, resizeImage, safeImg } from './core.js?v=202612221348';
-import { FACTIONS } from './data.js?v=202612221348';
+import { db } from './db.js?v=202612221506';
+import { getLang } from './i18n.js?v=202612221506';
+import { esc, toast, confirmBox, pageHead, money, opts, modal, resizeImage, safeImg } from './core.js?v=202612221506';
+import { FACTIONS } from './data.js?v=202612221506';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const COND = () => [['nib', 'NiB'], ['built', L('Zusammengebaut', 'Built')], ['primed', L('Grundiert', 'Primed')], ['painted', L('Bemalt', 'Painted')]];
@@ -34,7 +34,7 @@ function render(el) {
   const shown = ROWS.filter(r => (filter === 'all' || (filter === 'open' ? r.status !== 'sold' : r.status === filter)) && (!q || r.name.toLowerCase().includes(q.toLowerCase())));
   const sum = (rs, f) => rs.reduce((a, r) => a + (f(r) != null ? f(r) * r.qty : 0), 0);
   const avail = ROWS.filter(r => r.status === 'available'), sold = ROWS.filter(r => r.status === 'sold');
-  el.innerHTML = pageHead(L('Modelle zu verkaufen', 'Models for sale'), L('Nur für dich sichtbar. Preis von Siren Games eintragen (🔎 öffnet die Suche dort) – der Verkaufspreis mit −20 % wird berechnet.', 'Only visible to you. Enter the Siren Games price (🔎 opens their search) – the sale price at −20 % is calculated.'), `<button class="btn ghost sm" data-scopy>${esc(L('Verkaufsliste kopieren', 'Copy sale list'))}</button>`) + `
+  el.innerHTML = pageHead(L('Modelle zu verkaufen', 'Models for sale'), L('Nur für dich sichtbar. Preis von Siren Games eintragen (🔎 öffnet die Suche dort) – der Verkaufspreis mit −20 % wird berechnet.', 'Only visible to you. Enter the Siren Games price (🔎 opens their search) – the sale price at −20 % is calculated.'), `<button class="btn primary sm" data-sshare>🔗 ${esc(L('Link teilen', 'Share link'))}</button><button class="btn ghost sm" data-scopy>${esc(L('Verkaufsliste kopieren', 'Copy sale list'))}</button>`) + `
     <div class="tiles sale-tiles"><div class="tile main"><div class="tile-l">${esc(L('Verfügbar', 'Available'))}</div><div class="tile-big num">${money(sum(avail, our))}</div><div class="tile-s">${avail.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pieces'))} · Siren ${money(sum(avail, r => r.price))}</div></div>
       <div class="tile"><div class="tile-l">${esc(L('Verkauft', 'Sold'))}</div><div class="tile-big num">${money(sum(sold, our))}</div><div class="tile-s">${sold.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pieces'))}</div></div></div>
     <form class="card sale-add" data-sadd><div class="sale-add-g">
@@ -81,6 +81,7 @@ function bind(el) {
     if (!row.name) return;
     try { const s = await db.insert('sale_items', row); ROWS.push(s); render(el); el.querySelector('[data-sadd] [name=name]')?.focus(); } catch (err) { toast(err.message, true); } };
   el.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.sshare !== undefined) return shareDlg();
     if (b.dataset.sf) { filter = b.dataset.sf; return render(el); }
     if (b.dataset.sall) { const all = [...new Set(ROWS.map(facOf))]; if (b.dataset.sall === 'shut') all.forEach(f => shut.add(f)); else shut.clear(); keepShut(); return render(el); }
     if (b.dataset.simg) return modal(L('Foto', 'Photo'), `<img src="${esc(b.dataset.simg)}" alt="" class="sale-big">`, { submit: L('Schließen', 'Close'), wide: true, single: true });
@@ -100,4 +101,43 @@ function bind(el) {
     if (k === 'name') { v = v.trim(); if (!v) { t.value = r.name; return; } } if (k === 'note') v = v.trim() || null; if (k === 'faction') v = v || null;
     save(r, { [k]: v }).then(() => { if (k === 'status' || k === 'qty' || k === 'price' || k === 'faction') render(el); }); };
   el.oninput = e => { const t = e.target; if (t.dataset.sq !== undefined) { q = t.value; const pos = t.selectionStart; render(el); const n = el.querySelector('[data-sq]'); n.focus(); n.setSelectionRange(pos, pos); } };
+}
+
+// ---------------------------------------------------------------- share link: view-only page without an account (#/sale/<code>)
+const shareUrl = code => `${location.origin}${location.pathname}#/sale/${code}`;
+async function shareDlg() {
+  let sh = null; try { sh = ((await db.list('sale_shares')) || [])[0] || null; } catch (err) { return toast(err.message, true); }
+  const link = sh ? shareUrl(sh.code) : '';
+  const wa = link ? `https://wa.me/?text=${encodeURIComponent(L('Modelle zu verkaufen:', 'Models for sale:') + ' ' + link)}` : '';
+  await modal(L('Verkaufsliste teilen', 'Share sale list'), `<p class="mute">${esc(L('Wer den Link hat, sieht die verfügbaren und reservierten Modelle mit Fotos und Preisen – ohne Account und ohne etwas ändern zu können. Notizen und verkaufte Modelle sind nicht dabei.', 'Anyone with the link sees available and reserved models with photos and prices – no account, read-only. Notes and sold models are not included.'))}</p>
+    ${link ? `<div class="share-link"><input readonly value="${esc(link)}" aria-label="Link"><button type="button" class="btn ghost sm" data-copy>${esc(L('Kopieren', 'Copy'))}</button></div>
+      <div class="form-actions"><a class="btn ghost sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn ghost sm" href="${esc(link)}" target="_blank" rel="noopener">${esc(L('Ansehen', 'Open'))}</a><button type="button" class="btn ghost sm" data-kill>${esc(L('Link deaktivieren', 'Disable link'))}</button></div>`
+      : `<button type="button" class="btn primary" data-make>${esc(L('Link erstellen', 'Create link'))}</button>`}`, { submit: L('Schließen', 'Close'), single: true, onOpen: f => {
+    f.addEventListener('click', async ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      const close = () => { const m = document.querySelector('#modal'); m.classList.remove('on'); m.innerHTML = ''; };
+      if (b.dataset.copy !== undefined) { try { await navigator.clipboard.writeText(link); toast(L('Link kopiert', 'Link copied')); } catch (_) { f.querySelector('.share-link input').select(); } }
+      if (b.dataset.make !== undefined) { const code = [...crypto.getRandomValues(new Uint8Array(16))].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+        try { await db.insert('sale_shares', { code }); } catch (err) { return toast(err.message, true); } close(); shareDlg(); }
+      if (b.dataset.kill !== undefined) { if (!await confirmBox(L('Link deaktivieren? Der alte Link funktioniert dann nicht mehr.', 'Disable the link? The old link will stop working.'))) return;
+        try { await db.remove('sale_shares', { code: sh.code }); toast(L('Link deaktiviert', 'Link disabled')); } catch (err) { return toast(err.message, true); } close(); }
+    });
+  } });
+}
+
+export async function publicSales(el, code) {
+  const title = L('Modelle zu verkaufen', 'Models for sale');
+  let data; try { data = await db.rpc('public_sales', { p_code: code }); } catch (err) { el.innerHTML = `<div class="notice bad">${esc(err.message)}</div>`; return; }
+  if (!data || data.error) { el.innerHTML = pageHead(title, '') + `<div class="notice">${esc(L('Dieser Link ist nicht (mehr) gültig.', 'This link is not valid (anymore).'))}</div>`; return; }
+  const items = data.items || [];
+  const cn = Object.fromEntries(COND()), sn = Object.fromEntries(STAT());
+  const gs = groups(items.map(r => Object.assign({ id: 0 }, r)));
+  const cards = rs => rs.map(r => { const ph = (r.images || []).map(safeImg).filter(Boolean); const p = our(r);
+    return `<article class="ps-card${r.status === 'reserved' ? ' res' : ''}">${ph.length ? `<div class="ps-ph">${ph.map((u, i) => `<button type="button" data-simg="${esc(u)}" aria-label="${esc(L('Foto vergrößern', 'Enlarge photo'))}"><img src="${esc(u)}" alt="${esc(r.name)} ${i + 1}" loading="lazy"></button>`).join('')}</div>` : ''}
+      <div class="ps-b"><h3>${r.qty > 1 ? `<span class="mute">${r.qty}×</span> ` : ''}${esc(r.name)}</h3><p class="mute">${esc(cn[r.condition] || r.condition || '')}${r.status === 'reserved' ? ` · <b class="ps-rs">${esc(sn.reserved)}</b>` : ''}</p>
+      <p class="ps-pr">${p != null ? `<b class="num">${money(p)}</b>${r.qty > 1 ? ` <span class="mute">${esc(L('pro Stück', 'each'))}</span>` : ''} <s class="mute num">${money(r.price)}</s>` : `<span class="mute">${esc(L('Preis auf Anfrage', 'Price on request'))}</span>`}</p></div></article>`; }).join('');
+  el.innerHTML = pageHead(title, L('Neupreis (Siren Games) durchgestrichen, Verkaufspreis −20 %.', 'New price (Siren Games) crossed out, sale price −20 %.')) +
+    (items.length ? gs.map(([f, rs]) => `<details class="sale-g ps-g" open><summary><b>${esc(f === NONE ? L('Sonstiges', 'Other') : f)}</b><span class="mute">${rs.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pcs'))}</span></summary><div class="ps-grid">${cards(rs)}</div></details>`).join('')
+      : `<div class="notice">${esc(L('Gerade ist nichts zu verkaufen.', 'Nothing for sale right now.'))}</div>`);
+  el.onclick = ev => { const b = ev.target.closest('[data-simg]'); if (b) modal(L('Foto', 'Photo'), `<img src="${esc(b.dataset.simg)}" alt="" class="sale-big">`, { submit: L('Schließen', 'Close'), wide: true, single: true }); };
 }

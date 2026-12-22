@@ -16,3 +16,5 @@ create table if not exists public.sale_items (
 alter table public.sale_items enable row level security;
 create policy sale_items_own on public.sale_items for all to authenticated using (owner = auth.uid() and has_role('admin')) with check (owner = auth.uid() and has_role('admin'));
 grant select, insert, update, delete on public.sale_items to authenticated;
+
+-- share link (view-only, no account): sale_shares + public_sales(code) – see migration sale_share_link
