@@ -1,13 +1,13 @@
 // Group orders (team jerseys …): every member with a player entry signs up with size, quantity and the name to print.
 // Visible only to team members linked to a player (RLS: order_member()). The buyer of an order and admins see the
 // full list, can export it, edit entries and close the order.
-import { db } from './db.js?v=202612221506';
-import { getLang } from './i18n.js?v=202612221506';
+import { db } from './db.js?v=202612221616';
+import { getLang } from './i18n.js?v=202612221616';
 // price per piece: cents, or more digits when it is not a whole cent amount (e.g. 0,9514 € for a shared bulk price)
 // effective price per piece: total cost split across everything ordered, else the fixed price
 function pp(o) { if (o.total_cost != null) { const q = total(itemsOf(o)); return q ? +o.total_cost / q : null; } return o.price != null ? +o.price : null; }
 const unitPrice = v => { const n = +v; return Math.abs(n * 100 - Math.round(n * 100)) < 1e-9 ? money(n) : n.toLocaleString(document.documentElement.lang === 'en' ? 'en-GB' : 'de-AT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 4, maximumFractionDigits: 4 }); };
-import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612221506';
+import { state, can, myPlayer, esc, pname, players, fmtDate, toast, modal, confirmBox, pageHead, money, resizeImage, safeImg } from './core.js?v=202612221616';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const today = () => new Date().toISOString().slice(0, 10);

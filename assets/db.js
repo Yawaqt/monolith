@@ -1,5 +1,5 @@
 // Data access: Supabase when configured, otherwise a demo backend in localStorage.
-import { CONFIG } from './config.js?v=202612221506';
+import { CONFIG } from './config.js?v=202612221616';
 
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 export const TABLES = ['players', 'matches', 'events', 'rsvps', 'payments', 'ratings', 'opponent_teams', 'pairings', 'settings', 'tevents', 'tevent_rounds', 'news', 'training_seats'];
@@ -139,7 +139,7 @@ const demo = {
     const T = load().tables; const P = T.players || []; const nm = id => (P.find(p => p.id === id) || {}).name;
     const today = new Date().toISOString().slice(0, 10);
     if (name === 'public_bcp_trackers') return [{ event_id: 'ej81ECrIXoRh', title: 'Warhammer 40.000 – World Championships 2026', friends: false }, { event_id: '9E5emIC0LgQo', title: 'Age of Sigmar – World Championships 2026', friends: true }];
-    if (name === 'public_sales') { const sh = (T.sale_shares || []).find(x => x.code === args.p_code); if (!sh) return { error: 'not_found' }; return { items: (T.sale_items || []).filter(i => ['available', 'reserved'].includes(i.status)).map(({ name, faction, qty, condition, status, price, images }) => ({ name, faction, qty, condition, status, price, images })) }; }
+    if (name === 'public_sales') { const sh = (T.sale_shares || []).find(x => x.code === args.p_code); if (!sh) return { error: 'not_found' }; return { items: (T.sale_items || []).filter(i => ['available', 'reserved'].includes(i.status)).map(({ name, faction, qty, condition, status, price, sale_price, images }) => ({ name, faction, qty, condition, status, price, sale_price, images })) }; }
     if (name === 'view_stats') { const n = args.p_days || 30, daily = []; let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
       for (let i = n - 1; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5); const v = Math.round(20 + rnd() * 60 + (d.getDay() % 6 === 0 ? 40 : 0)); daily.push({ day: d.toISOString().slice(0, 10), views: v, visitors: Math.round(v * (0.35 + rnd() * 0.2)) }); }
       const tv = daily.reduce((a, d) => a + d.views, 0), tu = daily.reduce((a, d) => a + d.visitors, 0);

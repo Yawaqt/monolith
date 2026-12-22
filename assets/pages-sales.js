@@ -2,10 +2,10 @@
 // sales status (available / reserved / sold), the Siren Games price and a price 20 % below it.
 // Only the owner sees his own rows (RLS: owner = auth.uid() and admin). Siren Games blocks automatic price queries
 // (bot check), so the price is looked up with one click on the shop's search and typed in.
-import { db } from './db.js?v=202612221506';
-import { getLang } from './i18n.js?v=202612221506';
-import { esc, toast, confirmBox, pageHead, money, opts, modal, resizeImage, safeImg } from './core.js?v=202612221506';
-import { FACTIONS } from './data.js?v=202612221506';
+import { db } from './db.js?v=202612221616';
+import { getLang } from './i18n.js?v=202612221616';
+import { esc, toast, confirmBox, pageHead, money, opts, modal, resizeImage, safeImg } from './core.js?v=202612221616';
+import { FACTIONS } from './data.js?v=202612221616';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const COND = () => [['nib', 'NiB'], ['built', L('Zusammengebaut', 'Built')], ['primed', L('Grundiert', 'Primed')], ['painted', L('Bemalt', 'Painted')]];
@@ -19,7 +19,9 @@ const keepShut = () => { try { localStorage.setItem('monolith.sales.shut', JSON.
 let lastFac = (() => { try { return localStorage.getItem('monolith.sales.fac') || ''; } catch (_) { return ''; } })();
 const facOf = r => r.faction || NONE;
 const sirenSearch = name => 'https://www.sirengames.at/de/search?page=search&page_action=query&desc=on&sdesc=on&keywords=' + encodeURIComponent(String(name).replace(/^W40K:\s*/i, ''));
-const our = r => r.price != null ? Math.round(+r.price * DISC * 100) / 100 : null;
+// own price: a typed-in sale price wins, otherwise 20 % below Siren Games
+const auto = r => r.price != null ? Math.round(+r.price * DISC * 100) / 100 : null;
+const our = r => r.sale_price != null ? +r.sale_price : auto(r);
 const label = (list, k) => (list.find(x => x[0] === k) || [k, k])[1];
 
 async function load() { ROWS = (await db.list('sale_items', ['sort', 'asc'])) || []; ROWS.sort((a, b) => (a.sort - b.sort) || (a.id - b.id)); }
@@ -34,7 +36,7 @@ function render(el) {
   const shown = ROWS.filter(r => (filter === 'all' || (filter === 'open' ? r.status !== 'sold' : r.status === filter)) && (!q || r.name.toLowerCase().includes(q.toLowerCase())));
   const sum = (rs, f) => rs.reduce((a, r) => a + (f(r) != null ? f(r) * r.qty : 0), 0);
   const avail = ROWS.filter(r => r.status === 'available'), sold = ROWS.filter(r => r.status === 'sold');
-  el.innerHTML = pageHead(L('Modelle zu verkaufen', 'Models for sale'), L('Nur für dich sichtbar. Preis von Siren Games eintragen (🔎 öffnet die Suche dort) – der Verkaufspreis mit −20 % wird berechnet.', 'Only visible to you. Enter the Siren Games price (🔎 opens their search) – the sale price at −20 % is calculated.'), `<button class="btn primary sm" data-sshare>🔗 ${esc(L('Link teilen', 'Share link'))}</button><button class="btn ghost sm" data-scopy>${esc(L('Verkaufsliste kopieren', 'Copy sale list'))}</button>`) + `
+  el.innerHTML = pageHead(L('Modelle zu verkaufen', 'Models for sale'), L('Nur für dich sichtbar. Preis von Siren Games eintragen (🔎 öffnet die Suche dort) – der Verkaufspreis mit −20 % wird berechnet, du kannst ihn aber überschreiben.', 'Only visible to you. Enter the Siren Games price (🔎 opens their search) – the sale price at −20 % is calculated, but you can override it.'), `<button class="btn primary sm" data-sshare>🔗 ${esc(L('Link teilen', 'Share link'))}</button><button class="btn ghost sm" data-scopy>${esc(L('Verkaufsliste kopieren', 'Copy sale list'))}</button>`) + `
     <div class="tiles sale-tiles"><div class="tile main"><div class="tile-l">${esc(L('Verfügbar', 'Available'))}</div><div class="tile-big num">${money(sum(avail, our))}</div><div class="tile-s">${avail.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pieces'))} · Siren ${money(sum(avail, r => r.price))}</div></div>
       <div class="tile"><div class="tile-l">${esc(L('Verkauft', 'Sold'))}</div><div class="tile-big num">${money(sum(sold, our))}</div><div class="tile-s">${sold.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pieces'))}</div></div></div>
     <form class="card sale-add" data-sadd><div class="sale-add-g">
@@ -48,7 +50,7 @@ function render(el) {
       <input type="search" data-sq value="${esc(q)}" placeholder="${esc(L('Suchen …', 'Search …'))}" aria-label="${esc(L('Suchen', 'Search'))}"></div>
     ${shown.length ? `<div class="sale-gbar"><button type="button" class="btn ghost sm" data-sall="open">${esc(L('Alle aufklappen', 'Expand all'))}</button><button type="button" class="btn ghost sm" data-sall="shut">${esc(L('Alle zuklappen', 'Collapse all'))}</button></div>
       ${groups(shown).map(([f, rs]) => `<details class="sale-g" data-sg="${esc(f)}"${shut.has(f) ? '' : ' open'}><summary><b>${esc(f === NONE ? L('Ohne Fraktion', 'No faction') : f)}</b><span class="mute">${rs.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pcs'))}</span><span class="num sale-gsum">${money(sum(rs.filter(r => r.status !== 'sold'), our))}</span></summary>
-      <div class="scroll"><table class="sale-t"><thead><tr><th>${esc(L('Modell', 'Model'))}</th><th>${esc(L('Anz.', 'Qty'))}</th><th>${esc(L('Zustand', 'Condition'))}</th><th>${esc(L('Status', 'Status'))}</th><th>Siren</th><th>−20 %</th><th>${esc(L('Summe', 'Total'))}</th><th></th></tr></thead><tbody>
+      <div class="scroll"><table class="sale-t"><thead><tr><th>${esc(L('Modell', 'Model'))}</th><th>${esc(L('Anz.', 'Qty'))}</th><th>${esc(L('Zustand', 'Condition'))}</th><th>${esc(L('Status', 'Status'))}</th><th>Siren</th><th>${esc(L('Verkauf', 'Sale'))}</th><th>${esc(L('Summe', 'Total'))}</th><th></th></tr></thead><tbody>
       ${rs.map(rowHtml).join('')}</tbody></table></div></details>`).join('')}`
       : `<p class="mute">${esc(ROWS.length ? L('Nichts in dieser Ansicht.', 'Nothing in this view.') : L('Noch keine Modelle – oben eintragen.', 'No models yet – add them above.'))}</p>`}`;
   bind(el);
@@ -68,7 +70,7 @@ function rowHtml(r) {
     <td><select data-k="condition" aria-label="${esc(L('Zustand', 'Condition'))}">${opts(COND(), r.condition)}</select></td>
     <td><select data-k="status" aria-label="Status">${opts(STAT(), r.status)}</select></td>
     <td class="nowrap"><input data-k="price" type="number" min="0" step="0.01" inputmode="decimal" value="${r.price != null ? esc(r.price) : ''}" class="sale-p" aria-label="Siren"> <a class="btn ghost sm" href="${esc(sirenSearch(r.name))}" target="_blank" rel="noopener" title="${esc(L('Bei Siren Games suchen', 'Search Siren Games'))}">🔎</a></td>
-    <td class="num"><b>${our(r) != null ? money(our(r)) : '–'}</b></td>
+    <td class="nowrap"><input data-k="sale_price" type="number" min="0" step="0.01" inputmode="decimal" value="${r.sale_price != null ? esc(r.sale_price) : ''}" placeholder="${auto(r) != null ? esc(auto(r).toFixed(2)) : '−20 %'}" class="sale-p${r.sale_price != null ? ' sale-own' : ''}" title="${esc(L('Leer = Siren −20 %. Eigenen Preis eintragen, um ihn zu überschreiben.', 'Empty = Siren −20 %. Type a price to override it.'))}" aria-label="${esc(L('Verkaufspreis', 'Sale price'))}"></td>
     <td class="num">${our(r) != null ? money(our(r) * r.qty) : '–'}</td>
     <td><button type="button" class="icon xs" data-sdel="${r.id}" aria-label="${esc(L('Löschen', 'Delete'))}">✕</button></td></tr>`;
 }
@@ -97,9 +99,9 @@ function bind(el) {
         imgs.push(await db.upload(`sales/${rnd}-${Date.now()}.jpg`, blob)); } catch (err) { toast(err.message, true); } }
       await save(r, { images: imgs }); toast(L('Foto hinzugefügt', 'Photo added')); return render(el); }
     const tr = t.closest('[data-sr]'); if (!tr || !t.dataset.k) return; const r = ROWS.find(x => x.id === +tr.dataset.sr); if (!r) return; const k = t.dataset.k;
-    let v = t.value; if (k === 'qty') v = Math.max(1, Math.min(9999, Math.round(+v) || 1)); if (k === 'price') v = v === '' ? null : Math.max(0, Math.round(+String(v).replace(',', '.') * 100) / 100);
+    let v = t.value; if (k === 'qty') v = Math.max(1, Math.min(9999, Math.round(+v) || 1)); if (k === 'price' || k === 'sale_price') v = v === '' ? null : Math.max(0, Math.round(+String(v).replace(',', '.') * 100) / 100);
     if (k === 'name') { v = v.trim(); if (!v) { t.value = r.name; return; } } if (k === 'note') v = v.trim() || null; if (k === 'faction') v = v || null;
-    save(r, { [k]: v }).then(() => { if (k === 'status' || k === 'qty' || k === 'price' || k === 'faction') render(el); }); };
+    save(r, { [k]: v }).then(() => { if (k === 'status' || k === 'qty' || k === 'price' || k === 'sale_price' || k === 'faction') render(el); }); };
   el.oninput = e => { const t = e.target; if (t.dataset.sq !== undefined) { q = t.value; const pos = t.selectionStart; render(el); const n = el.querySelector('[data-sq]'); n.focus(); n.setSelectionRange(pos, pos); } };
 }
 
@@ -135,8 +137,8 @@ export async function publicSales(el, code) {
   const cards = rs => rs.map(r => { const ph = (r.images || []).map(safeImg).filter(Boolean); const p = our(r);
     return `<article class="ps-card${r.status === 'reserved' ? ' res' : ''}">${ph.length ? `<div class="ps-ph">${ph.map((u, i) => `<button type="button" data-simg="${esc(u)}" aria-label="${esc(L('Foto vergrößern', 'Enlarge photo'))}"><img src="${esc(u)}" alt="${esc(r.name)} ${i + 1}" loading="lazy"></button>`).join('')}</div>` : ''}
       <div class="ps-b"><h3>${r.qty > 1 ? `<span class="mute">${r.qty}×</span> ` : ''}${esc(r.name)}</h3><p class="mute">${esc(cn[r.condition] || r.condition || '')}${r.status === 'reserved' ? ` · <b class="ps-rs">${esc(sn.reserved)}</b>` : ''}</p>
-      <p class="ps-pr">${p != null ? `<b class="num">${money(p)}</b>${r.qty > 1 ? ` <span class="mute">${esc(L('pro Stück', 'each'))}</span>` : ''} <s class="mute num">${money(r.price)}</s>` : `<span class="mute">${esc(L('Preis auf Anfrage', 'Price on request'))}</span>`}</p></div></article>`; }).join('');
-  el.innerHTML = pageHead(title, L('Neupreis (Siren Games) durchgestrichen, Verkaufspreis −20 %.', 'New price (Siren Games) crossed out, sale price −20 %.')) +
+      <p class="ps-pr">${p != null ? `<b class="num">${money(p)}</b>${r.qty > 1 ? ` <span class="mute">${esc(L('pro Stück', 'each'))}</span>` : ''} ${r.price != null && +r.price > p ? `<s class="mute num">${money(r.price)}</s>` : ''}` : `<span class="mute">${esc(L('Preis auf Anfrage', 'Price on request'))}</span>`}</p></div></article>`; }).join('');
+  el.innerHTML = pageHead(title, L('Neupreis (Siren Games) durchgestrichen.', 'New price (Siren Games) crossed out.')) +
     (items.length ? gs.map(([f, rs]) => `<details class="sale-g ps-g" open><summary><b>${esc(f === NONE ? L('Sonstiges', 'Other') : f)}</b><span class="mute">${rs.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pcs'))}</span></summary><div class="ps-grid">${cards(rs)}</div></details>`).join('')
       : `<div class="notice">${esc(L('Gerade ist nichts zu verkaufen.', 'Nothing for sale right now.'))}</div>`);
   el.onclick = ev => { const b = ev.target.closest('[data-simg]'); if (b) modal(L('Foto', 'Photo'), `<img src="${esc(b.dataset.simg)}" alt="" class="sale-big">`, { submit: L('Schließen', 'Close'), wide: true, single: true }); };
