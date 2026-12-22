@@ -1,15 +1,15 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { liveTrackers } from './pages-bcplive.js?v=202612220917';
-import { CONFIG } from './config.js?v=202612220917';
-import { db, DEMO } from './db.js?v=202612220917';
-import { t, getLang } from './i18n.js?v=202612220917';
-import { notesFor } from './notify.js?v=202612220917';
-import { orderCard } from './pages-orders.js?v=202612220917';
-import { liveScore } from './pages-missions.js?v=202612220917';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612220917';
-import { resetHistory } from './pages-history.js?v=202612220917';
-import { showGameDetail } from './pages-missions.js?v=202612220917';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612220917';
+import { liveTrackers } from './pages-bcplive.js?v=202612220925';
+import { CONFIG } from './config.js?v=202612220925';
+import { db, DEMO } from './db.js?v=202612220925';
+import { t, getLang } from './i18n.js?v=202612220925';
+import { notesFor } from './notify.js?v=202612220925';
+import { orderCard } from './pages-orders.js?v=202612220925';
+import { liveScore } from './pages-missions.js?v=202612220925';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612220925';
+import { resetHistory } from './pages-history.js?v=202612220925';
+import { showGameDetail } from './pages-missions.js?v=202612220925';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612220925';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -462,14 +462,13 @@ export function archive(el) {
 // ---------------------------------------------------------------- Events
 // ---------------------------------------------------------------- Training tables: two seats each, members sit down themselves
 const seatsOf = eid => (D().training_seats || []).filter(x => x.event_id === eid);
-const lastArmy = pid => { const m = (D().matches || []).filter(x => x.player_id === pid && x.army).sort((a, b) => b.played_on.localeCompare(a.played_on))[0]; return m ? m.army : null; };
 export function seatsHtml(e, compact = false) {
   if (e.kind !== 'Training') return '';
   const seats = seatsOf(e.id), me = myPlayer(), past = (e.ends_on || e.starts_on) < today();
   const mineAt = seats.find(x => x.player_id === me);
   const seat = (n, k) => { const x = seats.find(y => y.table_no === n && y.seat === k);
     if (x) { const own = x.player_id === me, can2 = own || can('captain');
-      return `<${can2 && !past ? `button type="button" data-seat-edit="${e.id}:${n}:${k}"` : 'div'} class="seat taken${own ? ' mine' : ''}"><b>${esc(pname(x.player_id))}</b>${x.army ? `<small>${esc(x.army)}</small>` : ''}</${can2 && !past ? 'button' : 'div'}>`; }
+      return `<${can2 && !past ? `button type="button" data-seat-edit="${e.id}:${n}:${k}"` : 'div'} class="seat taken${own ? ' mine' : ''}"><b>${esc(pname(x.player_id))}</b></${can2 && !past ? 'button' : 'div'}>`; }
     const other = seats.find(y => y.table_no === n && y.seat !== k);
     return me && !past ? `<button type="button" class="seat free${other ? ' wanted' : ''}" data-sit="${e.id}:${n}:${k}">${esc(other ? t('seat_join') : mineAt ? t('seat_move') : t('seat_take'))}</button>` : `<div class="seat free">${esc(t('seat_free'))}</div>`; };
   const n = e.tables || 5, open = seats.filter(x => !seats.some(y => y.table_no === x.table_no && y.seat !== x.seat)).length;
@@ -482,19 +481,17 @@ export async function seatClick(b) {
     const old = seatsOf(eid).find(x => x.player_id === me);
     await act(async () => {
       if (old) await db.remove('training_seats', { event_id: eid, table_no: old.table_no, seat: old.seat });
-      await db.insert('training_seats', { event_id: eid, table_no: n, seat: k, player_id: me, army: old?.army || lastArmy(me) });
+      await db.insert('training_seats', { event_id: eid, table_no: n, seat: k, player_id: me });
       if (rsvpOf(eid, me) !== 'yes') await db.upsert('rsvps', { event_id: eid, player_id: me, status: 'yes', updated_at: new Date().toISOString() });
     }, ['training_seats', 'rsvps'], t('seat_done', { n }));
     return true;
   }
   if (b.dataset.seatEdit) {
     const [eid, n, k] = b.dataset.seatEdit.split(':').map(Number); const x = seatsOf(eid).find(y => y.table_no === n && y.seat === k); if (!x) return true;
-    const own = x.player_id === myPlayer(); const pl = playerById(x.player_id);
-    const r = await modal(t('table_n', { n }) + ' · ' + pname(x.player_id), `<label>${esc(t('army'))}<input name="army" list="seatArmies" maxlength="60" value="${esc(x.army || '')}"><datalist id="seatArmies">${[...new Set([...(pl?.armies || []).map(a => a.army).filter(Boolean), ...FACTIONS])].map(a => `<option value="${esc(a)}">`).join('')}</datalist></label>
-      <label class="check"><input type="checkbox" name="leave"> ${esc(own ? t('seat_leave') : t('seat_remove'))}</label>`, { submit: t('save') });
-    if (!r) return true;
-    if (r.leave) await act(() => db.remove('training_seats', { event_id: eid, table_no: n, seat: k }), ['training_seats'], t('seat_left'));
-    else await act(() => db.update('training_seats', { event_id: eid, table_no: n, seat: k }, { army: (r.army || '').trim() || null }), ['training_seats'], t('saved'));
+    const own = x.player_id === myPlayer();
+    // leave the table (own seat) or take someone off it (captains)
+    if (!await confirmBox(`${t('table_n', { n })} · ${pname(x.player_id)}`, { title: own ? t('seat_leave') : t('seat_remove'), submit: own ? t('seat_leave') : t('seat_remove') })) return true;
+    await act(() => db.remove('training_seats', { event_id: eid, table_no: n, seat: k }), ['training_seats'], t('seat_left'));
     return true;
   }
   return false;
