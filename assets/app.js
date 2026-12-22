@@ -1,28 +1,28 @@
 // App shell: public site + team area, authentication, routing, profile, members.
-import { CONFIG } from './config.js?v=202612211629';
-import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612211629';
-import { t, setLang, getLang } from './i18n.js?v=202612211629';
-import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612211629';
-import * as T from './pages-team.js?v=202612211629';
-import * as A from './pages-analysis.js?v=202612211629';
-import * as P from './pages-public.js?v=202612211629';
-import * as TE from './pages-teams.js?v=202612211629';
-import { FACTIONS } from './data.js?v=202612211629';
-import * as SITE from './pages-site.js?v=202612211629';
-import * as H from './pages-history.js?v=202612211629';
-import * as LG from './pages-legal.js?v=202612211629';
-import * as AP from './pages-apps.js?v=202612211629';
-import * as MS from './pages-missions.js?v=202612211629';
-import * as LB from './pages-listbuilder.js?v=202612211629';
-import * as MU from './pages-matchup.js?v=202612211629';
-import * as OR from './pages-orders.js?v=202612211629';
-import * as SA from './pages-sales.js?v=202612211629';
-import * as AG from './pages-agenda.js?v=202612211629';
-import * as N from './pages-news.js?v=202612211629';
-import * as AA from './pages-appsadmin.js?v=202612211629';
-import * as NT from './notify.js?v=202612211629';
-import * as BL from './pages-bcplive.js?v=202612211629';
-import * as DP from './pages-deploy.js?v=202612211629';
+import { CONFIG } from './config.js?v=202612220914';
+import { db, DEMO, resetDemo, demoRole, setDemoRole, cameFromRecovery } from './db.js?v=202612220914';
+import { t, setLang, getLang } from './i18n.js?v=202612220914';
+import { state, role, can, esc, $, opts, players, pname, playerById, loadData, act, toast, pageHead, modal, confirmBox, fmtDate, empty } from './core.js?v=202612220914';
+import * as T from './pages-team.js?v=202612220914';
+import * as A from './pages-analysis.js?v=202612220914';
+import * as P from './pages-public.js?v=202612220914';
+import * as TE from './pages-teams.js?v=202612220914';
+import { FACTIONS } from './data.js?v=202612220914';
+import * as SITE from './pages-site.js?v=202612220914';
+import * as H from './pages-history.js?v=202612220914';
+import * as LG from './pages-legal.js?v=202612220914';
+import * as AP from './pages-apps.js?v=202612220914';
+import * as MS from './pages-missions.js?v=202612220914';
+import * as LB from './pages-listbuilder.js?v=202612220914';
+import * as MU from './pages-matchup.js?v=202612220914';
+import * as OR from './pages-orders.js?v=202612220914';
+import * as SA from './pages-sales.js?v=202612220914';
+import * as AG from './pages-agenda.js?v=202612220914';
+import * as N from './pages-news.js?v=202612220914';
+import * as AA from './pages-appsadmin.js?v=202612220914';
+import * as NT from './notify.js?v=202612220914';
+import * as BL from './pages-bcplive.js?v=202612220914';
+import * as DP from './pages-deploy.js?v=202612220914';
 
 // Public pages (top navigation)
 // public menu: five entries; News holds the gallery, Turniere holds upcoming and past (each with tabs on the page)
@@ -177,9 +177,10 @@ export function render() {
     // Back to an app (e.g. the collection tracker) that sent the user here to sign in
     let back = null; try { back = sessionStorage.getItem('monolith.return'); sessionStorage.removeItem('monolith.return'); } catch (e) {}
     if (back && back.startsWith('apps/')) { location.href = back; return; }
-    if (back && /^#\/[a-z]+$/.test(back)) return (location.hash = back);
+    if (back && /^#\/[a-z]+(\/\d+)?$/.test(back)) return (location.hash = back);
     return (location.hash = '#/portal');
   }
+  if (/^events\/\d+$/.test(r)) { if (!state.session) { try { sessionStorage.setItem('monolith.return', '#/' + r); } catch (_) {} return login(el); } T.focusEvent(+r.slice(7)); location.replace('#/events'); return; }
   if (r.startsWith('news/')) { document.body.dataset.area = 'public'; return N.article(el, r.slice(5)); }
   if (r.startsWith('game/')) { document.title = `${t('app_missions')} · ${CONFIG.TEAM_NAME || 'Monolith'}`; return MS.missions(el, { token: r.slice(5) }); }
   if (r.startsWith('listbuilder/')) { if (!state.session) return login(el); if (!can('app:listbuilder')) { el.innerHTML = `<div class="notice">${esc(t('no_access'))}</div>`; return; } document.title = `List Builder · ${CONFIG.TEAM_NAME || 'Monolith'}`; return LB.listbuilder(el, r.slice(12)); }

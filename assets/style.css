@@ -1639,3 +1639,11 @@ body:has(.lbx.picking) .modal{z-index:120}
   .sale-t td:nth-child(6),.sale-t td:nth-child(7){align-self:center}.sale-t td:nth-child(6)::before{content:'−20 % ';color:var(--mute);font-weight:400;font-size:12px}
   .sale-t td:nth-child(7)::before{content:'Σ ';color:var(--mute)}.sale-t td:last-child{justify-self:end;align-self:center}
   .sale-t .sale-p{width:calc(100% - 50px)}}
+/* trainings: WhatsApp share, focused event, answer on the start page */
+.ev-share{margin-left:auto;align-self:flex-start}.ev .wa{color:#128c4a;border-color:#bfe3cc}.ev .wa:hover{border-color:#128c4a}
+.wa-mini{color:#128c4a;font-weight:600;font-size:13px;text-decoration:none;white-space:nowrap}
+.ev-focus{outline:3px solid var(--green);outline-offset:3px;transition:outline-color .6s}
+.up-ask{font-weight:700}
+.dialog-body>*{flex-shrink:0}
+.ev>header{flex-wrap:wrap}
+@media(max-width:640px){.ev-share{order:5;flex-basis:100%;margin:6px 0 0}}

@@ -1,15 +1,15 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { liveTrackers } from './pages-bcplive.js?v=202612211629';
-import { CONFIG } from './config.js?v=202612211629';
-import { db, DEMO } from './db.js?v=202612211629';
-import { t, getLang } from './i18n.js?v=202612211629';
-import { notesFor } from './notify.js?v=202612211629';
-import { orderCard } from './pages-orders.js?v=202612211629';
-import { liveScore } from './pages-missions.js?v=202612211629';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612211629';
-import { resetHistory } from './pages-history.js?v=202612211629';
-import { showGameDetail } from './pages-missions.js?v=202612211629';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612211629';
+import { liveTrackers } from './pages-bcplive.js?v=202612220914';
+import { CONFIG } from './config.js?v=202612220914';
+import { db, DEMO } from './db.js?v=202612220914';
+import { t, getLang } from './i18n.js?v=202612220914';
+import { notesFor } from './notify.js?v=202612220914';
+import { orderCard } from './pages-orders.js?v=202612220914';
+import { liveScore } from './pages-missions.js?v=202612220914';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612220914';
+import { resetHistory } from './pages-history.js?v=202612220914';
+import { showGameDetail } from './pages-missions.js?v=202612220914';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612220914';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -46,7 +46,7 @@ export function home(el) {
   const trains = upcomingEvents().filter(isTrain).slice(0, 3), tours = upcomingEvents().filter(e => !isTrain(e)).slice(0, 3);
   const recent = (D().matches || []).slice().sort((a, b) => b.played_on.localeCompare(a.played_on) || b.id - a.id).slice(0, 6);
   el.innerHTML = pageHead(`${t('hello')} ${name}`, '', `<a class="btn primary" href="#/matches">${esc(t('open_games'))}</a>`) +
-    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') + toolsBar() + `<div data-livebcp></div><div id="home-mine"></div><div id="home-lists"></div><div id="home-orders"></div>` + upNext(pid, trains) +
+    (!pid ? `<div class="notice">${esc(t('not_linked'))}</div>` : '') + upNext(pid, trains) + toolsBar() + `<div data-livebcp></div><div id="home-mine"></div><div id="home-lists"></div><div id="home-orders"></div>` +
     `<div class="tiles">
       ${pid ? tile(t('my_tour'), `${mineT.w}-${mineT.d}-${mineT.l}`, mineT.n ? `${pct(mineT.rate)} ${t('winrate')} · ${t('n_games', { n: mineT.n })}` : t('no_games_yet'), 'main') : ''}
       ${pid ? tile(t('my_practice'), `${mineP.w}-${mineP.d}-${mineP.l}`, mineP.n ? `${pct(mineP.rate)} · ${t('avg_gp')} ${fmt1(mineP.avgGp)}` : t('no_games_yet'), 'minor') : ''}
@@ -111,7 +111,8 @@ async function homeMine() {
 function upNext(pid, trains) {
   if (!pid) return '';
   const soon = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
-  const open = upcomingEvents().filter(e => e.starts_on <= soon && !rsvpOf(e.id, pid));
+  const next0 = trains.find(e => e.kind === 'Training');
+  const open = upcomingEvents().filter(e => e.starts_on <= soon && !rsvpOf(e.id, pid) && e !== next0);
   const mineTe = (D().tevents || []).filter(te => (te.lineup || []).some(l => +l.player_id === pid)).map(te => ({ te, ev: (D().events || []).find(e => e.id === te.event_id) }))
     .filter(x => !x.ev || (x.ev.ends_on || x.ev.starts_on) >= today()).slice(0, 2);
   const next = trains.find(e => e.kind === 'Training');
@@ -120,6 +121,7 @@ function upNext(pid, trains) {
   if (!next && !open.length && !mineTe.length) return '';
   return `<section class="card upnext"><h2>${esc(t('up_next'))}</h2>
     ${next ? `<div class="up-item"><p><b>${esc(next.title)}</b> · ${esc(fmtDate(next.starts_on, { weekday: 'short', day: '2-digit', month: 'short' }))}${next.start_time ? ' · ' + esc(String(next.start_time).slice(0, 5)) : ''}${next.location ? ' · ' + esc(next.location) : ''}<br>
+      ${!rsvpOf(next.id, pid) ? `<span class="up-ask">${esc(L2('Bist du dabei?', 'Are you in?'))}</span> <span class="seg sm" role="group">${['yes', 'maybe', 'no'].map(s => `<button type="button" data-e="${next.id}" data-rsvp="${s}" class="${s}">${esc(t(s))}</button>`).join('')}</span><br>` : `<small class="mute">${esc(t('your_answer'))}: ${esc(t(rsvpOf(next.id, pid)))}</small> · `}<a class="wa-mini" href="${esc(waLink(next))}" target="_blank" rel="noopener">${WA_ICON} ${esc(L2('Teilen', 'Share'))}</a><br>
       <span class="${seat ? '' : 'mute'}">${esc(seat ? (oppSeat ? t('up_seat_vs', { n: seat.table_no, o: pname(oppSeat.player_id) }) : t('up_seat_alone', { n: seat.table_no })) : t('up_no_seat'))}</span></p>${seatsHtml(next, true)}</div>` : ''}
     ${open.length ? `<div class="up-item"><p><b>${esc(t('up_open', { n: open.length }))}</b></p>${open.slice(0, 3).map(e => eventMini(e)).join('')}${open.length > 3 ? `<a class="more" href="#/events">${esc(t('nav_events'))} →</a>` : ''}</div>` : ''}
     ${mineTe.map(({ te, ev }) => `<div class="up-item"><p><b>${esc(te.title)}</b>${ev ? ' · ' + esc(fmtDate(ev.starts_on)) : ''} – ${esc(t('up_te'))} <a href="#/teams">${esc(t('up_te_open'))} →</a></p></div>`).join('')}
@@ -501,7 +503,30 @@ export async function seatClick(b) {
 let showPast = false;
 let evTab = 'tour';
 const isTraining = e => e.kind === 'Training' || e.kind === 'Training Match';
+// ---------------------------------------------------------------- WhatsApp: date, time, place, tables and the link to sign up
+const L2 = (de, en) => getLang() === 'de' ? de : en;
+const WA_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="vertical-align:-2px"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3Z"/></svg>';
+export function waText(e) {
+  const date = fmtDate(e.starts_on, { weekday: 'long', day: '2-digit', month: '2-digit' });
+  const lines = [`⚔️ *${e.title}*`, `📅 ${date}${e.start_time ? ', ' + String(e.start_time).slice(0, 5) + ' ' + L2('Uhr', '') : ''}`.trim()];
+  if (e.location) lines.push(`📍 ${e.location}`);
+  if (e.kind === 'Training') { const seats = seatsOf(e.id), n = e.tables || 5;
+    lines.push('', `🎲 ${L2('Tische', 'Tables')}: ${seats.length}/${n * 2} ${L2('Plätze belegt', 'seats taken')}`);
+    for (let i = 1; i <= n; i++) { const a = seats.find(x => x.table_no === i && x.seat === 1), b = seats.find(x => x.table_no === i && x.seat === 2);
+      if (a || b) lines.push(`${L2('Tisch', 'Table')} ${i}: ${a ? pname(a.player_id) : '…'} vs ${b ? pname(b.player_id) : '…'}`); } }
+  const yes = players().filter(p => rsvpOf(e.id, p.id) === 'yes').map(p => p.name);
+  if (yes.length) lines.push('', `✅ ${L2('Dabei', 'In')}: ${yes.join(', ')}`);
+  if (e.note) lines.push('', e.note);
+  lines.push('', `${L2('Zu-/Absagen und Tisch eintragen', 'Say yes/no and take a table')}: ${location.origin}${location.pathname}#/events/${e.id}`);
+  return lines.join('\n');
+}
+const waLink = e => 'https://wa.me/?text=' + encodeURIComponent(waText(e));
+// links like #/events/12 open the events page at that event
+let focusEv = null;
+export function focusEvent(id) { focusEv = id; }
+
 export function events(el) {
+  if (focusEv) { const fe = (D().events || []).find(x => x.id === focusEv); if (fe) { evTab = isTraining(fe) ? 'training' : 'tour'; showPast = (fe.ends_on || fe.starts_on) < today(); } }
   const all = (D().events || []).filter(e => evTab === 'training' ? isTraining(e) : !isTraining(e));
   const list = showPast ? all.filter(e => (e.ends_on || e.starts_on) < today()).sort((a, b) => b.starts_on.localeCompare(a.starts_on)) : all.filter(e => (e.ends_on || e.starts_on) >= today()).sort((a, b) => a.starts_on.localeCompare(b.starts_on) || String(a.start_time || '').localeCompare(String(b.start_time || '')));
   const ps = players();
@@ -515,11 +540,13 @@ export function events(el) {
       const yes = st('yes'), maybe = st('maybe'), no = st('no');
       return `<article class="card ev" id="ev-${e.id}"><header><div class="ev-date"><b>${esc(fmtDate(e.starts_on, { day: '2-digit' }))}</b><span>${esc(fmtDate(e.starts_on, { month: 'short' }))}</span></div>
         <div class="ev-main"><h3>${esc(e.title)}</h3><p class="mute">${esc(evRange(e, true))}${isTraining(e) && e.start_time ? ' · ' + esc(String(e.start_time).slice(0, 5)) : ''}${e.location ? ' · ' + esc(e.location) : ''} · ${esc(evKind(e))}${e.series_id ? ' · 🔁' : ''}${BCP_RE.test(e.bcp_url || '') ? ` · <a href="${esc(e.bcp_url)}" target="_blank" rel="noopener">BCP ↗</a>` : ''}</p>${e.note ? `<p>${esc(e.note)}</p>` : ''}</div>
+        <div class="ev-share"><a class="btn ghost sm wa" href="${esc(waLink(e))}" target="_blank" rel="noopener">${WA_ICON} WhatsApp</a></div>
         ${can('captain') ? `<div class="ev-tools"><button class="icon" data-eedit="${e.id}" aria-label="${esc(t('edit'))}">✎</button><button class="icon" data-edel="${e.id}" aria-label="${esc(t('delete'))}">🗑</button></div>` : ''}</header>
         <p class="counts"><span class="yes">${esc(t('going'))} <b>${yes.length}</b></span><span class="maybe">${esc(t('maybe'))} <b>${maybe.length}</b></span><span class="no">${esc(t('no'))} <b>${no.length}</b></span></p>
         ${myPlayer() ? `<div class="mine"><span>${esc(t('your_answer'))}:</span><div class="seg sm">${['yes', 'maybe', 'no'].map(s => `<button type="button" data-e="${e.id}" data-rsvp="${s}" class="${s}" aria-pressed="${rsvpOf(e.id, myPlayer()) === s}">${esc(t(s))}</button>`).join('')}</div></div>` : ''}
         <div class="chips">${ps.map(p => { const s = rsvpOf(e.id, p.id) || 'none'; return `<${can('captain') ? `button type="button" data-cycle="${e.id}:${p.id}"` : 'span'} class="chip st-${s}" title="${esc(s === 'none' ? t('no_answer') : t(s))}">${esc(p.name)}</${can('captain') ? 'button' : 'span'}>`; }).join('')}</div>${seatsHtml(e)}</article>`;
     }).join('') : empty(t(evTab === 'training' ? 'ev_none_training' : 'ev_none'), can('captain') ? `<button type="button" class="btn primary sm" data-new>${esc(t('new_event'))}</button>` : '')}</div>`;
+  if (focusEv) { const id = focusEv; focusEv = null; setTimeout(() => { const c = document.getElementById('ev-' + id); if (c) { c.scrollIntoView({ block: 'start', behavior: 'smooth' }); c.classList.add('ev-focus'); setTimeout(() => c.classList.remove('ev-focus'), 2500); } }, 50); }
   el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (await seatClick(b)) return;
@@ -544,6 +571,8 @@ async function editEvent(ev, defKind = 'Singles') {
   // which fields belong to which kind
   const show = { tables: ['Training'], size: ['Team Tournament', 'Training Match'], opp: ['Training Match'], time: ['Training', 'Training Match'], bcp: ['Singles', 'Team Tournament'], until: ['Training', 'Training Match'], end: ['Singles', 'Team Tournament'] };
   const vis = (k, kind) => show[k].includes(kind) ? '' : ' hidden';
+  // a new training starts at the team's usual place and time (both can be changed)
+  const DEF_LOC = 'Sledgehammer Workshop, Stöberplatz 10, 1170 Wien', DEF_TIME = '18:00';
   const r = await modal(ev ? ev.title : t('new_event'), `
     <div class="seg ev-kind" role="group" aria-label="${esc(t('kind'))}">${KINDS.map(([k, l]) => `<button type="button" data-kind="${k}" aria-pressed="${e.kind === k}">${esc(l)}</button>`).join('')}</div>
     <input type="hidden" name="kind" value="${esc(e.kind)}">
@@ -555,7 +584,7 @@ async function editEvent(ev, defKind = 'Singles') {
     <label data-f="time"${vis('time', e.kind)}>${esc(t('time'))}<input type="time" name="start_time" value="${esc(String(e.start_time || '').slice(0, 5))}"></label></div>
     ${ev ? '' : `<div data-f="until"${vis('until', e.kind)}><label class="check"><input type="checkbox" name="repeat"> ${esc(t('ev_weekly'))}</label>
       <label class="rep-until" hidden>${esc(t('ev_until'))}<input type="date" name="until"></label></div>`}
-    <div class="grid2"><label>${esc(t('location'))}<input name="location" maxlength="60" value="${esc(e.location || '')}"></label>
+    <div class="grid2"><label>${esc(t('location'))}<input name="location" maxlength="80" value="${esc(e.location || '')}"></label>
     <label data-f="tables"${vis('tables', e.kind)}>${esc(t('ev_tables'))}<select name="tables">${opts([3, 4, 5, 6, 7, 8, 10].map(n => [n, String(n)]), e.tables || 5)}</select></label>
     <label data-f="size"${vis('size', e.kind)}>${esc(t('team_size'))}<select name="team_size">${opts([3, 4, 5, 6, 8].map(n => [n, String(n)]), e.team_size || 5)}</select></label></div>
     <label>${esc(t('note'))}<input name="note" maxlength="200" value="${esc(e.note || '')}"></label>
@@ -563,9 +592,11 @@ async function editEvent(ev, defKind = 'Singles') {
       const apply = kind => { f.kind.value = kind; $$('[data-kind]', f).forEach(y => y.setAttribute('aria-pressed', y.dataset.kind === kind));
         for (const k of Object.keys(show)) { const n = $(`[data-f="${k}"]`, f); if (n) n.hidden = !show[k].includes(kind); }
         $('[data-f="privnote"]', f).hidden = !(kind === 'Training' || kind === 'Training Match');
+        if (!ev && kind === 'Training') { if (!f.location.value || f.location.dataset.auto) { f.location.value = DEF_LOC; f.location.dataset.auto = '1'; } if (!f.start_time.value || f.start_time.dataset.auto) { f.start_time.value = DEF_TIME; f.start_time.dataset.auto = '1'; } }
+        else if (!ev) { if (f.location.dataset.auto) { f.location.value = ''; f.location.dataset.auto = ''; } if (f.start_time.dataset.auto) { f.start_time.value = ''; f.start_time.dataset.auto = ''; } }
         if (!ev && (!f.title.value || f.title.dataset.auto)) { const tt = kind === 'Training' ? t('ev_training') : kind === 'Training Match' ? `${t('ev_tmatch')}${f.opp_team.value ? ' vs ' + f.opp_team.value : ''}` : ''; if (tt || f.title.dataset.auto) { f.title.value = tt; f.title.dataset.auto = tt ? '1' : ''; } } };
       f.addEventListener('click', x => { const b = x.target.closest('[data-kind]'); if (b) apply(b.dataset.kind); });
-      f.title.addEventListener('input', () => { f.title.dataset.auto = ''; });
+      f.title.addEventListener('input', () => { f.title.dataset.auto = ''; }); f.location.addEventListener('input', () => { f.location.dataset.auto = ''; }); f.start_time.addEventListener('input', () => { f.start_time.dataset.auto = ''; });
       f.opp_team.addEventListener('input', () => { if (f.title.dataset.auto) apply(f.kind.value); });
       f.starts_on.addEventListener('change', () => { if (!f.ends_on.value || f.ends_on.value < f.starts_on.value) f.ends_on.value = f.starts_on.value; f.ends_on.min = f.starts_on.value; });
       if (f.repeat) f.repeat.addEventListener('change', () => { $('.rep-until', f).hidden = !f.repeat.checked; if (f.repeat.checked && !f.until.value) { const d = new Date(f.starts_on.value); d.setDate(d.getDate() + 7 * 11); f.until.value = d.toISOString().slice(0, 10); } });
