@@ -2,10 +2,10 @@
 // sales status (available / reserved / sold), the Siren Games price and a price 20 % below it.
 // Only the owner sees his own rows (RLS: owner = auth.uid() and admin). Siren Games blocks automatic price queries
 // (bot check), so the price is looked up with one click on the shop's search and typed in.
-import { db } from './db.js?v=202612221616';
-import { getLang } from './i18n.js?v=202612221616';
-import { esc, toast, confirmBox, pageHead, money, opts, modal, resizeImage, safeImg } from './core.js?v=202612221616';
-import { FACTIONS } from './data.js?v=202612221616';
+import { db } from './db.js?v=202612252023';
+import { getLang } from './i18n.js?v=202612252023';
+import { esc, toast, confirmBox, pageHead, money, opts, modal, resizeImage, safeImg } from './core.js?v=202612252023';
+import { FACTIONS } from './data.js?v=202612252023';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const COND = () => [['nib', 'NiB'], ['built', L('Zusammengebaut', 'Built')], ['primed', L('Grundiert', 'Primed')], ['painted', L('Bemalt', 'Painted')]];
@@ -36,7 +36,7 @@ function render(el) {
   const shown = ROWS.filter(r => (filter === 'all' || (filter === 'open' ? r.status !== 'sold' : r.status === filter)) && (!q || r.name.toLowerCase().includes(q.toLowerCase())));
   const sum = (rs, f) => rs.reduce((a, r) => a + (f(r) != null ? f(r) * r.qty : 0), 0);
   const avail = ROWS.filter(r => r.status === 'available'), sold = ROWS.filter(r => r.status === 'sold');
-  el.innerHTML = pageHead(L('Modelle zu verkaufen', 'Models for sale'), L('Nur für dich sichtbar. Preis von Siren Games eintragen (🔎 öffnet die Suche dort) – der Verkaufspreis mit −20 % wird berechnet, du kannst ihn aber überschreiben.', 'Only visible to you. Enter the Siren Games price (🔎 opens their search) – the sale price at −20 % is calculated, but you can override it.'), `<button class="btn primary sm" data-sshare>🔗 ${esc(L('Link teilen', 'Share link'))}</button><button class="btn ghost sm" data-scopy>${esc(L('Verkaufsliste kopieren', 'Copy sale list'))}</button>`) + `
+  el.innerHTML = pageHead(L('Modelle zu verkaufen', 'Models for sale'), L('Nur für dich sichtbar. Preis von Siren Games eintragen (🔎 öffnet die Suche dort) – der Verkaufspreis mit −20 % wird berechnet, du kannst ihn aber überschreiben.', 'Only visible to you. Enter the Siren Games price (🔎 opens their search) – the sale price at −20 % is calculated, but you can override it.'), `<label class="btn ghost sm" title="${esc(L('Mehrere Fotos auf einmal hochladen und den Modellen zuordnen', 'Upload many photos at once and assign them to models'))}">📷 ${esc(L('Fotos zuordnen', 'Assign photos'))}<input type="file" accept="image/*" multiple data-spfiles hidden></label><button class="btn primary sm" data-sshare>🔗 ${esc(L('Link teilen', 'Share link'))}</button><button class="btn ghost sm" data-scopy>${esc(L('Verkaufsliste kopieren', 'Copy sale list'))}</button>`) + `
     <div class="tiles sale-tiles"><div class="tile main"><div class="tile-l">${esc(L('Verfügbar', 'Available'))}</div><div class="tile-big num">${money(sum(avail, our))}</div><div class="tile-s">${avail.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pieces'))} · Siren ${money(sum(avail, r => r.price))}</div></div>
       <div class="tile"><div class="tile-l">${esc(L('Verkauft', 'Sold'))}</div><div class="tile-big num">${money(sum(sold, our))}</div><div class="tile-s">${sold.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pieces'))}</div></div></div>
     <form class="card sale-add" data-sadd><div class="sale-add-g">
@@ -93,6 +93,7 @@ function bind(el) {
     if (b.dataset.scopy !== undefined) { const txt = groups(ROWS.filter(r => r.status !== 'sold')).map(([f, rs]) => `*${f === NONE ? L('Sonstiges', 'Other') : f}*\n` + rs.map(r => `${r.qty}× ${r.name} (${label(COND(), r.condition)})${our(r) != null ? ` – ${money(our(r))}${r.qty > 1 ? ' ' + L('pro Stück', 'each') : ''}` : ''}${r.status === 'reserved' ? ' – ' + L('reserviert', 'reserved') : ''}`).join('\n')).join('\n\n');
       try { await navigator.clipboard.writeText(txt); toast(L('Verkaufsliste kopiert', 'Sale list copied')); } catch (_) { toast(txt); } } };
   el.onchange = async e => { const t = e.target;
+    if (t.dataset.spfiles !== undefined) { const fs = [...(t.files || [])]; t.value = ''; if (fs.length) photoStack(el, fs); return; }
     if (t.dataset.sup && t.files && t.files.length) { const r = ROWS.find(x => x.id === +t.dataset.sup); if (!r) return; const imgs = [...(r.images || [])];
       toast(L('Lade Foto hoch …', 'Uploading photo …'));
       for (const file of [...t.files].slice(0, 12 - imgs.length)) { try { const blob = await resizeImage(file, 1600); const rnd = Math.random().toString(36).slice(2, 12);
@@ -142,4 +143,44 @@ export async function publicSales(el, code) {
     (items.length ? gs.map(([f, rs]) => `<details class="sale-g ps-g" open><summary><b>${esc(f === NONE ? L('Sonstiges', 'Other') : f)}</b><span class="mute">${rs.reduce((a, r) => a + r.qty, 0)} ${esc(L('Stück', 'pcs'))}</span></summary><div class="ps-grid">${cards(rs)}</div></details>`).join('')
       : `<div class="notice">${esc(L('Gerade ist nichts zu verkaufen.', 'Nothing for sale right now.'))}</div>`);
   el.onclick = ev => { const b = ev.target.closest('[data-simg]'); if (b) modal(L('Foto', 'Photo'), `<img src="${esc(b.dataset.simg)}" alt="" class="sale-big">`, { submit: L('Schließen', 'Close'), wide: true, single: true }); };
+}
+
+// ---------------------------------------------------------------- photo stack: pick many photos at once, then tap the model for each one
+function photoStack(el, files) {
+  const list = files.filter(f => /^image\//.test(f.type)).slice(0, 100); if (!list.length) return;
+  const urls = list.map(f => URL.createObjectURL(f));
+  let i = 0, last = null, fq = '', busy = false, added = 0;
+  const ov = document.createElement('div'); ov.className = 'sp-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+  document.body.appendChild(ov); document.body.classList.add('sp-lock');
+  const done = () => { urls.forEach(u => URL.revokeObjectURL(u)); ov.remove(); document.body.classList.remove('sp-lock'); document.removeEventListener('keydown', key);
+    if (added) toast(L(`${added} Foto(s) zugeordnet`, `${added} photo(s) assigned`)); render(el); };
+  const key = e => { if (e.key === 'Escape') done(); };
+  document.addEventListener('keydown', key);
+  const nm = r => `${esc(r.name)}${r.qty > 1 ? ` <span class="mute">${r.qty}×</span>` : ''}`;
+  const cand = () => ROWS.filter(r => r.status !== 'sold' && (!fq || (r.name + ' ' + (r.faction || '')).toLowerCase().includes(fq.toLowerCase())));
+  const listHtml = () => { const gs = groups(cand()); return gs.length ? gs.map(([f, rs]) => `<h4>${esc(f === NONE ? L('Ohne Fraktion', 'No faction') : f)}</h4>${rs.map(r => { const ph = (r.images || []).map(safeImg).filter(Boolean); const full = ph.length >= 12;
+      return `<button type="button" class="sp-m${r === last ? ' last' : ''}" data-spa="${r.id}"${full ? ' disabled' : ''}>${ph[0] ? `<img src="${esc(ph[0])}" alt="">` : '<span class="sp-noimg">📷</span>'}<span class="sp-mn">${nm(r)}</span><span class="mute">${ph.length ? ph.length + ' 📷' : ''}</span></button>`; }).join('')}`).join('')
+    : `<p class="mute">${esc(L('Kein Modell gefunden.', 'No model found.'))}</p>`; };
+  const draw = () => {
+    if (i >= list.length) return done();
+    ov.innerHTML = `<div class="sp-top"><b>${esc(L('Foto', 'Photo'))} ${i + 1} / ${list.length}</b><span class="mute">${added ? esc(L(`${added} zugeordnet`, `${added} assigned`)) : ''}</span><button type="button" class="btn ghost sm" data-spx>${esc(L('Fertig', 'Done'))}</button></div>
+      <div class="sp-body"><div class="sp-img"><img src="${urls[i]}" alt="${esc(L('Foto', 'Photo'))} ${i + 1}"></div>
+      <div class="sp-side"><div class="sp-act">${last ? `<button type="button" class="btn primary" data-spa="${last.id}">＋ ${esc(L('Auch zu', 'Also to'))}: ${esc(last.name)}</button>` : ''}<button type="button" class="btn ghost" data-spskip>${esc(L('Überspringen', 'Skip'))}</button></div>
+      <input type="search" data-spq value="${esc(fq)}" placeholder="${esc(L('Modell suchen …', 'Search model …'))}" aria-label="${esc(L('Modell suchen', 'Search model'))}">
+      <div class="sp-list">${listHtml()}</div></div></div>`;
+  };
+  ov.addEventListener('input', e => { if (e.target.matches('[data-spq]')) { fq = e.target.value; ov.querySelector('.sp-list').innerHTML = listHtml(); } });
+  ov.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b || busy) return;
+    if (b.dataset.spx !== undefined) return done();
+    if (b.dataset.spskip !== undefined) { i++; return draw(); }
+    if (b.dataset.spa) { const r = ROWS.find(x => x.id === +b.dataset.spa); if (!r) return;
+      busy = true; ov.classList.add('busy'); b.textContent = L('Lade hoch …', 'Uploading …');
+      try { const blob = await resizeImage(list[i], 1600); const rnd = Math.random().toString(36).slice(2, 12);
+        const url = await db.upload(`sales/${rnd}-${Date.now()}.jpg`, blob);
+        await save(r, { images: [...(r.images || []), url].slice(0, 12) }); last = r; added++; i++; fq = ''; }
+      catch (err) { toast(err.message, true); }
+      busy = false; ov.classList.remove('busy'); draw(); }
+  });
+  draw();
 }
