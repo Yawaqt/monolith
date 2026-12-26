@@ -1689,3 +1689,6 @@ body.sp-lock{overflow:hidden}
 .sp-m img,.sp-noimg{width:40px;height:40px;border-radius:6px;object-fit:cover;flex:0 0 40px;display:grid;place-items:center;background:#f2f2ef}
 .sp-mn{flex:1;min-width:0}
 @media(max-width:760px){.sp-body{grid-template-columns:1fr;grid-template-rows:38vh minmax(0,1fr)}}
+.sale-add-g{grid-template-columns:2fr 1.3fr 70px 90px 1fr 1fr auto}
+@media(max-width:700px){.sale-add-g{grid-template-columns:1fr 1fr}}
+.sale-t .sale-n{width:58px;display:inline-block}.sale-t td.nowrap>.mute{margin:0 3px}
