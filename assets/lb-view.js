@@ -2,10 +2,10 @@
 // detachment rules, enhancements, and at the very end all stratagems of the chosen detachments. Used by the list
 // builder's PDF export (phone-sized pages, printed with the browser) and by the mission tracker during a game.
 // Data: the list builder's IRONBUILT documents (assets/data/ib/lb, CC BY-SA 4.0).
-import { db } from './db.js?v=202612261401';
-import { getLang } from './i18n.js?v=202612261401';
-import { esc } from './core.js?v=202612261401';
-import { modelStacks, stackGear, loState, wargearAbs, weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612261401';
+import { db } from './db.js?v=202612270235';
+import { getLang } from './i18n.js?v=202612270235';
+import { esc } from './core.js?v=202612270235';
+import { modelStacks, stackGear, loState, wargearAbs, weaponCounts, SIZES, kdcFactions, kdcMerge, kdcKey, catalog, detachments, validate, loadoutLines, dispoName, GROUP_ORDER } from './lb-core.js?v=202612270235';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -103,7 +103,6 @@ export function parts(ctx) {
     rules: rulesHtml(ctx), strats: stratsHtml(ctx) };
 }
 // the whole document; opts.nav adds a jump bar (units / rules / stratagems)
-// the whole document; opts.nav adds a jump bar (units / rules / stratagems)
 export function listHtml(ctx, opts = {}) {
   const { list, fac, dets, rules, v } = ctx; const S = SIZES[list.size] || SIZES.strike; const rows = v.rows;
   const chosen = dets.filter(d => (list.dets || []).includes(d.n));
@@ -118,3 +117,6 @@ export function listHtml(ctx, opts = {}) {
     <div id="lv-strats" class="lv-sec lv-break"><h2 class="lv-gh">Stratagems</h2>${stratsHtml(ctx)}</div>
     <p class="lv-src">${esc(L('Regeltexte', 'Rules texts'))}: IRONBUILT community datasets (CC BY-SA 4.0) · ${esc(ctx.src && ctx.src.title || '')} · Warhammer 40,000 © Games Workshop</p></div>`;
 }
+
+// building blocks for the game mode (pages-play.js)
+export { teams, teamCard, statRows, weaponRows, weapons as weaponTable, rulesHtml };

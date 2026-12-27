@@ -1,15 +1,15 @@
 // Team pages: home, roster, match log, archive, events, calendar, line-up, cash.
-import { liveTrackers } from './pages-bcplive.js?v=202612261401';
-import { CONFIG } from './config.js?v=202612261401';
-import { db, DEMO } from './db.js?v=202612261401';
-import { t, getLang } from './i18n.js?v=202612261401';
-import { notesFor } from './notify.js?v=202612261401';
-import { orderCard } from './pages-orders.js?v=202612261401';
-import { liveScore } from './pages-missions.js?v=202612261401';
-import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612261401';
-import { resetHistory } from './pages-history.js?v=202612261401';
-import { showGameDetail } from './pages-missions.js?v=202612261401';
-import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612261401';
+import { liveTrackers } from './pages-bcplive.js?v=202612270235';
+import { CONFIG } from './config.js?v=202612270235';
+import { db, DEMO } from './db.js?v=202612270235';
+import { t, getLang } from './i18n.js?v=202612270235';
+import { notesFor } from './notify.js?v=202612270235';
+import { orderCard } from './pages-orders.js?v=202612270235';
+import { liveScore } from './pages-missions.js?v=202612270235';
+import { state, can, myPlayer, isMe, esc, $, $$, opts, resizeImage, safeImg, loadData, evRange, evKind, players, playerById, pname, fmtDate, money, act, modal, confirmBox, resultBadge, gpClass, empty, pageHead, toast, APPS, appCfg, appMin, appOk } from './core.js?v=202612270235';
+import { resetHistory } from './pages-history.js?v=202612270235';
+import { showGameDetail } from './pages-missions.js?v=202612270235';
+import { FACTIONS, DISPOSITIONS, GAME_TYPES, gp, resultOf, outcome, teamScored, typeLabel, scoreStr, records, summarize, fmt1, pct, today } from './data.js?v=202612270235';
 
 const D = () => state.data;
 const rsvpOf = (eid, pid) => (D().rsvps || []).find(r => r.event_id === eid && r.player_id === pid)?.status;
@@ -88,7 +88,7 @@ export async function listsCard(box, n = 4) {
   if (!box || !can('app:listbuilder')) return;
   let lists = []; try { lists = await db.list('lb_lists', ['updated_at', 'desc']); } catch (_) { return; }
   box.innerHTML = `<section class="card my-lists"><div class="block-head"><h2>${esc(LL('Meine Armeelisten', 'My army lists'))}</h2><div class="row-actions"><a class="btn primary sm" href="#/listbuilder" data-lbnew>+ ${esc(LL('Neue Liste', 'New list'))}</a>${lists.length ? `<a class="btn ghost sm" href="#/listbuilder">${esc(LL('Alle', 'All'))} (${lists.length})</a>` : ''}</div></div>
-    ${lists.length ? `<div class="ml-grid">${lists.slice(0, n).map(l => `<a class="ml-it" href="#/listbuilder/${l.id}"><b>${esc(l.name)}</b><small>${esc(facLabel(l.faction))}</small><span class="num">${esc(l.points)} ${esc(LL('Pkt', 'pts'))}</span></a>`).join('')}</div>`
+    ${lists.length ? `<div class="ml-grid">${lists.slice(0, n).map(l => `<div class="ml-it"><a class="ml-l" href="#/listbuilder/${l.id}"><b>${esc(l.name)}</b><small>${esc(facLabel(l.faction))}</small><span class="num">${esc(l.points)} ${esc(LL('Pkt', 'pts'))}</span></a><a class="ml-play" href="#/listbuilder/${l.id}/play" title="${esc(LL('Spielmodus', 'Game mode'))}">▶ ${esc(LL('Spielen', 'Play'))}</a></div>`).join('')}</div>`
       : `<p class="mute small">${esc(LL('Noch keine Listen – leg deine erste im List Builder an. Listen kannst du für Teamturniere einreichen, im Tracker verwenden und als PDF speichern.', 'No lists yet – create your first in the list builder. You can submit lists for team events, use them in the tracker and save them as PDF.'))}</p>`}</section>`;
 }
 function homeLists() { listsCard(document.getElementById('home-lists')); }

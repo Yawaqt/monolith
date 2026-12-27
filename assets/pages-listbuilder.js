@@ -2,14 +2,14 @@
 // assets/data/ib/lb by tools/ib/build.mjs in the list builder's own format – datasheets, points, wargear, detachments, stratagems, enhancements).
 // Detachments with Detachment Points, Force Disposition, units with sizes and loadouts, requisition thresholds (1st–2nd / 3rd+ costs),
 // unit limits (Battleline / Dedicated Transport double, Epic Heroes 1), enhancements, leaders/support, warlord – checked live.
-import { loadList, listHtml } from './lb-view.js?v=202612261401';
-import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612261401';
-import { guessFaction } from './dp-import.js?v=202612261401';
-import { crumbs, appHead, abar } from './ui.js?v=202612261401';
-import { db, DEMO } from './db.js?v=202612261401';
-import { getLang } from './i18n.js?v=202612261401';
-import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612261401';
-import { wargearAbs, loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612261401';
+import { loadList, listHtml } from './lb-view.js?v=202612270235';
+import { analyze, diffLists, mhAttacker, mhTarget, toMathhammer, parseList, buildFromImport, ownedOf, gamesOf, record, weaponsOf } from './lb-tools.js?v=202612270235';
+import { guessFaction } from './dp-import.js?v=202612270235';
+import { crumbs, appHead, abar } from './ui.js?v=202612270235';
+import { db, DEMO } from './db.js?v=202612270235';
+import { getLang } from './i18n.js?v=202612270235';
+import { esc, toast, modal, confirmBox, fmtDate, can } from './core.js?v=202612270235';
+import { wargearAbs, loState, loDefault, loCheck, loSlot, loOpt, loPicks, prepEnh, SIZES, DISPOSITIONS, kdcFactions, kdcMerge, kdcKey, catalog, detachments, priced, validate, limitOf, canLead, isLeader, optMax, loadoutLines, exportText, enhList, enhAllowed, dispoName, tierFor, GROUP_ORDER } from './lb-core.js?v=202612270235';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const cache = new Map();
@@ -29,6 +29,7 @@ const eyebrow = extra => crumbs(extra ? [['List Builder', '#/listbuilder'], [ext
 // ================= overview: saved lists + data status
 export async function listbuilder(el, id) {
   if (id && /\/pdf$/.test(id)) return pdfView(el, id.replace(/\/pdf$/, ''));
+  if (id && /\/play$/.test(id)) return (await import('./pages-play.js?v=202612261401')).playView(el, id.replace(/\/play$/, ''));
   if (id && id.startsWith('cmp/')) return compareView(el, id.slice(4).split('/'));
   if (id) return editor(el, id);
   el.innerHTML = eyebrow() + `<p class="mute">${esc(L('Lädt …', 'Loading …'))}</p>`;
@@ -176,10 +177,10 @@ function render(el) {
         return [[L('Detachments', 'Detachments'), `${v.dp}/${S.dp} DP`, v.dp > S.dp], [L('Einheiten', 'Units'), String(v.rows.length)], ['Enhancements', String(nEnh)], ['Disposition', list.fd || '–', !list.fd], ['Warlord', wl && wl.c ? wl.c.name : '–', !wl], [L('Frei', 'Left'), `${S.pts - v.pts}`, v.pts > S.pts]]
           .map(([k, val, bad]) => `<span class="lb-chip${bad ? ' bad' : ''}"><small>${esc(k)}</small><b>${esc(val)}</b></span>`).join('') + (chosen.length ? '' : ''); })()}</div></header>
     <div class="lb-grid"><main class="lb-main">${army(v, S)}${rulesCard(v)}${units(v, S)}${check(v)}${analysis(v)}${gamesCard()}
-      <section class="lb-card lb-acts" id="lb-acts"><a class="btn primary" href="#/listbuilder/${ED.row.id}/pdf">${esc(L('PDF mit Datenblättern', 'PDF with datasheets'))}</a>${can('app:deploy') ? `<button type="button" class="btn ghost" data-deploy>${esc(L('Im Deployment-Planer aufstellen', 'Deploy in the planner'))}</button>` : ''}${can('app:matchup') ? `<button type="button" class="btn ghost" data-matchup>${esc(L('Im Matchup testen', 'Test in Matchup'))}</button>` : ''}<button type="button" class="btn ghost" data-export>${esc(L('Liste exportieren', 'Export list'))}</button><button type="button" class="btn ghost" data-ys title="${esc(L('Code für Tabletop Simulator', 'Code for Tabletop Simulator'))}">Yellowscribe (TTS)</button><button type="button" class="btn ghost" data-copy>${esc(L('Kopieren', 'Copy'))}</button><button type="button" class="btn ghost" data-dup>${esc(L('Duplizieren', 'Duplicate'))}</button><button type="button" class="btn ghost" data-vsave>${esc(L('Version sichern', 'Save version'))}</button><button type="button" class="btn ghost danger-text" data-del>${esc(L('Liste löschen', 'Delete list'))}</button>
+      <section class="lb-card lb-acts" id="lb-acts"><a class="btn primary" href="#/listbuilder/${ED.row.id}/play">▶ ${esc(L('Spielmodus', 'Game mode'))}</a><a class="btn ghost" href="#/listbuilder/${ED.row.id}/pdf">${esc(L('PDF mit Datenblättern', 'PDF with datasheets'))}</a>${can('app:deploy') ? `<button type="button" class="btn ghost" data-deploy>${esc(L('Im Deployment-Planer aufstellen', 'Deploy in the planner'))}</button>` : ''}${can('app:matchup') ? `<button type="button" class="btn ghost" data-matchup>${esc(L('Im Matchup testen', 'Test in Matchup'))}</button>` : ''}<button type="button" class="btn ghost" data-export>${esc(L('Liste exportieren', 'Export list'))}</button><button type="button" class="btn ghost" data-ys title="${esc(L('Code für Tabletop Simulator', 'Code for Tabletop Simulator'))}">Yellowscribe (TTS)</button><button type="button" class="btn ghost" data-copy>${esc(L('Kopieren', 'Copy'))}</button><button type="button" class="btn ghost" data-dup>${esc(L('Duplizieren', 'Duplicate'))}</button><button type="button" class="btn ghost" data-vsave>${esc(L('Version sichern', 'Save version'))}</button><button type="button" class="btn ghost danger-text" data-del>${esc(L('Liste löschen', 'Delete list'))}</button>
         ${(ED.list.vers || []).length ? `<details class="lb-vers"><summary>${esc(L('Gesicherte Versionen', 'Saved versions'))} <small class="mute">${ED.list.vers.length}</small></summary>${ED.list.vers.map((x, i) => `<div class="lb-ver"><span><b>${esc(x.label || L('Version', 'Version'))}</b> <small class="mute">${esc(fmtDate(String(x.at).slice(0, 10)))} · ${x.pts} ${esc(L('Pkt', 'pts'))}</small></span><a class="btn ghost sm" href="#/listbuilder/cmp/${ED.row.id}v${i}/${ED.row.id}">${esc(L('Vergleichen', 'Compare'))}</a><button type="button" class="btn ghost sm" data-vrest="${i}">${esc(L('Wiederherstellen', 'Restore'))}</button><button type="button" class="icon xs" data-vdel="${i}" aria-label="${esc(L('Löschen', 'Delete'))}">✕</button></div>`).join('')}</details>` : ''}</section></main>
       <aside class="lb-pick">${picker(v, S)}</aside></div>
-    <button type="button" class="lb-fab" data-pick>+ ${esc(L('Einheit', 'Unit'))}</button></div>` + (ED.pick ? abar('') : abar(`<button type="button" class="pri" data-pick>+ ${esc(L('Einheit', 'Unit'))}</button><button type="button" class="${errs.length ? 'bad' : 'ok'}" data-goto="check">${errs.length ? `${errs.length} ${esc(L('Probleme', 'issues'))}` : '✓ ' + esc(L('Gültig', 'Legal'))}</button><a href="#/listbuilder/${ED.row.id}/pdf">PDF</a><button type="button" data-goto="acts">${esc(L('Mehr', 'More'))}</button>`));
+    <button type="button" class="lb-fab" data-pick>+ ${esc(L('Einheit', 'Unit'))}</button></div>` + (ED.pick ? abar('') : abar(`<button type="button" class="pri" data-pick>+ ${esc(L('Einheit', 'Unit'))}</button><button type="button" class="${errs.length ? 'bad' : 'ok'}" data-goto="check">${errs.length ? `${errs.length} ${esc(L('Probleme', 'issues'))}` : '✓ ' + esc(L('Gültig', 'Legal'))}</button><a href="#/listbuilder/${ED.row.id}/play">▶ ${esc(L('Spielen', 'Play'))}</a><button type="button" data-goto="acts">${esc(L('Mehr', 'More'))}</button>`));
 }
 
 // ---------- army: size, detachments (DP), force disposition
