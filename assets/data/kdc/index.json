@@ -1,7 +1,7 @@
 {
  "source": "40kdc-data",
- "package": "1.6.2",
- "built_at": "2026-12-21T04:41:56.781Z",
+ "package": "1.6.3",
+ "built_at": "2026-12-31T11:36:17.507Z",
  "license": "CC BY 4.0 – Alpaca Software and the 40kdc community",
  "factions": [
   {
@@ -15,14 +15,14 @@
    "id": "adeptus-astartes",
    "name": "Adeptus Astartes",
    "parent": null,
-   "units": 165,
+   "units": 192,
    "dets": 16
   },
   {
    "id": "adeptus-custodes",
    "name": "Adeptus Custodes",
    "parent": null,
-   "units": 29,
+   "units": 36,
    "dets": 13
   },
   {
@@ -183,7 +183,7 @@
    "id": "orks",
    "name": "Orks",
    "parent": null,
-   "units": 55,
+   "units": 67,
    "dets": 15
   },
   {
