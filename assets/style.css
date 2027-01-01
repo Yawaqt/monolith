@@ -1745,3 +1745,4 @@ body.pl-page .view{padding:0!important;max-width:none!important;margin:0!importa
 @media(min-width:761px){.pl{border-left:1px solid var(--line);border-right:1px solid var(--line)}}
 @media(max-width:440px){.pl-ph{gap:3px;padding:7px 6px}.pl-ph button{padding:7px 8px;font-size:12.5px}}
 @media(max-width:440px){.pl-ph button{padding:7px 5px;font-size:12px;flex:1 1 auto}}
+.sale-t tr.st-paused{opacity:.7;background:repeating-linear-gradient(135deg,#fff 0 8px,#f3f3f1 8px 16px)}

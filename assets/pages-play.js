@@ -3,11 +3,11 @@
 // (ranged weapons in the shooting phase, melee in the fight phase, rules that mention the phase),
 // stratagems for the phase with a CP counter, a models/wounds tracker and a search over everything.
 // The game state (round, CP, losses, phase) stays in this browser per list; the screen is kept awake while open.
-import { db } from './db.js?v=202612270235';
-import { getLang } from './i18n.js?v=202612270235';
-import { esc, toast, confirmBox } from './core.js?v=202612270235';
-import { loadList, teams, teamCard, statRows, weaponRows, weaponTable, rulesHtml } from './lb-view.js?v=202612270235';
-import { wargearAbs, GROUP_ORDER, SIZES } from './lb-core.js?v=202612270235';
+import { db } from './db.js?v=202701012022';
+import { getLang } from './i18n.js?v=202701012022';
+import { esc, toast, confirmBox } from './core.js?v=202701012022';
+import { loadList, teams, teamCard, statRows, weaponRows, weaponTable, rulesHtml } from './lb-view.js?v=202701012022';
+import { wargearAbs, GROUP_ORDER, SIZES } from './lb-core.js?v=202701012022';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const PHASES = [

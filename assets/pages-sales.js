@@ -2,14 +2,14 @@
 // sales status (available / reserved / sold), the Siren Games price and a price 20 % below it.
 // Only the owner sees his own rows (RLS: owner = auth.uid() and admin). Siren Games blocks automatic price queries
 // (bot check), so the price is looked up with one click on the shop's search and typed in.
-import { db } from './db.js?v=202612270235';
-import { getLang } from './i18n.js?v=202612270235';
-import { esc, toast, confirmBox, pageHead, money, opts, modal, resizeImage, safeImg } from './core.js?v=202612270235';
-import { FACTIONS } from './data.js?v=202612270235';
+import { db } from './db.js?v=202701012022';
+import { getLang } from './i18n.js?v=202701012022';
+import { esc, toast, confirmBox, pageHead, money, opts, modal, resizeImage, safeImg } from './core.js?v=202701012022';
+import { FACTIONS } from './data.js?v=202701012022';
 
 const L = (de, en) => getLang() === 'de' ? de : en;
 const COND = () => [['nib', 'NiB'], ['built', L('Zusammengebaut', 'Built')], ['primed', L('Grundiert', 'Primed')], ['painted', L('Bemalt', 'Painted')]];
-const STAT = () => [['available', L('Verfügbar', 'Available')], ['reserved', L('Reserviert', 'Reserved')], ['sold', L('Verkauft', 'Sold')]];
+const STAT = () => [['available', L('Verfügbar', 'Available')], ['reserved', L('Reserviert', 'Reserved')], ['paused', L('Nicht verfügbar', 'Unavailable')], ['sold', L('Verkauft', 'Sold')]];
 const DISC = 0.8; // our price: 20 % below Siren Games
 let ROWS = [], filter = 'open', q = '';
 // factions folded shut (kept in this browser) and the faction last used for a new model
@@ -93,7 +93,7 @@ function bind(el) {
     if (b.dataset.simgdel) { const [id, i] = b.dataset.simgdel.split('|'); const r = ROWS.find(x => x.id === +id); if (!r || !await confirmBox(L('Foto entfernen?', 'Remove photo?'), { title: r.name, submit: L('Entfernen', 'Remove') })) return;
       await save(r, { images: (r.images || []).filter((_, k) => k !== +i) }); return render(el); }
     if (b.dataset.sdel) { const r = ROWS.find(x => x.id === +b.dataset.sdel); if (!r || !await confirmBox(r.name)) return; try { await db.remove('sale_items', { id: r.id }); ROWS = ROWS.filter(x => x !== r); render(el); } catch (err) { toast(err.message, true); } return; }
-    if (b.dataset.scopy !== undefined) { const txt = groups(ROWS.filter(r => r.status !== 'sold')).map(([f, rs]) => `*${f === NONE ? L('Sonstiges', 'Other') : f}*\n` + rs.map(r => `${qtyTxt(r) || '1×'} ${r.name} (${label(COND(), r.condition)})${our(r) != null ? ` – ${money(our(r))}${r.qty > 1 ? ' ' + L('pro Stück', 'each') : ''}` : ''}${r.status === 'reserved' ? ' – ' + L('reserviert', 'reserved') : ''}`).join('\n')).join('\n\n');
+    if (b.dataset.scopy !== undefined) { const txt = groups(ROWS.filter(r => r.status === 'available' || r.status === 'reserved')).map(([f, rs]) => `*${f === NONE ? L('Sonstiges', 'Other') : f}*\n` + rs.map(r => `${qtyTxt(r) || '1×'} ${r.name} (${label(COND(), r.condition)})${our(r) != null ? ` – ${money(our(r))}${r.qty > 1 ? ' ' + L('pro Stück', 'each') : ''}` : ''}${r.status === 'reserved' ? ' – ' + L('reserviert', 'reserved') : ''}`).join('\n')).join('\n\n');
       try { await navigator.clipboard.writeText(txt); toast(L('Verkaufsliste kopiert', 'Sale list copied')); } catch (_) { toast(txt); } } };
   el.onchange = async e => { const t = e.target;
     if (t.dataset.spfiles !== undefined) { const fs = [...(t.files || [])]; t.value = ''; if (fs.length) photoStack(el, fs); return; }
